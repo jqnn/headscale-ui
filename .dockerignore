@@ -1,0 +1,12 @@
+.git
+.next
+.env
+.env.*
+node_modules
+generated
+data
+docs
+**/*.sqlite*
+*.tsbuildinfo
+Dockerfile
+compose*.yaml

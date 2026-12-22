@@ -1,0 +1,71 @@
+generator client {
+    provider      = "prisma-client-js"
+    output        = "../generated/prisma"
+    binaryTargets = ["native"]
+}
+
+datasource db {
+    provider = "sqlite"
+    url      = env("DATABASE_URL")
+}
+
+/// Jemand, der sich an dieser Oberfläche anmelden darf (nicht: Headscale-Person).
+model Account {
+    id           String    @id @default(cuid())
+    username     String    @unique
+    /// Nur für die Anmeldung über den Identity Provider nötig.
+    email        String?   @unique
+    /// Leer, wenn das Konto sich nur über den Identity Provider anmeldet.
+    passwordHash String?
+    /// "admin" darf alles ändern, "viewer" nur ansehen.
+    role         String    @default("viewer")
+    createdAt    DateTime  @default(now())
+    lastLoginAt  DateTime?
+    sessions     Session[]
+}
+
+model Session {
+    /// SHA-256 des Tokens aus dem Cookie.
+    id        String   @id
+    accountId String
+    account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+    createdAt DateTime @default(now())
+    expiresAt DateTime
+
+    @@index([accountId])
+    @@index([expiresAt])
+}
+
+/// Einstellungen der Oberfläche. Werte sind mit dem Schlüssel aus DATA_DIR verschlüsselt.
+model Setting {
+    key       String   @id
+    value     String
+    updatedAt DateTime @updatedAt
+}
+
+/// Jeder Stand der config.yaml, bevor sie geändert wurde.
+model ConfigRevision {
+    id        String   @id @default(cuid())
+    createdAt DateTime @default(now())
+    actor     String
+    summary   String
+    /// Verschlüsselt, weil die Datei Geheimnisse enthalten kann.
+    before    String
+    after     String
+    /// "applied", "rolled_back", "saved" (ohne Neustart) oder "failed"
+    outcome   String
+    detail    String?
+
+    @@index([createdAt])
+}
+
+model AuditEvent {
+    id     String   @id @default(cuid())
+    at     DateTime @default(now())
+    actor  String
+    action String
+    target String?
+    detail String?
+
+    @@index([at])
+}
