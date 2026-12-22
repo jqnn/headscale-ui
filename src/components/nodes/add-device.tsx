@@ -456,12 +456,12 @@ function CommandStep({
 
 /** Wartet auf das neue Gerät und gibt frei, was dafür gewünscht war. */
 function useArrival(existing: HsNode[], options: JoinOptions | null) {
-  const known = useRef(new Set(existing.map((n) => n.id)));
+  const [known] = useState(() => new Set(existing.map((n) => n.id)));
   const utils = api.useUtils();
   const nodes = api.nodes.list.useQuery(undefined, {
     refetchInterval: 2000,
   }).data;
-  const node = nodes?.find((n) => !known.current.has(n.id));
+  const node = nodes?.find((n) => !known.has(n.id));
   const approve = api.nodes.approve.useMutation();
   const setRoutes = api.nodes.setRoutes.useMutation();
   const done = useRef({ approved: false, routes: false });
