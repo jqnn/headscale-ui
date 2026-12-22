@@ -11,8 +11,9 @@ import {
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
-import { ago, daysUntil, inDays, listing } from "~/lib/format";
+import { daysUntil, inDays } from "~/lib/format";
 import type { HsNode } from "~/lib/headscale-types";
 import { exitPending, pendingSubnets } from "~/lib/nodes";
 import { api } from "~/trpc/react";
@@ -29,6 +30,7 @@ const STORE = "hs-ausgeblendet";
 
 /** Alles, was gerade eine Entscheidung braucht. Sonst unsichtbar. */
 export function Attention({ nodes }: { nodes: HsNode[] }) {
+  const { t, listing, ago } = useI18n();
   const { isAdmin } = useDraft();
   const utils = api.useUtils();
   const status = api.status.get.useQuery().data;
@@ -58,9 +60,9 @@ export function Attention({ nodes }: { nodes: HsNode[] }) {
       items.push({
         id: `approve/${node.id}`,
         icon: <ShieldQuestion />,
-        text: <>{name} möchte ins Netz</>,
+        text: t.rich("attention.wantsIn", { name: () => name }),
         action: {
-          label: "Zulassen",
+          label: t("attention.approve"),
           run: () => approve.mutateAsync({ node: target }),
         },
       });
@@ -69,14 +71,13 @@ export function Attention({ nodes }: { nodes: HsNode[] }) {
       items.push({
         id: `routes/${node.id}/${routes.join(",")}`,
         icon: <Route />,
-        text: (
-          <>
-            {name} möchte {routes.length === 1 ? "das Netz" : "die Netze"}{" "}
-            {listing(routes)} freigeben
-          </>
-        ),
+        text: t.rich("attention.wantsShare", {
+          name: () => name,
+          n: routes.length,
+          routes: listing(routes),
+        }),
         action: {
-          label: "Erlauben",
+          label: t("common.allow"),
           run: () =>
             setRoutes.mutateAsync({
               node: target,
@@ -88,11 +89,9 @@ export function Attention({ nodes }: { nodes: HsNode[] }) {
       items.push({
         id: `exit/${node.id}`,
         icon: <Route />,
-        text: (
-          <>{name} möchte Exit-Node sein und Internetverkehr weiterleiten</>
-        ),
+        text: t.rich("attention.wantsExit", { name: () => name }),
         action: {
-          label: "Erlauben",
+          label: t("common.allow"),
           run: () =>
             setRoutes.mutateAsync({
               node: target,
@@ -104,25 +103,22 @@ export function Attention({ nodes }: { nodes: HsNode[] }) {
       items.push({
         id: `expiry/${node.id}/${node.expiry}`,
         icon: <ClockAlert />,
-        text: node.expired ? (
-          <>Die Anmeldung von {name} ist abgelaufen</>
-        ) : (
-          <>
-            {name} muss sich {ago(node.expiry)} neu anmelden
-          </>
-        ),
+        text: node.expired
+          ? t.rich("attention.expired", { name: () => name })
+          : t.rich("attention.expires", {
+              name: () => name,
+              when: ago(node.expiry),
+            }),
         action: node.expired
           ? undefined
           : {
-              label: "Verlängern",
+              label: t("attention.extend"),
               run: async () => {
                 await setExpiry.mutateAsync({
                   node: target,
                   expiry: inDays(180),
                 });
-                toast.success(
-                  `${node.name} bleibt weitere 180 Tage angemeldet.`,
-                );
+                toast.success(t("attention.extended", { name: node.name }));
               },
             },
       });
@@ -132,14 +128,10 @@ export function Attention({ nodes }: { nodes: HsNode[] }) {
       items.push({
         id: `key/${status.keyExpiry}`,
         icon: <KeyRound />,
-        text: (
-          <>
-            Der API-Schlüssel dieser Oberfläche läuft {ago(status.keyExpiry)} ab
-          </>
-        ),
+        text: t("attention.keyExpires", { when: ago(status.keyExpiry) }),
         action: status.keyFromEnv
           ? undefined
-          : { label: "Erneuern", run: () => renew.mutateAsync() },
+          : { label: t("attention.renew"), run: () => renew.mutateAsync() },
       });
     for (const warning of status.health.warnings)
       items.push({
@@ -160,7 +152,7 @@ export function Attention({ nodes }: { nodes: HsNode[] }) {
 
   return (
     <ul
-      aria-label="Braucht eine Entscheidung"
+      aria-label={t("attention.label")}
       className="bg-highlight divide-highlight-border mb-8 divide-y rounded-xl px-5 py-1"
     >
       {shown.map((item) => (
@@ -187,8 +179,8 @@ export function Attention({ nodes }: { nodes: HsNode[] }) {
             <Button
               variant="ghost"
               size="icon"
-              aria-label="Hinweis ausblenden"
-              title="Ausblenden"
+              aria-label={t("attention.hideHint")}
+              title={t("attention.hide")}
               className="text-muted-foreground hover:bg-highlight-border"
               onClick={() => hide(item.id)}
             >

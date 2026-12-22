@@ -1,7 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import type { HsUser } from "~/lib/headscale-types";
+import type { MessageKey } from "~/i18n";
 import { isCidr } from "~/lib/ip";
 import { authIdFrom } from "~/lib/join";
 import { distinguish, personName } from "~/lib/nodes";
@@ -25,23 +25,17 @@ const nodeName = z
   .toLowerCase()
   .regex(
     /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/,
-    "Erlaubt sind Kleinbuchstaben, Ziffern und Bindestriche.",
+    "errors.nodeName" satisfies MessageKey,
   );
 const tag = z
   .string()
-  .regex(
-    /^tag:[a-zA-Z][a-zA-Z0-9-]*$/,
-    "Tags bestehen aus Buchstaben, Ziffern und Bindestrichen.",
-  );
+  .regex(/^tag:[a-zA-Z][a-zA-Z0-9-]*$/, "errors.tag" satisfies MessageKey);
 const isoDate = z.string().datetime();
 const userName = z
   .string()
   .trim()
-  .min(1, "Gib einen Namen an.")
-  .regex(
-    /^[a-zA-Z][a-zA-Z0-9._@-]*$/,
-    "Der Name beginnt mit einem Buchstaben und enthält nur Buchstaben, Ziffern, Punkt, Binde- und Unterstrich.",
-  );
+  .min(1, "errors.nameMissing" satisfies MessageKey)
+  .regex(/^[a-zA-Z][a-zA-Z0-9._@-]*$/, "errors.userName" satisfies MessageKey);
 
 export const nodesRouter = createTRPCRouter({
   list: protectedProcedure.query(async () => {
@@ -93,7 +87,7 @@ export const nodesRouter = createTRPCRouter({
       z.object({
         node: target,
         routes: z.array(
-          z.string().refine(isCidr, "Das ist kein Adressbereich."),
+          z.string().refine(isCidr, "errors.cidr" satisfies MessageKey),
         ),
       }),
     )
@@ -103,7 +97,7 @@ export const nodesRouter = createTRPCRouter({
         ctx.viewer.username,
         "node.routes",
         input.node.name,
-        input.routes.join(", ") || "keine",
+        input.routes.join(", ") || "none",
       );
     }),
 
@@ -120,7 +114,7 @@ export const nodesRouter = createTRPCRouter({
         ctx.viewer.username,
         input.expiry === "now" ? "node.logout" : "node.expiry",
         input.node.name,
-        input.expiry === "now" ? undefined : (input.expiry ?? "nie"),
+        input.expiry === "now" ? undefined : (input.expiry ?? "never"),
       );
     }),
 
@@ -155,26 +149,20 @@ export const nodesRouter = createTRPCRouter({
       if (!authId)
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message:
-            "Darin steckt kein Schlüssel. Füge den Link oder Befehl ein, den das Gerät anzeigt.",
+          message: ctx.i18n.t("errors.noAuthId"),
         });
       const client = await headscale();
-      const user = await findUser(await client.users(), input.userId);
+      const user = (await client.users()).find((u) => u.id === input.userId);
+      if (!user)
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: ctx.i18n.t("errors.personGone"),
+        });
       const name = await client.registerNode(authId, user);
       await audit(ctx.viewer.username, "node.register", name, user.name);
       return { name };
     }),
 });
-
-async function findUser(users: HsUser[], userId: string) {
-  const user = users.find((u) => u.id === userId);
-  if (!user)
-    throw new TRPCError({
-      code: "NOT_FOUND",
-      message: "Diese Person gibt es nicht mehr.",
-    });
-  return user;
-}
 
 export const usersRouter = createTRPCRouter({
   list: protectedProcedure.query(async () =>
@@ -189,7 +177,7 @@ export const usersRouter = createTRPCRouter({
         email: z
           .string()
           .trim()
-          .email("Das ist keine E-Mail-Adresse.")
+          .email("errors.email" satisfies MessageKey)
           .optional(),
       }),
     )
@@ -233,7 +221,7 @@ export const keysRouter = createTRPCRouter({
           description: z.string().trim().max(200).optional(),
         })
         .refine((v) => v.userId ?? v.tags.length, {
-          message: "Wähle eine Person oder mindestens einen Tag.",
+          message: "errors.personOrTag" satisfies MessageKey,
         }),
     )
     .mutation(async ({ input, ctx }) => {
@@ -241,7 +229,7 @@ export const keysRouter = createTRPCRouter({
       await audit(
         ctx.viewer.username,
         "key.create",
-        "Beitrittsschlüssel",
+        "join",
         input.tags.join(", ") || undefined,
       );
       return { key };
@@ -251,12 +239,7 @@ export const keysRouter = createTRPCRouter({
     .input(z.object({ id }))
     .mutation(async ({ input, ctx }) => {
       await (await headscale()).revokeAuthKey(input.id);
-      await audit(
-        ctx.viewer.username,
-        "key.revoke",
-        "Beitrittsschlüssel",
-        input.id,
-      );
+      await audit(ctx.viewer.username, "key.revoke", "join", input.id);
     }),
 
   api: adminProcedure.query(async () => {
@@ -274,7 +257,7 @@ export const keysRouter = createTRPCRouter({
     .input(z.object({ expiry: isoDate }))
     .mutation(async ({ input, ctx }) => {
       const key = await (await headscale()).createApiKey(input.expiry);
-      await audit(ctx.viewer.username, "key.create", "API-Schlüssel");
+      await audit(ctx.viewer.username, "key.create", "api");
       return { key };
     }),
 
@@ -285,15 +268,10 @@ export const keysRouter = createTRPCRouter({
       if (isOurs(input.prefix, connection?.apiKey))
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: "Diesen Schlüssel benutzt die Oberfläche selbst.",
+          message: ctx.i18n.t("errors.ownKey"),
         });
       await (await headscale()).revokeApiKey(input);
-      await audit(
-        ctx.viewer.username,
-        "key.revoke",
-        "API-Schlüssel",
-        input.prefix,
-      );
+      await audit(ctx.viewer.username, "key.revoke", "api", input.prefix);
     }),
 
   /** Ersetzt den Schlüssel, mit dem die Oberfläche auf Headscale zugreift. */
@@ -301,8 +279,7 @@ export const keysRouter = createTRPCRouter({
     if (env.HEADSCALE_API_KEY)
       throw new TRPCError({
         code: "BAD_REQUEST",
-        message:
-          "Der Schlüssel kommt aus der Umgebungsvariable HEADSCALE_API_KEY. Ersetze ihn dort.",
+        message: ctx.i18n.t("errors.keyFromEnv"),
       });
     const client = await headscale();
     const connection = await getConnection();
@@ -314,7 +291,7 @@ export const keysRouter = createTRPCRouter({
     );
     await setSetting("headscale.apiKey", key);
     forgetConnection();
-    await audit(ctx.viewer.username, "key.renew", "API-Schlüssel");
+    await audit(ctx.viewer.username, "key.renew", "api");
     // Der neue Schlüssel gilt schon. Bleibt der alte liegen, ist das kein Abbruch.
     const oldRevoked = !old
       ? false
@@ -331,7 +308,9 @@ export const keysRouter = createTRPCRouter({
     .input(
       z.object({
         description: z.string().trim().max(200),
-        scopes: z.array(z.string()).min(1, "Wähle mindestens ein Recht."),
+        scopes: z
+          .array(z.string())
+          .min(1, "errors.scopes" satisfies MessageKey),
         tags: z.array(tag),
       }),
     )
@@ -340,7 +319,7 @@ export const keysRouter = createTRPCRouter({
       await audit(
         ctx.viewer.username,
         "key.create",
-        "OAuth-Client",
+        "oauth",
         input.description,
       );
       return created;
@@ -350,6 +329,6 @@ export const keysRouter = createTRPCRouter({
     .input(z.object({ id: z.string() }))
     .mutation(async ({ input, ctx }) => {
       await (await headscale()).deleteOAuthClient(input.id);
-      await audit(ctx.viewer.username, "key.revoke", "OAuth-Client", input.id);
+      await audit(ctx.viewer.username, "key.revoke", "oauth", input.id);
     }),
 });

@@ -3,9 +3,10 @@
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
-import { OPTION } from "~/lib/config/catalog";
-import { listing } from "~/lib/format";
+import { labelOf } from "~/lib/config/text";
+
 import { CodeEditor } from "../app/code-editor";
 import { Notice, Page, PageHeader } from "../app/page";
 import { useApply } from "../config/apply";
@@ -14,12 +15,13 @@ import { ConfigGate } from "../config/gate";
 import { BACK } from "./section-page";
 
 export function FilePage() {
+  const { t } = useI18n();
   return (
     <Page wide>
       <PageHeader
         back={BACK}
-        title="config.yaml bearbeiten"
-        description="Passwörter und Secrets sind verdeckt. Lass die Platzhalter stehen, dann bleiben sie unverändert."
+        title={t("nav.file")}
+        description={t("file.text")}
       />
       <ConfigGate>
         <Editor />
@@ -29,6 +31,8 @@ export function FilePage() {
 }
 
 function Editor() {
+  const i18n = useI18n();
+  const { t, listing } = i18n;
   const { state, editable, changes } = useDraft();
   const file = state!.file!;
   const [draft, setDraft] = useState<string | null>(null);
@@ -41,26 +45,20 @@ function Editor() {
     <div className="space-y-4">
       {file.problems.map((p) => (
         <Notice key={p.message} tone="error">
-          {p.key && `${OPTION[p.key]?.label ?? p.key}: `}
+          {p.key && `${labelOf(p.key, i18n)}: `}
           {p.message}
         </Notice>
       ))}
       {file.unknown.length > 0 && (
         <Notice tone="warning">
-          {listing(file.unknown)}{" "}
-          {file.unknown.length === 1 ? "kennt" : "kennen"} diese Oberfläche
-          nicht. Vielleicht ein Tippfehler oder eine Einstellung aus einer
-          anderen Version.
-          {state!.generation === "0.30" &&
-            " Headscale 0.30 startet damit nicht."}
+          {t("file.unknown", {
+            names: listing(file.unknown),
+            n: file.unknown.length,
+            strict: String(state!.generation === "0.30"),
+          })}
         </Notice>
       )}
-      {pending && (
-        <Notice tone="warning">
-          Du hast auf anderen Seiten Änderungen, die noch nicht übernommen sind.
-          Übernimm oder verwirf sie zuerst.
-        </Notice>
-      )}
+      {pending && <Notice tone="warning">{t("file.pending")}</Notice>}
       <CodeEditor
         label="config.yaml"
         value={draft ?? file.text}
@@ -76,11 +74,11 @@ function Editor() {
             }
           >
             {(busy || loading) && <Loader2 className="animate-spin" />}
-            Änderungen ansehen
+            {t("file.viewChanges")}
           </Button>
           {changed && (
             <Button variant="ghost" onClick={() => setDraft(null)}>
-              Verwerfen
+              {t("common.discard")}
             </Button>
           )}
         </div>

@@ -4,6 +4,8 @@ import { Globe, Network } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useMemo, useState } from "react";
 
+import { useI18n } from "~/i18n";
+import { capital } from "~/lib/format";
 import { Button } from "~/components/ui/button";
 import {
   Select,
@@ -13,7 +15,7 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { useParam } from "~/hooks/use-param";
-import { listing } from "~/lib/format";
+
 import { portsText, visitorsOf, visitorsText } from "~/lib/policy/describe";
 import { reachFrom, targetName, type Target } from "~/lib/policy/evaluate";
 import { layoutMap, type Spot } from "~/lib/policy/layout";
@@ -34,6 +36,8 @@ function curve(a: Spot, b: Spot): string {
 }
 
 export function AccessMap() {
+  const i18n = useI18n();
+  const { t } = i18n;
   const net = useNetwork();
   const { policy } = usePolicy();
   const [selectedId, select] = useParam("geraet");
@@ -52,9 +56,9 @@ export function AccessMap() {
     net.nodes.map((n) => [n.id, n.name, n.tags, n.owner?.id, n.enabledRoutes]),
   );
   const layout = useMemo(
-    () => (width ? layoutMap(net.nodes, width, 440) : null),
+    () => (width ? layoutMap(net.nodes, width, 440, i18n) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shape, width],
+    [shape, width, i18n],
   );
   const online = new Set(net.nodes.filter((n) => n.online).map((n) => n.id));
 
@@ -65,11 +69,7 @@ export function AccessMap() {
   );
 
   if (!net.nodes.length)
-    return (
-      <Empty title="Noch keine Geräte">
-        Sobald Geräte im Netz sind, siehst du hier, wer wen erreicht.
-      </Empty>
-    );
+    return <Empty title={t("devices.empty")}>{t("map.emptyText")}</Empty>;
 
   const reached = new Set(
     targets.flatMap((t) => (t.kind === "node" ? [t.node.id] : [])),
@@ -244,8 +244,8 @@ export function AccessMap() {
 
       <div className="max-lg:order-1 lg:col-start-2">
         <Select value={selected?.id ?? ""} onValueChange={select}>
-          <SelectTrigger aria-label="Gerät" className="w-full">
-            <SelectValue placeholder="Gerät auswählen" />
+          <SelectTrigger aria-label={t("map.device")} className="w-full">
+            <SelectValue placeholder={t("map.chooseDevice")} />
           </SelectTrigger>
           <SelectContent>
             {net.nodes.map((n) => (
@@ -262,7 +262,10 @@ export function AccessMap() {
             key={selected.id}
             name={selected.name}
             targets={targets}
-            visitors={visitorsText(visitorsOf(policy, net, selected.id))}
+            visitors={visitorsText(
+              visitorsOf(policy, net, selected.id, i18n),
+              i18n,
+            )}
             blocked={net.nodes
               .filter((n) => n.id !== selected.id && !reached.has(n.id))
               .map((n) => n.name)}
@@ -270,15 +273,12 @@ export function AccessMap() {
           >
             <Button asChild variant="outline">
               <Link href={`/geraete?geraet=${selected.id}`}>
-                Gerät verwalten
+                {t("map.manage")}
               </Link>
             </Button>
           </Reach>
         ) : (
-          <p className="text-muted-foreground lg:mt-3">
-            Tippe auf ein Gerät, um zu sehen, was es erreicht und wer darauf
-            zugreifen darf.
-          </p>
+          <p className="text-muted-foreground lg:mt-3">{t("map.hint")}</p>
         )}
       </div>
     </div>
@@ -303,47 +303,47 @@ function Reach({
   onSelect: (id: string) => void;
   children: React.ReactNode;
 }) {
+  const i18n = useI18n();
+  const { t, listing } = i18n;
   const more = blocked.length - 6;
   return (
     <div className="space-y-5 lg:mt-5">
       <section>
-        <h2 className="font-semibold">Das erreicht {name}</h2>
+        <h2 className="font-semibold">{t("map.reaches", { name })}</h2>
         {targets.length === 0 && (
-          <p className="text-muted-foreground">
-            Nichts, solange keine Regel es erlaubt.
-          </p>
+          <p className="text-muted-foreground">{t("map.nothing")}</p>
         )}
         <ul className="mt-1 divide-y">
-          {targets.map((t) => {
+          {targets.map((target) => {
             const content = (
               <>
-                {t.kind === "node" ? (
-                  <NodeIcon node={t.node} />
-                ) : t.kind === "internet" ? (
+                {target.kind === "node" ? (
+                  <NodeIcon node={target.node} />
+                ) : target.kind === "internet" ? (
                   <Globe className="size-[1.125rem]" />
                 ) : (
                   <Network className="size-[1.125rem]" />
                 )}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">
-                    {targetName(t)}
+                    {targetName(target)}
                   </span>
                   <span className="text-muted-foreground block text-sm">
-                    {portsText(t.ports).replace(/^a/, "A")}
-                    {t.kind !== "node" &&
-                      ` über ${listing(t.via.map((v) => v.name))}`}
+                    {capital(portsText(target.ports, i18n))}
+                    {target.kind !== "node" &&
+                      ` ${t("map.via", { names: listing(target.via.map((v) => v.name)) })}`}
                   </span>
                 </span>
               </>
             );
             const style = "flex w-full items-center gap-3 py-2.5 text-left";
             return (
-              <li key={targetName(t) + t.kind}>
-                {t.kind === "node" ? (
+              <li key={targetName(target) + target.kind}>
+                {target.kind === "node" ? (
                   <button
                     type="button"
                     className={cn(style, "hover:text-primary rounded-md")}
-                    onClick={() => onSelect(t.node.id)}
+                    onClick={() => onSelect(target.node.id)}
                   >
                     {content}
                   </button>
@@ -356,13 +356,15 @@ function Reach({
         </ul>
         {blocked.length > 0 && targets.length > 0 && (
           <p className="text-muted-foreground mt-2 text-sm">
-            Gesperrt: {blocked.slice(0, 6).join(", ")}
-            {more > 0 && ` und ${more} weitere`}
+            {t("map.blocked", {
+              names: blocked.slice(0, 6).join(", "),
+              more: Math.max(0, more),
+            })}
           </p>
         )}
       </section>
       <section>
-        <h2 className="font-semibold">Wer darf darauf zugreifen?</h2>
+        <h2 className="font-semibold">{t("map.visitors")}</h2>
         <p className="text-muted-foreground">{visitors}</p>
       </section>
       {children}

@@ -7,7 +7,9 @@ import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { createTwoFilesPatch } from "diff";
 import { parseDocument } from "yaml";
 
-import { listing } from "~/lib/format";
+import type { I18n } from "~/i18n";
+import { getI18n } from "~/i18n/server";
+import { writeSummary } from "~/lib/audit-text";
 import type { Generation } from "~/lib/headscale-types";
 import { env } from "~/env";
 import { OPTION, type Option } from "~/lib/config/catalog";
@@ -15,6 +17,7 @@ import {
   applyChanges,
   blockingProblems,
   checkRecord,
+  ConfigError,
   readValues,
   redact,
   restoreSecrets,
@@ -124,7 +127,7 @@ export async function readState() {
     return { access: accessState, generation, file: null };
   const raw = await readConfig();
   const text = modern(raw, generation);
-  const problems = validate(text, generation);
+  const problems = validate(text, generation, await getI18n());
   const readable = !parseDocument(text).errors.length;
   return {
     access: accessState,
@@ -159,28 +162,27 @@ function build(raw: string, generation: Generation, edit: Edit): string {
     : applyChanges(text, generation, edit.changes);
 }
 
-function summarize(edit: Edit, upgraded: boolean): string {
-  const prefix = upgraded ? ["Auf Headscale 0.30 umgestellt"] : [];
-  if (edit.kind === "text")
-    return [...prefix, "config.yaml von Hand bearbeitet"].join(", ");
-  return prefix
-    .concat(
-      Object.keys(edit.changes).map((key) =>
-        key === "oidc"
-          ? "Anmeldung über Identity Provider entfernt"
-          : (OPTION[key]?.label ?? key),
-      ),
-    )
-    .join(", ");
-}
+const summarize = (edit: Edit, upgraded: boolean) =>
+  writeSummary({
+    upgraded: upgraded || undefined,
+    ...(edit.kind === "text"
+      ? { manual: true }
+      : { changes: Object.keys(edit.changes) }),
+  });
 
-function upgradeNotes(text: string): string[] {
+const reasonOf = (error: unknown, { t }: I18n) =>
+  error instanceof ConfigError ? error.explain(t) : (error as Error).message;
+
+function upgradeNotes(text: string, { t, listing }: I18n): string[] {
   const { ignored } = upgrade(text);
   return [
-    "Headscale 0.30 baut beim ersten Start die Datenbank um. Danach geht es nicht mehr zurück zu 0.29. Sichere die Datenbank vorher, falls noch nicht geschehen.",
+    t("errors.upgradeDatabase"),
     ...(ignored.length
       ? [
-          `${listing(ignored)} ${ignored.length === 1 ? "kennt" : "kennen"} Headscale nicht. Das hatte auch bisher keine Wirkung und fällt weg.`,
+          t("errors.upgradeIgnored", {
+            names: listing(ignored),
+            n: ignored.length,
+          }),
         ]
       : []),
   ];
@@ -194,6 +196,7 @@ export type Preview = {
 };
 
 export async function preview(edit: Edit): Promise<Preview> {
+  const i18n = await getI18n();
   const generation = await currentGeneration();
   const before = await readConfig();
   let after: string;
@@ -204,13 +207,14 @@ export async function preview(edit: Edit): Promise<Preview> {
       diff: "",
       risks: [],
       unchanged: false,
-      problems: [{ key: null, message: (error as Error).message }],
+      problems: [{ key: null, message: reasonOf(error, i18n) }],
     };
   }
   const problems = blockingProblems(
     modern(before, generation),
     after,
     generation,
+    i18n,
   );
   const changed: Option[] =
     edit.kind === "changes"
@@ -219,11 +223,13 @@ export async function preview(edit: Edit): Promise<Preview> {
         ? []
         : changedOptions(modern(before, generation), after, generation);
   return {
-    diff: maskedDiff(before, after),
+    diff: maskedDiff(before, after, i18n),
     problems,
     risks: [
-      ...(outdated(before, generation) ? upgradeNotes(before) : []),
-      ...new Set(changed.flatMap((o) => o.risk ?? [])),
+      ...(outdated(before, generation) ? upgradeNotes(before, i18n) : []),
+      ...new Set(
+        changed.flatMap((o) => (o.risk ? i18n.t(`risks.${o.risk}`) : [])),
+      ),
     ],
     unchanged: before === after,
   };
@@ -243,7 +249,7 @@ function changedOptions(before: string, after: string, generation: Generation) {
  * Unterschied ohne Geheimnisse. Ändert sich nur ein Geheimnis, wären beide
  * Seiten gleich; das wird deshalb eigens vermerkt.
  */
-function maskedDiff(before: string, after: string): string {
+function maskedDiff(before: string, after: string, { t }: I18n): string {
   if (before === after) return "";
   const safe = (text: string) =>
     parseDocument(text).errors.length ? text : redact(text);
@@ -259,7 +265,7 @@ function maskedDiff(before: string, after: string): string {
     .split("\n")
     .slice(4)
     .join("\n");
-  return patch.trim() ? patch : " Ein Geheimnis wird ersetzt.";
+  return patch.trim() ? patch : ` ${t("errors.secretReplaced")}`;
 }
 
 export type ApplyResult =
@@ -282,9 +288,7 @@ function exclusive<T>(work: () => Promise<T>): Promise<T> {
 
 export class ConfigConflict extends Error {
   constructor() {
-    super(
-      "Die config.yaml wurde inzwischen an anderer Stelle geändert. Lade die Seite neu und versuche es noch einmal.",
-    );
+    super("config.yaml changed");
   }
 }
 
@@ -294,6 +298,7 @@ export const apply = (
   actor: string,
 ): Promise<ApplyResult> =>
   exclusive(async () => {
+    const i18n = await getI18n();
     const generation = await currentGeneration();
     const before = await readConfig();
     if (hash(before) !== baseHash) throw new ConfigConflict();
@@ -304,7 +309,7 @@ export const apply = (
     } catch (error) {
       return {
         outcome: "invalid",
-        problems: [{ key: null, message: (error as Error).message }],
+        problems: [{ key: null, message: reasonOf(error, i18n) }],
       };
     }
     if (before === after) return { outcome: "applied" };
@@ -313,6 +318,7 @@ export const apply = (
       modern(before, generation),
       after,
       generation,
+      i18n,
     );
     if (problems.length) return { outcome: "invalid", problems };
 
@@ -340,6 +346,7 @@ export const restoreRevision = (id: string, actor: string) =>
       modern(current, generation),
       target,
       generation,
+      await getI18n(),
     );
     if (problems.length) return { outcome: "invalid", problems };
     const verdict = await checkWithHeadscale(target, generation);
@@ -351,7 +358,7 @@ export const restoreRevision = (id: string, actor: string) =>
     return swap(
       current,
       target,
-      `Stand vor „${revision.summary}“ wiederhergestellt`,
+      writeSummary({ restored: revision.summary }),
       actor,
       !outdated(current, generation),
     );
@@ -359,7 +366,11 @@ export const restoreRevision = (id: string, actor: string) =>
 
 export async function revisionDiff(id: string): Promise<string> {
   const revision = await db.configRevision.findUniqueOrThrow({ where: { id } });
-  return maskedDiff(decrypt(revision.before), decrypt(revision.after));
+  return maskedDiff(
+    decrypt(revision.before),
+    decrypt(revision.after),
+    await getI18n(),
+  );
 }
 
 /** Legt die Kandidatin neben die echte Datei, damit relative Pfade stimmen. */
@@ -400,9 +411,10 @@ async function recordsVerdict(text: string, generation: Generation) {
     isAbsolute(path) ? path : join(dirname(headscaleConfigPath()), path),
   );
   if (!verdict || verdict.ok) return null;
+  const { t } = await getI18n();
   return {
     ok: false,
-    message: `Headscale würde nicht mehr starten, weil ein eigener Name ungültig ist. Unter „Namen & DNS“ siehst du, welcher.\n${verdict.message.replaceAll(path, basename(path))}`,
+    message: `${t("errors.badRecord")}\n${verdict.message.replaceAll(path, basename(path))}`,
   };
 }
 
@@ -412,7 +424,7 @@ export async function restartBlocker(): Promise<string | null> {
   if (!connection) return null;
   const text = await readConfig().catch(() => "");
   if (outdated(text, await currentGeneration()))
-    return "Stell zuerst die config.yaml auf Headscale 0.30 um. Mit der alten Datei startet es nicht.";
+    return (await getI18n()).t("errors.convertFirst");
   try {
     await http(connection.url)("/health", { timeoutMs: 2000 });
     const verdict = await recordsVerdict(
@@ -482,12 +494,13 @@ async function swap(
     });
 
   await writeConfig(before);
+  const { t } = await getI18n();
   const second = await restartAndWait({ lenient: true });
   return finish(
     second
       ? {
           outcome: "failed",
-          reason: `${problem}\n\nDie alte config.yaml ist zurück, aber Headscale startet auch damit nicht: ${second}`,
+          reason: `${problem}\n\n${t("errors.oldFailsToo", { reason: second })}`,
         }
       : { outcome: "rolled_back", reason: problem },
   );
@@ -506,8 +519,10 @@ export async function crashReason(): Promise<string | null> {
   if ((await currentGeneration()) === "0.29") return reason;
   const values = readValues(await readConfig().catch(() => ""), "0.30");
   if (values["policy.mode"]?.value !== "database") return reason;
+  const i18n = await getI18n();
+  const { t } = i18n;
   const direct = "--force --bypass-server-and-access-database-directly";
-  return `Headscale lehnt die gespeicherten Zugriffsregeln ab:\n${explainPolicyError(reason.replace(/^.*?(?=parsing policy: )/s, ""))}\n\nSie liegen in der Datenbank. Halte Headscale an und korrigiere sie auf dem Server:\nheadscale policy get ${direct} > regeln.hujson\nheadscale policy set regeln.hujson ${direct}`;
+  return `${t("errors.policyRejected")}\n${explainPolicyError(reason.replace(/^.*?(?=parsing policy: )/s, ""), i18n)}\n\n${t("errors.policyRejectedFix")}\nheadscale policy get ${direct} > policy.hujson\nheadscale policy set policy.hujson ${direct}`;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -522,6 +537,7 @@ export async function restartAndWait({ lenient = false } = {}): Promise<
 > {
   // Unter 60 Sekunden bleiben, sonst gibt ein vorgeschalteter Proxy auf.
   const timeoutMs = 25_000;
+  const { t } = await getI18n();
   const control = controller();
   let failure: string | null = null;
   try {
@@ -545,7 +561,7 @@ export async function restartAndWait({ lenient = false } = {}): Promise<
     } catch (error) {
       // So antwortet Headscale, wenn es selbst HTTPS spricht. Warten hilft nicht.
       if ((error as Error).message.includes("HTTP request to an HTTPS server"))
-        return `Headscale spricht jetzt HTTPS, die Oberfläche sucht es aber unter ${connection.url}. Stell zuerst HEADSCALE_URL auf die Adresse mit https:// um, für die das Zertifikat gilt, und übernimm die Änderung danach noch einmal.`;
+        return t("errors.nowHttps", { url: connection.url });
       healthy = 0;
     }
     await sleep(500);
@@ -557,7 +573,7 @@ export async function restartAndWait({ lenient = false } = {}): Promise<
   const logs = await control.logs?.().catch(() => "");
   return logs
     ? explain(logs)
-    : `Headscale war ${timeoutMs / 1000} Sekunden nach dem Neustart nicht unter ${connection.url} erreichbar.`;
+    : t("errors.notBack", { seconds: timeoutMs / 1000, url: connection.url });
 }
 
 // --- Eigene DNS-Namen in einer Datei (ohne Neustart) -----------------------
@@ -592,6 +608,7 @@ async function readRecords(
   const path = readValues(text, generation)["dns.extra_records_path"]?.value;
   if (typeof path !== "string" || !path) return { store: "config" };
   const file = localPath(path);
+  const { t } = await getI18n();
   const unusable = (error: string): RecordsState => ({
     store: "file",
     path,
@@ -606,8 +623,7 @@ async function readRecords(
     const parsed = parseRecords(
       content.trim() ? parseDocument(content).toJS() : undefined,
     );
-    if (!parsed)
-      return unusable(`In der Datei ${file} steht keine Liste von Namen.`);
+    if (!parsed) return unusable(t("errors.recordsNoList", { file }));
     const writable = await access(file, constants.W_OK).then(
       () => path.endsWith(".json"),
       () => false,
@@ -619,31 +635,30 @@ async function readRecords(
       ...parsed,
     };
   } catch {
-    return unusable(`Die Datei ${file} ist für die Oberfläche nicht lesbar.`);
+    return unusable(t("errors.recordsUnreadable", { file }));
   }
 }
 
 export const saveRecords = (records: DnsRecord[], actor: string) =>
   exclusive(async () => {
+    const i18n = await getI18n();
     const state = await readRecords(
       await readConfig(),
       await currentGeneration(),
     );
     if (state.store !== "file" || !state.writable)
-      throw new Error(
-        "Es ist keine beschreibbare Datei für eigene Namen eingerichtet.",
-      );
+      throw new Error(i18n.t("errors.recordsNotWritable"));
     // Was schon drinsteht, darf bleiben. Sonst ließe sich von mehreren
     // unbrauchbaren Einträgen keiner einzeln entfernen.
     const problem = newRecords(state.records, records)
-      .map(checkRecord)
+      .map((record) => checkRecord(record, i18n))
       .find(Boolean);
     if (problem) throw new Error(problem);
     await writeFile(
       localPath(state.path),
       JSON.stringify(records, null, 2) + "\n",
     );
-    await audit(actor, "dns.records", undefined, `${records.length} Einträge`);
+    await audit(actor, "dns.records", undefined, String(records.length));
   });
 
 /** Legt die Datei an und liefert die Änderungen, die sie einschalten. */
@@ -659,9 +674,8 @@ export async function prepareRecordsFile(): Promise<Changes> {
       { mode: 0o644 },
     );
   } catch {
-    throw new Error(
-      `Neben der config.yaml lässt sich keine Datei anlegen (${localPath(path)}).`,
-    );
+    const { t } = await getI18n();
+    throw new Error(t("errors.recordsNotCreatable", { path: localPath(path) }));
   }
   return { "dns.extra_records": null, "dns.extra_records_path": path };
 }

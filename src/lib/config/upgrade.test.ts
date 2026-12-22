@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+
+import { de } from "~/test/setup";
 import { describe, expect, it } from "bun:test";
 import { parse } from "yaml";
 
@@ -31,7 +33,7 @@ describe("upgrade", () => {
   it("macht aus dem Beispiel von 0.29 eine Datei, die 0.30 kennt", () => {
     const { text, ignored } = upgrade(v29);
     expect(unknownKeys(text, "0.30")).toEqual([]);
-    expect(validate(text, "0.30")).toEqual(validate(v29, "0.29"));
+    expect(validate(text, "0.30", de)).toEqual(validate(v29, "0.29", de));
     expect(ignored).toEqual([]);
   });
   it("behält jeden Wert und jeden Kommentar", () => {

@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
+import type { MessageKey } from "~/i18n";
 import {
   adminProcedure,
   createTRPCRouter,
@@ -24,7 +25,7 @@ const email = z
   .string()
   .trim()
   .toLowerCase()
-  .email("Das ist keine E-Mail-Adresse.")
+  .email("errors.email" satisfies MessageKey)
   .nullable();
 const role = z.enum(["admin", "viewer"]);
 
@@ -40,7 +41,7 @@ export const authRouter = createTRPCRouter({
       if (limited(key))
         throw new TRPCError({
           code: "TOO_MANY_REQUESTS",
-          message: "Zu viele Versuche. Warte 10 Minuten.",
+          message: ctx.i18n.t("errors.tooManyTries"),
         });
       const account = await ctx.db.account.findUnique({
         where: { username: input.username },
@@ -52,7 +53,7 @@ export const authRouter = createTRPCRouter({
         recordFailure(key);
         throw new TRPCError({
           code: "UNAUTHORIZED",
-          message: "Benutzername oder Passwort stimmt nicht.",
+          message: ctx.i18n.t("errors.badLogin"),
         });
       }
       clearFailures(key);
@@ -74,7 +75,7 @@ export const authRouter = createTRPCRouter({
       )
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: "Das bisherige Passwort stimmt nicht.",
+          message: ctx.i18n.t("errors.badCurrentPassword"),
         });
       await ctx.db.account.update({
         where: { id: account.id },
@@ -100,7 +101,7 @@ export const authRouter = createTRPCRouter({
       z
         .object({ username, email, password: password.nullable(), role })
         .refine((v) => v.password ?? v.email, {
-          message: "Das Konto braucht ein Passwort oder eine E-Mail-Adresse.",
+          message: "errors.passwordOrEmail" satisfies MessageKey,
         }),
     )
     .mutation(async ({ input, ctx }) => {
@@ -115,7 +116,7 @@ export const authRouter = createTRPCRouter({
       if (taken)
         throw new TRPCError({
           code: "CONFLICT",
-          message: "Benutzername oder E-Mail-Adresse ist schon vergeben.",
+          message: ctx.i18n.t("errors.accountTaken"),
         });
       await ctx.db.account.create({
         data: {
@@ -143,7 +144,7 @@ export const authRouter = createTRPCRouter({
       if (input.id === ctx.viewer.id && input.role !== "admin")
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: "Dir selbst kannst du die Admin-Rechte nicht nehmen.",
+          message: ctx.i18n.t("errors.ownRole"),
         });
       const taken = input.email
         ? await ctx.db.account.findFirst({
@@ -153,7 +154,7 @@ export const authRouter = createTRPCRouter({
       if (taken)
         throw new TRPCError({
           code: "CONFLICT",
-          message: "Diese E-Mail-Adresse gehört schon zu einem anderen Konto.",
+          message: ctx.i18n.t("errors.emailTaken"),
         });
       const account = await ctx.db.account.update({
         where: { id: input.id },
@@ -181,7 +182,7 @@ export const authRouter = createTRPCRouter({
       if (input.id === ctx.viewer.id)
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: "Dein eigenes Konto kannst du nicht entfernen.",
+          message: ctx.i18n.t("errors.ownAccount"),
         });
       const account = await ctx.db.account.delete({ where: { id: input.id } });
       await audit(ctx.viewer.username, "account.delete", account.username);
@@ -230,8 +231,8 @@ export const authRouter = createTRPCRouter({
             message:
               check?.message ??
               (input.useHeadscale
-                ? "In Headscale ist noch kein Identity Provider eingerichtet."
-                : "Trage Adresse, Client-ID und Secret ein."),
+                ? ctx.i18n.t("errors.noHeadscaleSso")
+                : ctx.i18n.t("errors.ssoIncomplete")),
           });
       }
       await setSetting("sso", next);
@@ -239,7 +240,7 @@ export const authRouter = createTRPCRouter({
         ctx.viewer.username,
         "sso.save",
         undefined,
-        input.enabled ? "an" : "aus",
+        input.enabled ? "on" : "off",
       );
     }),
 });
