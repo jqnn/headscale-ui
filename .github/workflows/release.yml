@@ -15,6 +15,7 @@ permissions:
   actions: read
   contents: read
   packages: write
+  id-token: write # for the signature
 
 concurrency:
   group: release-${{ github.ref }}
@@ -52,8 +53,10 @@ jobs:
         type=semver,pattern={{version}}
         type=raw,value=nightly,enable=${{ github.ref_name == 'main' }}
       set-meta-labels: true
-      # A signature would put the name of the repository in a public log.
-      sign: "false"
+      sbom: true
+      # Signatures are recorded in a public log, so a private repository does not
+      # sign: its name would be visible there.
+      sign: ${{ github.event.repository.visibility == 'public' && 'true' || 'false' }}
     secrets:
       registry-auths: |
         - registry: ghcr.io

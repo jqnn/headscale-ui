@@ -31,6 +31,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker build -t headscale-ui .
+      - name: Start the image
+        run: |
+          docker run -d --name ui -p 3000:3000 headscale-ui
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:3000/api/health \
+            || { docker logs ui; exit 1; }
+          docker rm -f ui
       # Only fails on vulnerabilities that already have a fix. Pinned to a commit
       # instead of a tag, because this action's tags have been tampered with before.
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0

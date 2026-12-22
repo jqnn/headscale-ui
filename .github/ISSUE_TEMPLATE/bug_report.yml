@@ -1,0 +1,51 @@
+name: Bug report
+description: Something does not work as described
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check the [troubleshooting section](https://github.com/jqnn/headscale-ui#troubleshooting) first. Report vulnerabilities [privately](https://github.com/jqnn/headscale-ui/security/advisories/new) instead.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Names & DNS
+        2. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: headscale-ui version
+      placeholder: 0.2.1, or nightly with its date
+    validations:
+      required: true
+  - type: input
+    id: headscale
+    attributes:
+      label: Headscale version
+      description: Shown under Settings → System, or by `headscale version`.
+      placeholder: 0.29.9
+    validations:
+      required: true
+  - type: dropdown
+    id: control
+    attributes:
+      label: HEADSCALE_CONTROL
+      options: [docker, kubernetes, command, none]
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Output of `docker compose logs ui` and `docker compose logs headscale`. Remove API keys, client secrets, and other credentials first.
+      render: text

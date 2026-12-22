@@ -11,25 +11,25 @@ const ssh = (action: string, src: string, dst: string): Policy => ({
 // Every case was checked against 0.29.8 (accepts all) and 0.30.0-beta.1.
 describe("rejectedBy30", () => {
   const rejected: [string, Policy][] = [
-    ["SSH auf alle Personen", ssh("accept", "ruth@", "autogroup:member")],
-    ["SSH bestätigen mit Tag", ssh("check", "tag:s", "tag:s")],
-    ["SSH bestätigen getaggt", ssh("check", "autogroup:tagged", "tag:s")],
-    ["mehrere Ports", { grants: [{ ip: ["tcp:80,443"] }] }],
-    ["via auf Tag", { grants: [{ via: ["tag:s"], dst: ["tag:s"] }] }],
-    ["via auf Gerät", { grants: [{ via: ["tag:s"], dst: ["100.64.0.5"] }] }],
-    ["Domain in Gruppe", { groups: { "group:f": ["user:*@heim.test"] } }],
-    ["Domain in Tag", { tagOwners: { "tag:s": ["user:*@heim.test"] } }],
+    ["SSH to all people", ssh("accept", "ruth@", "autogroup:member")],
+    ["SSH check with a tag", ssh("check", "tag:s", "tag:s")],
+    ["SSH check for tagged devices", ssh("check", "autogroup:tagged", "tag:s")],
+    ["several ports", { grants: [{ ip: ["tcp:80,443"] }] }],
+    ["via to a tag", { grants: [{ via: ["tag:s"], dst: ["tag:s"] }] }],
+    ["via to a device", { grants: [{ via: ["tag:s"], dst: ["100.64.0.5"] }] }],
+    ["domain in a group", { groups: { "group:f": ["user:*@heim.test"] } }],
+    ["domain in a tag", { tagOwners: { "tag:s": ["user:*@heim.test"] } }],
     ["Route", { autoApprovers: { routes: { "10.0.0.1/24": ["tag:s"] } } }],
   ];
-  it.each(rejected)("meldet: %s", (_, policy) => {
+  it.each(rejected)("reports: %s", (_, policy) => {
     expect(rejectedBy30(policy, de)).toHaveLength(1);
   });
 
   const fine: [string, Policy][] = [
-    ["leer", {}],
-    ["SSH auf eigene", ssh("check", "autogroup:member", "autogroup:self")],
-    ["SSH mit Tag", ssh("accept", "tag:s", "tag:s")],
-    ["einzelne Ports", { grants: [{ ip: ["tcp:80", "443", "80-90"] }] }],
+    ["empty", {}],
+    ["SSH to own devices", ssh("check", "autogroup:member", "autogroup:self")],
+    ["SSH with a tag", ssh("accept", "tag:s", "tag:s")],
+    ["single ports", { grants: [{ ip: ["tcp:80", "443", "80-90"] }] }],
     [
       "via",
       {
@@ -39,7 +39,7 @@ describe("rejectedBy30", () => {
     ],
     ["Route", { autoApprovers: { routes: { "10.0.0.0/24": ["tag:s"] } } }],
   ];
-  it.each(fine)("lässt durch: %s", (_, policy) => {
+  it.each(fine)("accepts: %s", (_, policy) => {
     expect(rejectedBy30(policy, de)).toEqual([]);
   });
 });

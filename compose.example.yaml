@@ -14,7 +14,8 @@ services:
       - ./headscale/data:/var/lib/headscale
 
   ui:
-    build: .
+    # Or a fixed version, see https://github.com/jqnn/headscale-ui/releases
+    image: ghcr.io/jqnn/headscale-ui:latest
     container_name: headscale-ui
     restart: unless-stopped
     ports:
