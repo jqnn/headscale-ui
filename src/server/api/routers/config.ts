@@ -24,7 +24,10 @@ import { controller } from "~/server/control";
 import { setSetting } from "~/server/settings";
 
 const edit = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("changes"), changes: z.record(z.unknown()) }),
+  z.object({
+    kind: z.literal("changes"),
+    changes: z.record(z.string(), z.unknown()),
+  }),
   z.object({ kind: z.literal("text"), text: z.string().max(1024 * 1024) }),
 ]);
 const records = z.array(
