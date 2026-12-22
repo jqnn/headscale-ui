@@ -82,6 +82,7 @@ Werte und Kommentare bleiben erhalten. Wo 0.30 etwas anderes voreinstellt, schre
 
 ## Gut zu wissen
 
+- **Sprache:** Deutsch oder Englisch, je nach Spracheinstellung des Browsers. Passt keine davon, erscheint Englisch.
 - **HTTPS:** Stell die Oberfläche nie ohne HTTPS ins Internet. Der Proxy davor muss `X-Forwarded-Proto` und `X-Forwarded-Host` setzen, oder du setzt `APP_URL`. Erlaube Antwortzeiten von mindestens 90 Sekunden, weil eine Änderung auf den Neustart von Headscale wartet.
 - **Zwei Arten von Anmeldung:** Konten dieser Oberfläche und Personen im Netz sind getrennt. Beide können denselben Identity Provider nutzen. Trag dafür dort zusätzlich `<Adresse der Oberfläche>/api/auth/callback` als Weiterleitungsadresse ein.
 - **Regeln in einer Datei:** Steht `policy.mode` auf `file`, kann Headscale die Regeln über die API nicht ändern. Die Oberfläche bietet dann an, sie in die Datenbank zu übernehmen.
@@ -103,4 +104,6 @@ Ein Tag veröffentlicht das Docker-Image für `amd64` und `arm64` als `ghcr.io/j
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
-T3-Stack mit Next.js, tRPC, Prisma (SQLite), Tailwind CSS und shadcn/ui. Die Einstellungen von Headscale stehen in `src/lib/config/catalog.ts`; eine neue Option ist dort ein Eintrag.
+T3-Stack mit Next.js, tRPC, Prisma (SQLite), Tailwind CSS und shadcn/ui. Die Einstellungen von Headscale stehen in `src/lib/config/catalog.ts`; eine neue Option ist dort ein Eintrag, dazu kommen ihre Texte unter `options` in jeder Sprache.
+
+Alle Texte stehen in `src/i18n/messages`. Eine weitere Sprache braucht dort eine Datei wie `en.ts`, einen Eintrag in `messages/index.ts` und einen in `src/i18n/config.ts`. Fehlende Texte meldet `bun run check`.

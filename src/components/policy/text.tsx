@@ -3,6 +3,7 @@
 import { Check } from "lucide-react";
 import { useState } from "react";
 
+import { useI18n, type I18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import { parsePolicy } from "~/lib/policy/model";
 import { api } from "~/trpc/react";
@@ -11,18 +12,20 @@ import { Notice } from "../app/page";
 import { Effect } from "./effect";
 import { usePolicy } from "./use-policy";
 
-const EXAMPLE = `{
-  // Personen stehen mit @ am Ende, zum Beispiel "mira@"
+const example = ({ t }: I18n) => `{
+  // ${t("policyText.sampleComment")}
   "groups": {
-    "group:familie": ["mira@"],
+    "group:${t("policyText.sampleGroup")}": ["mira@"],
   },
   "acls": [
-    { "action": "accept", "src": ["group:familie"], "dst": ["autogroup:self:*"] },
+    { "action": "accept", "src": ["group:${t("policyText.sampleGroup")}"], "dst": ["autogroup:self:*"] },
   ],
 }
 `;
 
 export function PolicyText({ editable }: { editable: boolean }) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const { text, commit, saving } = usePolicy();
   const [draft, setDraft] = useState<string | null>(null);
   const check = api.policy.check.useMutation();
@@ -35,27 +38,29 @@ export function PolicyText({ editable }: { editable: boolean }) {
   return (
     <div className="space-y-4">
       <p className="text-muted-foreground max-w-[65ch]">
-        So liest Headscale deine Regeln: JSON mit Kommentaren. Hier kannst du
-        auch einstellen, was die anderen Ansichten nicht zeigen.
+        {t("policyText.text")}
       </p>
       <CodeEditor
-        label="Zugriffsregeln"
+        label={t("policyText.label")}
         value={value}
         readOnly={!editable}
-        placeholder={EXAMPLE}
+        placeholder={example(i18n)}
         errorLine={error?.line}
         onChange={setDraft}
       />
       {error && value.trim() && (
         <Notice tone="error">
-          Zeile {error.line}: {error.message}.
+          {t("policyText.error", {
+            line: error.line,
+            message: t(`policyErrors.syntax.${error.code}`),
+          })}
         </Notice>
       )}
       {verdict &&
         (verdict.ok ? (
           <p className="text-success flex items-center gap-2 font-medium">
             <Check className="size-4" />
-            Headscale nimmt diese Regeln an.
+            {t("policyText.ok")}
           </p>
         ) : (
           <Notice tone="error">{verdict.message}</Notice>
@@ -66,24 +71,24 @@ export function PolicyText({ editable }: { editable: boolean }) {
           <Button
             disabled={!changed || !!error || saving}
             onClick={() =>
-              commit(value, "Regeln gespeichert.", { verbatim: true }).then(
+              commit(value, t("policyText.saved"), { verbatim: true }).then(
                 () => setDraft(null),
                 () => undefined,
               )
             }
           >
-            Speichern
+            {t("common.save")}
           </Button>
           <Button
             variant="outline"
             disabled={!!error || check.isPending || !value.trim()}
             onClick={() => check.mutate({ text: value })}
           >
-            Prüfen
+            {t("policyText.check")}
           </Button>
           {changed && (
             <Button variant="ghost" onClick={() => setDraft(null)}>
-              Verwerfen
+              {t("common.discard")}
             </Button>
           )}
         </div>

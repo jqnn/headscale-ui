@@ -4,6 +4,7 @@ import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -13,9 +14,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
-import { OPTION } from "~/lib/config/catalog";
+import { labelOf } from "~/lib/config/text";
 import type { Changes, ConfigProblem } from "~/lib/config/document";
-import { listing } from "~/lib/format";
+
 import { api, type RouterOutputs } from "~/trpc/react";
 import { Notice } from "../app/page";
 import { Diff } from "./diff";
@@ -33,6 +34,7 @@ export function useApply(options: {
   /** Fehler nur über onProblems melden, weil sie dort schon ganz dastehen. */
   quiet?: boolean;
 }) {
+  const { t } = useI18n();
   const { state } = useDraft();
   const utils = api.useUtils();
   const [edit, setEdit] = useState<Edit | null>(null);
@@ -47,10 +49,10 @@ export function useApply(options: {
   const fail = (problems: ConfigProblem[]) => {
     options.onProblems?.(problems);
     if (options.quiet) return;
-    toast.error(problems[0]?.message ?? "Die Änderung ist ungültig.", {
+    toast.error(problems[0]?.message ?? t("config.invalid"), {
       description:
         problems.length > 1
-          ? `Und ${problems.length - 1} weitere Fehler.`
+          ? t("config.moreErrors", { n: problems.length - 1 })
           : undefined,
     });
   };
@@ -66,8 +68,8 @@ export function useApply(options: {
     options.onDone();
     toast.success(
       result.outcome === "saved"
-        ? "Gespeichert. Starte Headscale jetzt neu, damit es gilt."
-        : "Übernommen. Headscale läuft mit den neuen Einstellungen.",
+        ? t("config.savedRestart")
+        : t("config.applied"),
     );
   };
 
@@ -107,13 +109,13 @@ export function useApply(options: {
         >
           <DialogContent className="sm:max-w-2xl">
             <DialogHeader>
-              <DialogTitle>Das ändert sich in der config.yaml</DialogTitle>
+              <DialogTitle>{t("config.previewTitle")}</DialogTitle>
               <DialogDescription>
                 {!state?.canRestart
-                  ? "Die Datei wird gespeichert. Neu starten musst du Headscale danach selbst."
+                  ? t("config.previewManual")
                   : state.file?.upgrade === "needed"
-                    ? "Headscale prüft die Datei und startet damit neu. Die bisherige bleibt im Verlauf."
-                    : "Headscale prüft die Datei und startet neu. Klappt das nicht, kommt der alte Stand von selbst zurück."}
+                    ? t("config.previewUpgrade")
+                    : t("config.previewText")}
               </DialogDescription>
             </DialogHeader>
             {shown?.risks.map((risk) => (
@@ -128,14 +130,16 @@ export function useApply(options: {
                 disabled={applying.isPending}
                 onClick={() => setEdit(null)}
               >
-                Zurück
+                {t("common.back")}
               </Button>
               <Button
                 disabled={applying.isPending}
                 onClick={() => edit && run(edit).catch(() => undefined)}
               >
                 {applying.isPending && <Loader2 className="animate-spin" />}
-                {applying.isPending ? "Headscale startet neu" : "Übernehmen"}
+                {applying.isPending
+                  ? t("config.restarting")
+                  : t("common.apply")}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -149,22 +153,24 @@ export function useApply(options: {
             <DialogHeader>
               <DialogTitle>
                 {failure?.outcome === "rolled_back"
-                  ? "Nicht übernommen, der alte Stand läuft wieder"
-                  : "Headscale läuft gerade nicht"}
+                  ? t("config.rolledBack")
+                  : t("config.down")}
               </DialogTitle>
               <DialogDescription>
                 {failure?.outcome === "rolled_back"
-                  ? "Headscale kam mit den neuen Einstellungen nicht hoch. Deine Änderungen sind hier noch da, du kannst sie anpassen."
+                  ? t("config.rolledBackText")
                   : failure?.outcome === "failed" && failure.kept
-                    ? "Die config.yaml ist umgestellt, aber Headscale startet noch nicht. Behebe den Fehler und starte es unter „System“ neu."
-                    : "Sieh im Protokoll von Headscale nach. Die vorige config.yaml ist wiederhergestellt."}
+                    ? t("config.keptText")
+                    : t("config.failedText")}
               </DialogDescription>
             </DialogHeader>
             <pre className="bg-muted max-h-64 overflow-auto rounded-xl p-4 font-mono text-[0.8125rem] whitespace-pre-wrap">
               {failure?.reason}
             </pre>
             <DialogFooter>
-              <Button onClick={() => setFailure(null)}>Verstanden</Button>
+              <Button onClick={() => setFailure(null)}>
+                {t("config.understood")}
+              </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -173,11 +179,10 @@ export function useApply(options: {
   };
 }
 
-const nameOf = (key: string) =>
-  key === "oidc" ? "Anmeldung entfernen" : (OPTION[key]?.label ?? key);
-
 /** Leiste am unteren Rand, solange es nicht übernommene Änderungen gibt. */
 export function DraftBar() {
+  const i18n = useI18n();
+  const { t, listing } = i18n;
   const draft = useDraft();
   const keys = Object.keys(draft.changes);
   const { apply, view, busy, loading, dialogs } = useApply({
@@ -190,9 +195,17 @@ export function DraftBar() {
       ),
   });
 
-  const names = [...new Set(keys.map(nameOf))];
+  const names = [
+    ...new Set(
+      keys.map((key) =>
+        key === "oidc" ? t("config.removeSignIn") : labelOf(key, i18n),
+      ),
+    ),
+  ];
   const title =
-    names.length > 2 ? `${names.length} Änderungen` : listing(names);
+    names.length > 2
+      ? t("config.changes", { n: names.length })
+      : listing(names);
   const edit: Edit = { kind: "changes", changes: draft.changes };
 
   return (
@@ -200,20 +213,20 @@ export function DraftBar() {
       {keys.length > 0 && (
         <div
           role="region"
-          aria-label="Offene Änderungen"
+          aria-label={t("config.openChanges")}
           className="animate-in slide-in-from-bottom-6 fade-in fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-[50rem] duration-200 md:right-6 md:bottom-6 md:left-[calc(13.25rem+1.5rem)]"
         >
           <div className="dark:bg-popover dark:ring-border flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl bg-[#1d1a24] p-3 pl-5 text-white shadow-lg dark:ring-1">
             <div className="min-w-0 flex-1 basis-56">
               <p className="font-semibold">
-                {busy ? "Headscale startet neu" : title}
+                {busy ? t("config.restarting") : title}
               </p>
               <p className="text-sm text-[#c3bfcc]">
                 {busy
-                  ? "Das dauert einige Sekunden."
+                  ? t("config.fewSeconds")
                   : draft.state?.canRestart
-                    ? "Headscale startet dafür kurz neu. Deine Geräte bleiben verbunden."
-                    : "Danach musst du Headscale selbst neu starten."}
+                    ? t("config.restartHint")
+                    : t("config.restartManual")}
               </p>
             </div>
             <div className="flex gap-2">
@@ -223,7 +236,7 @@ export function DraftBar() {
                 className="text-[#dedae5] hover:bg-white/10 hover:text-white"
                 onClick={draft.discard}
               >
-                Verwerfen
+                {t("common.discard")}
               </Button>
               <Button
                 variant="ghost"
@@ -231,7 +244,7 @@ export function DraftBar() {
                 className="text-[#dedae5] hover:bg-white/10 hover:text-white"
                 onClick={() => view(edit).catch(() => undefined)}
               >
-                Ansehen
+                {t("common.view")}
               </Button>
               <Button
                 disabled={busy || loading}
@@ -239,7 +252,7 @@ export function DraftBar() {
                 onClick={() => apply(edit).catch(() => undefined)}
               >
                 {(busy || loading) && <Loader2 className="animate-spin" />}
-                Übernehmen
+                {t("common.apply")}
               </Button>
             </div>
           </div>

@@ -1,8 +1,7 @@
-import type { Metadata } from "next";
-
+import { titled } from "~/i18n/server";
 import { HistoryPage } from "~/components/settings/history-page";
 
-export const metadata: Metadata = { title: "Verlauf" };
+export const generateMetadata = titled("nav.history");
 
 export default function Page() {
   return <HistoryPage />;

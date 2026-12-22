@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
     if (profile.email_verified === false) return fail("unbestaetigt");
     if (typeof profile.email === "string") email = profile.email.toLowerCase();
   } catch (error) {
-    console.error("OIDC-Rückmeldung abgelehnt:", error);
+    console.error("OIDC callback rejected:", error);
     return fail("anbieter");
   }
 

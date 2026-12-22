@@ -3,6 +3,7 @@
 import { Plus } from "lucide-react";
 import { useId, useState } from "react";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
@@ -16,6 +17,7 @@ export function TagPicker({
   value: string[];
   onChange: (next: string[]) => void;
 }) {
+  const { t } = useI18n();
   const { known, canCreate } = useTags();
   const [text, setText] = useState("");
   const id = useId();
@@ -55,8 +57,8 @@ export function TagPicker({
         <div className="flex gap-2">
           <Input
             id={id}
-            aria-label="Neuer Tag"
-            placeholder="Neuer Tag, zum Beispiel server"
+            aria-label={t("tags.new")}
+            placeholder={t("tags.newPlaceholder")}
             value={text}
             aria-invalid={text !== "" && !valid}
             onChange={(e) => setText(e.target.value)}
@@ -73,21 +75,16 @@ export function TagPicker({
             onClick={add}
           >
             <Plus />
-            Anlegen
+            {t("common.create")}
           </Button>
         </div>
       ) : (
         all.length === 0 && (
-          <p className="text-muted-foreground">
-            Es gibt noch keine Tags. Lege sie unter Zugriff in den Regeln an.
-          </p>
+          <p className="text-muted-foreground">{t("tags.none")}</p>
         )
       )}
       {text !== "" && !valid && (
-        <p className="text-destructive text-sm">
-          Ein Tag beginnt mit einem Buchstaben und besteht aus Buchstaben,
-          Ziffern und Bindestrichen.
-        </p>
+        <p className="text-destructive text-sm">{t("tags.rules")}</p>
       )}
     </div>
   );

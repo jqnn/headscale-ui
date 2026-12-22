@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import {
   DropdownMenu,
@@ -14,7 +15,7 @@ import {
 } from "~/components/ui/dropdown-menu";
 import { Input } from "~/components/ui/input";
 import { Skeleton } from "~/components/ui/skeleton";
-import { count, listing } from "~/lib/format";
+
 import type { HsNode, HsUser } from "~/lib/headscale-types";
 import { personName } from "~/lib/nodes";
 import { renameSelector, strings } from "~/lib/policy/model";
@@ -28,6 +29,7 @@ import { useDraft } from "../config/draft";
 import { usePolicy } from "../policy/use-policy";
 
 export function PeoplePage() {
+  const { t, listing } = useI18n();
   const draft = useDraft();
   const { isAdmin } = draft;
   const users = api.users.list.useQuery();
@@ -47,33 +49,26 @@ export function PeoplePage() {
   return (
     <Page>
       <PageHeader
-        title="Personen"
-        description={
-          oidc
-            ? "Wer sich über deinen Identity Provider anmeldet, erscheint hier von selbst."
-            : "Jedes Gerät gehört einer Person. So lässt sich der Zugriff pro Person regeln."
-        }
+        title={t("nav.people")}
+        description={oidc ? t("people.textSso") : t("people.text")}
         actions={
           isAdmin && (
             <Button onClick={() => setAdding(true)}>
               <Plus />
-              Person hinzufügen
+              {t("people.add")}
             </Button>
           )
         }
       />
       {users.error && <Notice tone="error">{users.error.message}</Notice>}
       {users.isPending && (
-        <div className="space-y-3" aria-label="Lade Personen">
+        <div className="space-y-3" aria-label={t("people.loading")}>
           <Skeleton className="h-14" />
           <Skeleton className="h-14" />
         </div>
       )}
       {users.data?.length === 0 && (
-        <Empty title="Noch keine Personen">
-          Lege dich selbst als erste Person an. Danach kannst du deine Geräte
-          hinzufügen.
-        </Empty>
+        <Empty title={t("people.empty")}>{t("people.emptyText")}</Empty>
       )}
       {!!users.data?.length && (
         <ul className="divide-y border-y">
@@ -99,11 +94,12 @@ export function PeoplePage() {
                   <p className="text-muted-foreground text-sm">
                     {[
                       user.email,
-                      user.provider === "oidc" && "über den Identity Provider",
-                      groups.length > 0 && `in ${listing(groups)}`,
+                      user.provider === "oidc" && t("people.viaProvider"),
+                      groups.length > 0 &&
+                        t("people.inGroups", { groups: listing(groups) }),
                     ]
                       .filter(Boolean)
-                      .join(", ") || "Von Hand angelegt"}
+                      .join(", ") || t("people.manual")}
                   </p>
                 </div>
                 {own.length > 0 ? (
@@ -111,15 +107,17 @@ export function PeoplePage() {
                     href={`/geraete?suche=${encodeURIComponent(user.name)}`}
                     className="hover:text-primary rounded-md text-right underline-offset-4 hover:underline"
                   >
-                    {count(own.length, "Gerät", "Geräte")}
+                    {t("common.devices", { n: own.length })}
                     <span className="text-muted-foreground block text-sm">
                       {online === own.length
-                        ? "alle online"
-                        : `${online} online`}
+                        ? t("people.allOnline")
+                        : t("people.someOnline", { online })}
                     </span>
                   </Link>
                 ) : (
-                  <span className="text-muted-foreground">Kein Gerät</span>
+                  <span className="text-muted-foreground">
+                    {t("common.noDevice")}
+                  </span>
                 )}
                 {isAdmin && (
                   <DropdownMenu>
@@ -127,7 +125,9 @@ export function PeoplePage() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        aria-label={`${personName(user)} bearbeiten`}
+                        aria-label={t("common.editItem", {
+                          name: personName(user),
+                        })}
                       >
                         <MoreHorizontal />
                       </Button>
@@ -136,7 +136,7 @@ export function PeoplePage() {
                       {user.provider === "local" && (
                         <DropdownMenuItem onSelect={() => setRenaming(user)}>
                           <Pencil />
-                          Umbenennen
+                          {t("common.rename")}
                         </DropdownMenuItem>
                       )}
                       <DropdownMenuItem
@@ -144,7 +144,7 @@ export function PeoplePage() {
                         onSelect={() => setRemoving(user)}
                       >
                         <Trash2 />
-                        Entfernen
+                        {t("common.remove")}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -156,14 +156,16 @@ export function PeoplePage() {
       )}
       {!oidc && isAdmin && draft.state?.file && (
         <p className="text-muted-foreground mt-6">
-          Mit einem Identity Provider melden sich alle selbst an, zum Beispiel
-          über Authentik, Keycloak oder Google.{" "}
-          <Link
-            href="/einstellungen/anmeldung"
-            className="text-foreground rounded underline underline-offset-3"
-          >
-            Anmeldung einrichten
-          </Link>
+          {t.rich("people.ssoHint", {
+            link: (c) => (
+              <Link
+                href="/einstellungen/anmeldung"
+                className="text-foreground rounded underline underline-offset-3"
+              >
+                {c}
+              </Link>
+            ),
+          })}
         </p>
       )}
 
@@ -183,6 +185,7 @@ export function PeoplePage() {
 }
 
 function AddPerson({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
   const utils = api.useUtils();
   const create = api.users.create.useMutation({
     onSuccess: () => utils.users.list.invalidate(),
@@ -198,8 +201,8 @@ function AddPerson({ onClose }: { onClose: () => void }) {
     <FormDialog
       open
       onOpenChange={onClose}
-      title="Person hinzufügen"
-      submit="Hinzufügen"
+      title={t("people.add")}
+      submit={t("common.add")}
       disabled={!form.name.trim()}
       onSubmit={() =>
         create.mutateAsync({
@@ -210,9 +213,9 @@ function AddPerson({ onClose }: { onClose: () => void }) {
       }
     >
       <FormRow
-        label="Benutzername"
+        label={t("common.username")}
         htmlFor="person-name"
-        help="Kurz und eindeutig, zum Beispiel mira."
+        help={t("people.usernameHelp")}
       >
         <Input
           {...field("name")}
@@ -221,10 +224,10 @@ function AddPerson({ onClose }: { onClose: () => void }) {
           spellCheck={false}
         />
       </FormRow>
-      <FormRow label="Angezeigter Name (optional)" htmlFor="person-displayName">
+      <FormRow label={t("people.displayName")} htmlFor="person-displayName">
         <Input {...field("displayName")} />
       </FormRow>
-      <FormRow label="E-Mail (optional)" htmlFor="person-email">
+      <FormRow label={t("people.email")} htmlFor="person-email">
         <Input {...field("email")} type="email" />
       </FormRow>
     </FormDialog>
@@ -238,6 +241,7 @@ function RenamePerson({
   user: HsUser;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const utils = api.useUtils();
   const { text, writable, save } = usePolicy();
   const rename = api.users.rename.useMutation();
@@ -248,14 +252,14 @@ function RenamePerson({
     <FormDialog
       open
       onOpenChange={onClose}
-      title={`${user.name} umbenennen`}
-      submit="Umbenennen"
+      title={t("common.renameItem", { name: user.name })}
+      submit={t("common.rename")}
       disabled={!name.trim() || name.trim() === user.name}
       description={
         used
           ? writable
-            ? "Die Zugriffsregeln werden gleich mit angepasst."
-            : "Achtung: Die Zugriffsregeln stehen in einer Datei und nennen noch den alten Namen. Passe sie dort an."
+            ? t("people.rulesFollow")
+            : t("people.rulesStay")
           : undefined
       }
       onSubmit={async () => {
@@ -267,7 +271,7 @@ function RenamePerson({
         await utils.invalidate();
       }}
     >
-      <FormRow label="Benutzername" htmlFor="rename-person">
+      <FormRow label={t("common.username")} htmlFor="rename-person">
         <Input
           id="rename-person"
           autoFocus
@@ -290,6 +294,7 @@ function RemovePerson({
   nodes: HsNode[];
   onClose: () => void;
 }) {
+  const { t, listing } = useI18n();
   const utils = api.useUtils();
   const remove = api.users.delete.useMutation();
   const removeNode = api.nodes.delete.useMutation();
@@ -298,11 +303,11 @@ function RemovePerson({
     <Confirm
       open={user !== null}
       onOpenChange={onClose}
-      title={`${name} entfernen?`}
+      title={t("common.removeAsk", { name })}
       confirm={
         nodes.length
-          ? `Mit ${count(nodes.length, "Gerät", "Geräten")} entfernen`
-          : "Entfernen"
+          ? t("people.removeWith", { n: nodes.length })
+          : t("common.remove")
       }
       destructive
       onConfirm={async () => {
@@ -312,15 +317,18 @@ function RemovePerson({
           for (const { id, name } of nodes)
             await removeNode.mutateAsync({ node: { id, name } });
           await remove.mutateAsync({ user: { id: user.id, name: user.name } });
-          toast.success(`${name} ist entfernt.`);
+          toast.success(t("people.removed", { name }));
         } finally {
           await utils.invalidate();
         }
       }}
     >
       {nodes.length
-        ? `${listing(nodes.map((n) => n.name))} ${nodes.length === 1 ? "verliert" : "verlieren"} sofort den Zugang und ${nodes.length === 1 ? "muss" : "müssen"} neu hinzugefügt werden.`
-        : "Die Person hat keine Geräte. Ihre Beitrittsschlüssel werden mit entfernt."}
+        ? t("people.removeText", {
+            names: listing(nodes.map((n) => n.name)),
+            n: nodes.length,
+          })
+        : t("people.removeTextEmpty")}
     </Confirm>
   );
 }

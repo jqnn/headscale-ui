@@ -4,6 +4,7 @@ import { MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import {
   DropdownMenu,
@@ -42,19 +43,17 @@ import { OptionGroups } from "../config/option-field";
 import { useNetwork } from "../policy/use-policy";
 
 export function DnsPage() {
+  const { t } = useI18n();
   return (
     <Page>
-      <PageHeader
-        title="Namen & DNS"
-        description="Wie deine Geräte sich gegenseitig und das Internet finden."
-      />
+      <PageHeader title={t("nav.dns")} description={t("dns.description")} />
       <ConfigGate>
         <MagicDns />
         <Resolvers />
         <OwnNames />
         <SplitDns />
         <SearchDomains />
-        <OptionGroups section="dns" only={["Zertifikate"]} />
+        <OptionGroups section="dns" only={["certificates"]} />
       </ConfigGate>
     </Page>
   );
@@ -69,6 +68,7 @@ function Problem({ text }: { text: string | null }) {
 }
 
 function MagicDns() {
+  const { t } = useI18n();
   const draft = useDraft();
   const { nodes } = useNetwork();
   const on = draft.get<boolean>("dns.magic_dns");
@@ -76,11 +76,14 @@ function MagicDns() {
   const example = nodes[0];
   return (
     <Section
-      title={<label htmlFor="magic">Geräte über ihren Namen erreichen</label>}
+      title={<label htmlFor="magic">{t("dns.magic")}</label>}
       description={
         example && domain
-          ? `Statt ${example.addresses[0]} tippst du ${example.name}.${domain}.`
-          : "Statt einer Adresse tippst du den Namen des Geräts."
+          ? t("dns.magicExample", {
+              address: example.addresses[0] ?? "",
+              name: `${example.name}.${domain}`,
+            })
+          : t("dns.magicText")
       }
       action={
         <Switch
@@ -92,11 +95,11 @@ function MagicDns() {
       }
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <label htmlFor="domain">Alle Namen enden auf</label>
+        <label htmlFor="domain">{t("dns.domain")}</label>
         <Input
           id="domain"
           className="w-64"
-          placeholder="heim.internal"
+          placeholder={t("dns.domainPlaceholder")}
           autoCapitalize="none"
           spellCheck={false}
           disabled={!draft.editable}
@@ -117,15 +120,16 @@ function MagicDns() {
 }
 
 function Resolvers() {
+  const { t } = useI18n();
   const draft = useDraft();
   const servers = draft.get<string[]>("dns.nameservers.global") ?? [];
   const provider = providerOf(servers);
   const [own, setOwn] = useState(false);
   const choice = own ? "own" : (provider?.id ?? "own");
   return (
-    <Section title="Internetadressen auflösen mit">
+    <Section title={t("dns.resolvers")}>
       <ChoiceCards
-        label="Internetadressen auflösen mit"
+        label={t("dns.resolvers")}
         value={choice}
         disabled={!draft.editable}
         onChange={(next) => {
@@ -137,19 +141,19 @@ function Resolvers() {
           ...PROVIDERS.map((p) => ({
             value: p.id,
             title: p.title,
-            text: p.text,
+            text: t(p.text),
           })),
           {
             value: "own",
-            title: "Eigene Server",
-            text: "Zum Beispiel Pi-hole",
+            title: t("dns.ownServers"),
+            text: t("dns.ownServersText"),
           },
         ]}
       />
       {choice === "own" && (
         <div className="mt-4">
           <ListInput
-            label="DNS-Server"
+            label={t("dns.servers")}
             item="ip-or-url"
             placeholder="192.168.178.2"
             value={servers}
@@ -160,9 +164,7 @@ function Resolvers() {
       )}
       <Problem text={draft.problem("dns.nameservers.global")} />
       <div className="mt-5 flex items-start justify-between gap-6">
-        <label htmlFor="override">
-          Auch dann verwenden, wenn ein Gerät eigene DNS-Server eingestellt hat
-        </label>
+        <label htmlFor="override">{t("dns.override")}</label>
         <Switch
           id="override"
           checked={draft.get<boolean>("dns.override_local_dns")}
@@ -176,6 +178,8 @@ function Resolvers() {
 }
 
 function OwnNames() {
+  const i18n = useI18n();
+  const { t } = i18n;
   const draft = useDraft();
   const { nodes } = useNetwork();
   const utils = api.useUtils();
@@ -197,7 +201,7 @@ function OwnNames() {
     : Array.isArray(config)
       ? (config as DnsRecord[])
       : [];
-  const names = ownNames(records, nodes);
+  const names = ownNames(records, nodes, i18n);
   const strict = draft.state?.generation === "0.30";
   const editable =
     draft.isAdmin && !moving && (file ? file.writable : draft.editable);
@@ -205,20 +209,18 @@ function OwnNames() {
   const save = async (next: DnsRecord[]) => {
     if (!file) return draft.set("dns.extra_records", next);
     await saveRecords.mutateAsync({ records: next });
-    toast.success(
-      "Gespeichert. Deine Geräte kennen den Namen in wenigen Sekunden.",
-    );
+    toast.success(t("dns.nameSaved"));
   };
 
   return (
     <Section
-      title="Eigene Namen"
-      description="Für alles, was selbst nicht im Netz angemeldet ist, oder als zweiter Name für ein Gerät."
+      title={t("dns.names")}
+      description={t("dns.namesText")}
       action={
         editable && (
           <Button variant="outline" onClick={() => setEditing("new")}>
             <Plus />
-            Name hinzufügen
+            {t("dns.addName")}
           </Button>
         )
       }
@@ -231,7 +233,7 @@ function OwnNames() {
               className="grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto]"
             >
               <span className={cn("break-all", entry.problem && "py-2")}>
-                {entry.name || "Ohne Namen"}
+                {entry.name || t("dns.unnamed")}
                 {entry.problem && (
                   <span className="text-destructive block text-sm break-normal">
                     {entry.problem}
@@ -247,7 +249,7 @@ function OwnNames() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      aria-label={`${entry.name} bearbeiten`}
+                      aria-label={t("common.editItem", { name: entry.name })}
                     >
                       <MoreHorizontal />
                     </Button>
@@ -255,7 +257,7 @@ function OwnNames() {
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem onSelect={() => setEditing(entry)}>
                       <Pencil />
-                      Ändern
+                      {t("common.change")}
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       variant="destructive"
@@ -266,7 +268,7 @@ function OwnNames() {
                       }
                     >
                       <Trash2 />
-                      Entfernen
+                      {t("common.remove")}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -277,19 +279,12 @@ function OwnNames() {
       )}
       <Problem text={file?.error ?? draft.problem("dns.extra_records")} />
       {file && names.some((n) => n.problem) && (
-        <Problem
-          text={
-            strict
-              ? "Mit den rot markierten Namen startet Headscale nicht. Ändere oder entferne sie."
-              : "Die rot markierten Namen kommen bei deinen Geräten nicht an. Ab Version 0.30 startet Headscale damit nicht mehr."
-          }
-        />
+        <Problem text={strict ? t("dns.badNames30") : t("dns.badNames29")} />
       )}
       {strict && !!file?.unknownFields.length && (
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
           <p role="alert" className="text-destructive text-sm">
-            In der Datei stehen Angaben, mit denen Headscale nicht startet:{" "}
-            {file.unknownFields.join(", ")}.
+            {t("dns.unknownFields", { fields: file.unknownFields.join(", ") })}
           </p>
           {editable && (
             <Button
@@ -298,35 +293,36 @@ function OwnNames() {
               disabled={saveRecords.isPending}
               onClick={() => void save(records).catch(() => undefined)}
             >
-              Angaben entfernen
+              {t("dns.removeFields")}
             </Button>
           )}
         </div>
       )}
       {file && !file.error && !file.writable && (
         <p className="text-muted-foreground text-sm">
-          Die Namen stehen in {file.path}. Die Datei ist für diese Oberfläche
-          schreibgeschützt.
+          {t("dns.readonlyFile", { path: file.path })}
         </p>
       )}
       {!file && draft.editable && !moving && (
         <p className="text-muted-foreground text-sm">
-          Jede Änderung hier braucht einen Neustart von Headscale.{" "}
-          <button
-            type="button"
-            className="text-foreground rounded underline underline-offset-3"
-            disabled={prepare.isPending || draft.isChanged("dns.extra_records")}
-            onClick={() => prepare.mutate()}
-          >
-            Namen in eine eigene Datei legen
-          </button>
-          , dann gelten sie sofort.
+          {t.rich("dns.moveToFile", {
+            button: (c) => (
+              <button
+                type="button"
+                className="text-foreground rounded underline underline-offset-3"
+                disabled={
+                  prepare.isPending || draft.isChanged("dns.extra_records")
+                }
+                onClick={() => prepare.mutate()}
+              >
+                {c}
+              </button>
+            ),
+          })}
         </p>
       )}
       {moving && (
-        <p className="text-muted-foreground text-sm">
-          Übernimm die Änderung unten, danach gelten neue Namen sofort.
-        </p>
+        <p className="text-muted-foreground text-sm">{t("dns.fileReady")}</p>
       )}
       {editing && (
         <NameDialog
@@ -363,6 +359,8 @@ function NameDialog({
   onClose: () => void;
   onSave: (records: DnsRecord[]) => void | Promise<void>;
 }) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const { nodes } = useNetwork();
   const [text, setText] = useState(entry?.name ?? "");
   const [target, setTarget] = useState(entry?.node?.id ?? ADDRESS);
@@ -377,39 +375,43 @@ function NameDialog({
   const records = recordsFor(name, addresses);
   const problem =
     name !== entry?.name && taken.includes(name)
-      ? "Diesen Namen gibt es schon."
-      : records.map(checkRecord).find(Boolean);
+      ? t("dns.nameTaken")
+      : records.map((r) => checkRecord(r, i18n)).find(Boolean);
   return (
     <FormDialog
       open
       onOpenChange={onClose}
-      title={entry ? `${entry.name} ändern` : "Name hinzufügen"}
-      submit={entry ? "Ändern" : "Hinzufügen"}
+      title={
+        entry ? t("common.changeItem", { name: entry.name }) : t("dns.addName")
+      }
+      submit={entry ? t("common.change") : t("common.add")}
       disabled={!name || !records.length || !!problem}
       onSubmit={async () => onSave(records)}
     >
       <FormRow
-        label="Name"
+        label={t("common.name")}
         htmlFor="record-name"
-        help={name && name !== text.trim() ? `Wird zu ${name}.` : undefined}
+        help={
+          name && name !== text.trim() ? t("dns.becomes", { name }) : undefined
+        }
       >
         <Input
           id="record-name"
           autoFocus
           autoCapitalize="none"
           spellCheck={false}
-          placeholder="drucker"
+          placeholder={t("dns.namePlaceholder")}
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
       </FormRow>
-      <FormRow label="Zeigt auf" htmlFor="record-target">
+      <FormRow label={t("dns.pointsTo")} htmlFor="record-target">
         <Select value={target} onValueChange={setTarget}>
           <SelectTrigger id="record-target" className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ADDRESS}>Eine IP-Adresse</SelectItem>
+            <SelectItem value={ADDRESS}>{t("dns.anIp")}</SelectItem>
             {nodes.map((n) => (
               <SelectItem key={n.id} value={n.id}>
                 {n.name}
@@ -419,7 +421,7 @@ function NameDialog({
         </Select>
       </FormRow>
       {!node && (
-        <FormRow label="IP-Adresse" htmlFor="record-address">
+        <FormRow label={t("dns.ip")} htmlFor="record-address">
           <Input
             id="record-address"
             placeholder="192.168.178.40"
@@ -439,6 +441,7 @@ function NameDialog({
 }
 
 function SplitDns() {
+  const { t } = useI18n();
   const draft = useDraft();
   const split =
     draft.get<Record<string, string[]>>("dns.nameservers.split") ?? {};
@@ -448,13 +451,13 @@ function SplitDns() {
   const entries = Object.entries(split);
   return (
     <Section
-      title="Einzelne Domains woanders nachfragen"
-      description="Zum Beispiel, damit Namen aus deiner Firma vom DNS-Server der Firma kommen."
+      title={t("dns.split")}
+      description={t("dns.splitText")}
       action={
         draft.editable && (
           <Button variant="outline" onClick={() => setEditing("")}>
             <Plus />
-            Domain hinzufügen
+            {t("dns.addDomain")}
           </Button>
         )
       }
@@ -466,10 +469,11 @@ function SplitDns() {
               <span className="min-w-0 flex-1 break-all">
                 {domain}{" "}
                 <span className="text-muted-foreground">
-                  über{" "}
-                  {Array.isArray(servers)
-                    ? servers.join(", ")
-                    : String(servers)}
+                  {t("dns.via", {
+                    servers: Array.isArray(servers)
+                      ? servers.join(", ")
+                      : String(servers),
+                  })}
                 </span>
               </span>
               {draft.editable && (
@@ -477,7 +481,7 @@ function SplitDns() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={`${domain} ändern`}
+                    aria-label={t("common.changeItem", { name: domain })}
                     onClick={() => setEditing(domain)}
                   >
                     <Pencil />
@@ -485,7 +489,7 @@ function SplitDns() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={`${domain} entfernen`}
+                    aria-label={t("common.removeItem", { name: domain })}
                     onClick={() =>
                       draft.set("dns.nameservers.split", without(domain))
                     }
@@ -527,6 +531,7 @@ function SplitDialog({
   onClose: () => void;
   onSave: (domain: string, servers: string[]) => void;
 }) {
+  const { t } = useI18n();
   const [name, setName] = useState(domain);
   const [list, setList] = useState(servers);
   const clean = name.trim().toLowerCase();
@@ -534,29 +539,31 @@ function SplitDialog({
     <FormDialog
       open
       onOpenChange={onClose}
-      title={domain ? `${domain} ändern` : "Domain hinzufügen"}
-      submit={domain ? "Ändern" : "Hinzufügen"}
+      title={
+        domain ? t("common.changeItem", { name: domain }) : t("dns.addDomain")
+      }
+      submit={domain ? t("common.change") : t("common.add")}
       disabled={!/^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/.test(clean) || !list.length}
       onSubmit={async () => onSave(clean, list)}
     >
       <FormRow
-        label="Domain"
+        label={t("dns.domainLabel")}
         htmlFor="split-domain"
-        help="Gilt auch für alle Namen darunter."
+        help={t("dns.domainHelp")}
       >
         <Input
           id="split-domain"
           autoFocus
           autoCapitalize="none"
           spellCheck={false}
-          placeholder="firma.example"
+          placeholder={t("dns.companyPlaceholder")}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
       </FormRow>
-      <FormRow label="DNS-Server dafür">
+      <FormRow label={t("dns.splitServers")}>
         <ListInput
-          label="DNS-Server"
+          label={t("dns.servers")}
           item="ip-or-url"
           placeholder="10.20.0.53"
           value={list}
@@ -568,16 +575,17 @@ function SplitDialog({
 }
 
 function SearchDomains() {
+  const { t } = useI18n();
   const draft = useDraft();
   return (
     <Section
-      title="Kurze Namen ergänzen"
-      description="Tippst du nur einen Namen ohne Punkt, probieren deine Geräte auch diese Endungen."
+      title={t("dns.searchDomains")}
+      description={t("dns.searchDomainsText")}
     >
       <ListInput
-        label="Suchdomain"
+        label={t("dns.searchDomain")}
         item="domain"
-        placeholder="firma.example"
+        placeholder={t("dns.companyPlaceholder")}
         value={draft.get<string[]>("dns.search_domains") ?? []}
         disabled={!draft.editable}
         onChange={(next) => draft.set("dns.search_domains", next)}

@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { toast } from "sonner";
 
+import { useI18n } from "~/i18n";
 import type { HsNode, HsUser } from "~/lib/headscale-types";
 import { defineTags, parsePolicy, setAt } from "~/lib/policy/model";
 import { api } from "~/trpc/react";
@@ -17,6 +18,7 @@ export function useNetwork() {
 }
 
 export function usePolicy() {
+  const { t } = useI18n();
   const utils = api.useUtils();
   const query = api.policy.get.useQuery();
   const saving = api.policy.save.useMutation();
@@ -48,7 +50,7 @@ export function usePolicy() {
       toast.success(message, {
         duration: 10_000,
         action: {
-          label: "Rückgängig",
+          label: t("policyText.undo"),
           onClick: () => void save(text || "{}").catch(() => undefined),
         },
       });

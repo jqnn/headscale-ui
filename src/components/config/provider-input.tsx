@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useId, useState } from "react";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import {
@@ -37,6 +38,7 @@ export function ProviderInput({
   disabled: boolean;
   onChange: (next: Value | null) => void;
 }) {
+  const { t } = useI18n();
   const name = plain(value.name);
   const provider = DNS_PROVIDERS.find((p) => p.name === name);
   return (
@@ -65,10 +67,10 @@ export function ProviderInput({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={NONE}>Keiner</SelectItem>
+          <SelectItem value={NONE}>{t("config.noProvider")}</SelectItem>
           {DNS_PROVIDERS.map((p) => (
             <SelectItem key={p.name} value={p.name}>
-              {p.label}
+              {p.name === "rfc2136" ? t("dnsProvider.rfc2136") : p.label}
             </SelectItem>
           ))}
           {name && !provider && <SelectItem value={name}>{name}</SelectItem>}
@@ -89,14 +91,17 @@ export function ProviderInput({
       ))}
       {name && !provider && (
         <p className="text-muted-foreground text-sm">
-          Die Angaben für {name} änderst du{" "}
-          <Link
-            href="/einstellungen/datei"
-            className="text-foreground underline underline-offset-4"
-          >
-            in der config.yaml
-          </Link>
-          .
+          {t.rich("config.otherProvider", {
+            name,
+            link: (c) => (
+              <Link
+                href="/einstellungen/datei"
+                className="text-foreground underline underline-offset-4"
+              >
+                {c}
+              </Link>
+            ),
+          })}
         </p>
       )}
     </div>
@@ -116,27 +121,31 @@ function ProviderField({
   disabled: boolean;
   onChange: (next: string) => void;
 }) {
+  const { t, text } = useI18n();
   const id = useId();
   const [replacing, setReplacing] = useState(false);
   const stored = field.secret && value === saved && saved !== "" && !replacing;
   return (
     <div className="space-y-1.5">
       <label htmlFor={id} className="block text-sm font-medium">
-        {field.label}
+        {text(field.label)}
         {field.optional && (
-          <span className="text-muted-foreground font-normal"> (optional)</span>
+          <span className="text-muted-foreground font-normal">
+            {" "}
+            {t("common.optional")}
+          </span>
         )}
       </label>
       {stored ? (
         <div className="flex items-center gap-3">
           <span className="text-muted-foreground min-w-0 flex-1 break-all">
             {saved === HIDDEN
-              ? "Hinterlegt"
-              : `Aus der Datei ${saved.replace(/^file:/, "")}`}
+              ? t("common.stored")
+              : t("common.fromFile", { path: saved.replace(/^file:/, "") })}
           </span>
           {!disabled && (
             <Button variant="outline" onClick={() => setReplacing(true)}>
-              Ersetzen
+              {t("common.replace")}
             </Button>
           )}
         </div>
@@ -173,7 +182,7 @@ function ProviderField({
         />
       )}
       {field.help && (
-        <p className="text-muted-foreground text-sm">{field.help}</p>
+        <p className="text-muted-foreground text-sm">{text(field.help)}</p>
       )}
     </div>
   );

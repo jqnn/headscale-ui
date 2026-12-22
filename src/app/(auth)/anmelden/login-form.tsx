@@ -4,6 +4,7 @@ import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { useI18n } from "~/i18n";
 import { Notice } from "~/components/app/page";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -16,6 +17,7 @@ export function LoginForm({
   sso: boolean;
   error: string | null;
 }) {
+  const { t } = useI18n();
   const router = useRouter();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -30,15 +32,17 @@ export function LoginForm({
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-semibold tracking-tight">Anmelden</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">
+        {t("login.title")}
+      </h1>
       {message && <Notice tone="error">{message}</Notice>}
       {sso && (
         <>
           <Button asChild size="lg" className="w-full">
-            <a href="/api/auth/login">Mit Identity Provider anmelden</a>
+            <a href="/api/auth/login">{t("login.withProvider")}</a>
           </Button>
           <p className="text-muted-foreground text-center text-sm">
-            oder mit Passwort
+            {t("login.orPassword")}
           </p>
         </>
       )}
@@ -51,7 +55,7 @@ export function LoginForm({
       >
         <div className="space-y-1.5">
           <label htmlFor="username" className="font-medium">
-            Benutzername
+            {t("common.username")}
           </label>
           <Input
             id="username"
@@ -65,7 +69,7 @@ export function LoginForm({
         </div>
         <div className="space-y-1.5">
           <label htmlFor="password" className="font-medium">
-            Passwort
+            {t("common.password")}
           </label>
           <Input
             id="password"
@@ -84,7 +88,7 @@ export function LoginForm({
           disabled={login.isPending || login.isSuccess}
         >
           {login.isPending && <Loader2 className="animate-spin" />}
-          Anmelden
+          {t("login.title")}
         </Button>
       </form>
     </div>

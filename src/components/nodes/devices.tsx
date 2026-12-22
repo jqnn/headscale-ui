@@ -3,6 +3,7 @@
 import { Plus, Search } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 
+import { useI18n, type I18n } from "~/i18n";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -10,7 +11,7 @@ import { Sheet, SheetContent, SheetTitle } from "~/components/ui/sheet";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useMedia } from "~/hooks/use-media";
 import { useParam } from "~/hooks/use-param";
-import { ago } from "~/lib/format";
+
 import type { HsNode } from "~/lib/headscale-types";
 import { groupNodes, isExitNode, searchNodes } from "~/lib/nodes";
 import { cn } from "~/lib/utils";
@@ -23,16 +24,18 @@ import { Attention } from "./attention";
 import { NodeDetail } from "./detail";
 import { NodeIcon, OnlineDot } from "./node-icon";
 
-function headline(nodes: HsNode[]) {
+function headline(nodes: HsNode[], { t }: I18n) {
   const online = nodes.filter((n) => n.online).length;
-  if (nodes.length === 0) return "Geräte";
-  if (nodes.length === 1)
-    return `Dein Gerät ist ${online ? "online" : "offline"}`;
-  if (online === nodes.length) return `Alle ${nodes.length} Geräte sind online`;
-  return `${online} von ${nodes.length} Geräten ${online === 1 ? "ist" : "sind"} online`;
+  return t("devices.headline", {
+    total: nodes.length,
+    online,
+    state: online === nodes.length ? "all" : "some",
+  });
 }
 
 export function Devices() {
+  const i18n = useI18n();
+  const { t } = i18n;
   const { isAdmin } = useDraft();
   const query = api.nodes.list.useQuery(undefined, { refetchInterval: 5000 });
   const nodes = query.data;
@@ -47,7 +50,7 @@ export function Devices() {
     () => searchNodes(nodes ?? [], deferred),
     [nodes, deferred],
   );
-  const groups = useMemo(() => groupNodes(found), [found]);
+  const groups = useMemo(() => groupNodes(found, i18n), [found, i18n]);
   const selected = nodes?.find((n) => n.id === selectedId);
   const close = () => select(null);
 
@@ -56,12 +59,12 @@ export function Devices() {
       <div className="min-w-0 flex-1">
         <Page>
           <PageHeader
-            title={nodes ? headline(nodes) : "Geräte"}
+            title={nodes ? headline(nodes, i18n) : t("nav.devices")}
             actions={
               isAdmin && (
                 <Button onClick={() => setAdding("1")}>
                   <Plus />
-                  Gerät hinzufügen
+                  {t("devices.add")}
                 </Button>
               )
             }
@@ -76,8 +79,8 @@ export function Devices() {
               <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
               <Input
                 type="search"
-                aria-label="Geräte filtern"
-                placeholder="Nach Name, Person, Adresse oder Tag filtern"
+                aria-label={t("devices.filter")}
+                placeholder={t("devices.filterPlaceholder")}
                 className="pl-9"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -86,26 +89,25 @@ export function Devices() {
           )}
           {nodes?.length === 0 && (
             <Empty
-              title="Noch keine Geräte"
+              title={t("devices.empty")}
               action={
                 isAdmin && (
                   <Button onClick={() => setAdding("1")}>
                     <Plus />
-                    Erstes Gerät hinzufügen
+                    {t("devices.addFirst")}
                   </Button>
                 )
               }
             >
-              Füge deinen Computer, dein Telefon oder einen Server hinzu. Alle
-              Geräte in deinem Netz erreichen sich danach direkt.
+              {t("devices.emptyText")}
             </Empty>
           )}
           {nodes && nodes.length > 0 && found.length === 0 && (
             <Empty
-              title={`Kein Gerät passt zu „${deferred}“`}
+              title={t("devices.noMatch", { search: deferred })}
               action={
                 <Button variant="outline" onClick={() => setSearch("")}>
-                  Alle zeigen
+                  {t("devices.showAll")}
                 </Button>
               }
             />
@@ -139,7 +141,7 @@ export function Devices() {
       {selected &&
         (wide ? (
           <aside
-            aria-label={`Einzelheiten zu ${selected.name}`}
+            aria-label={t("devices.details", { name: selected.name })}
             className="sticky top-0 h-dvh w-[25rem] shrink-0 overflow-y-auto border-l"
           >
             <NodeDetail key={selected.id} node={selected} onClose={close} />
@@ -179,6 +181,7 @@ function NodeRow({
   active: boolean;
   onSelect: () => void;
 }) {
+  const { t, ago } = useI18n();
   return (
     <button
       type="button"
@@ -207,17 +210,17 @@ function NodeRow({
         </span>
         {isExitNode(node) && (
           <Badge variant="secondary" className="bg-foreground/8">
-            Exit-Node
+            {t("devices.exitNode")}
           </Badge>
         )}
         {node.expired && (
           <Badge variant="secondary" className="bg-foreground/8">
-            Abgemeldet
+            {t("devices.signedOut")}
           </Badge>
         )}
         {node.updateAvailable && (
           <Badge variant="secondary" className="bg-foreground/8">
-            Update
+            {t("devices.updateBadge")}
           </Badge>
         )}
       </span>
@@ -225,15 +228,17 @@ function NodeRow({
         {node.addresses[0]}
       </span>
       <span className="text-muted-foreground w-28 shrink-0 text-right max-sm:w-auto">
-        {!node.online && (node.lastSeen ? ago(node.lastSeen) : "nie online")}
+        {!node.online &&
+          (node.lastSeen ? ago(node.lastSeen) : t("devices.neverOnline"))}
       </span>
     </button>
   );
 }
 
 function ListSkeleton() {
+  const { t } = useI18n();
   return (
-    <div className="space-y-3" aria-label="Lade Geräte">
+    <div className="space-y-3" aria-label={t("devices.loading")}>
       {[60, 45, 70, 50, 65].map((width, i) => (
         <Skeleton key={i} className="h-9" style={{ width: `${width}%` }} />
       ))}

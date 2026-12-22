@@ -1,17 +1,19 @@
 "use client";
 
+import { useI18n } from "~/i18n";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Notice } from "../app/page";
 import { useDraft } from "./draft";
 
 /** Zeigt den Inhalt erst, wenn die config.yaml gelesen ist, und erklärt Sperren. */
 export function ConfigGate({ children }: { children: React.ReactNode }) {
+  const { t } = useI18n();
   const { state, error, isAdmin } = useDraft();
   if (!state)
     return error ? (
       <Notice tone="error">{error}</Notice>
     ) : (
-      <div className="space-y-4 pt-2" aria-label="Lade Einstellungen">
+      <div className="space-y-4 pt-2" aria-label={t("config.loading")}>
         <Skeleton className="h-16" />
         <Skeleton className="h-24" />
         <Skeleton className="h-16" />
@@ -21,10 +23,9 @@ export function ConfigGate({ children }: { children: React.ReactNode }) {
   if (access.state === "missing")
     return (
       <Notice tone="warning">
-        <p className="font-semibold">Die config.yaml fehlt</p>
+        <p className="font-semibold">{t("config.missing")}</p>
         <p className="text-sm">
-          Unter {access.path} liegt keine lesbare Datei. Binde den Ordner von
-          Headscale ein oder setze HEADSCALE_CONFIG_PATH auf den richtigen Pfad.
+          {t("config.missingText", { path: access.path })}
         </p>
       </Notice>
     );
@@ -32,10 +33,11 @@ export function ConfigGate({ children }: { children: React.ReactNode }) {
   if (!file || broken)
     return (
       <Notice tone="error">
-        <p className="font-semibold">Die config.yaml ist beschädigt</p>
+        <p className="font-semibold">{t("config.broken")}</p>
         <p className="text-sm">
-          {file?.problems[0]?.message} Korrigiere sie auf dem Server und lade
-          die Seite neu.
+          {t("config.brokenText", {
+            problem: file?.problems[0]?.message ?? "",
+          })}
         </p>
       </Notice>
     );
@@ -43,10 +45,7 @@ export function ConfigGate({ children }: { children: React.ReactNode }) {
     <>
       {access.state === "readonly" && isAdmin && (
         <div className="mb-6">
-          <Notice tone="warning">
-            Die config.yaml ist schreibgeschützt. Du kannst alles ansehen, aber
-            nichts ändern.
-          </Notice>
+          <Notice tone="warning">{t("config.readonly")}</Notice>
         </div>
       )}
       {children}

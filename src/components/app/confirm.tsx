@@ -3,6 +3,7 @@
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
 
+import { useI18n } from "~/i18n";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -28,6 +29,7 @@ export function Confirm({
   onOpenChange,
   ...props
 }: Props & { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   return (
     <AlertDialog
@@ -42,7 +44,9 @@ export function Confirm({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>Abbrechen</AlertDialogCancel>
+          <AlertDialogCancel disabled={busy}>
+            {t("common.cancel")}
+          </AlertDialogCancel>
           <Button
             variant={props.destructive ? "destructive" : "default"}
             className={

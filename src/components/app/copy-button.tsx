@@ -4,9 +4,11 @@ import { Check, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 
 export function useCopy() {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -29,7 +31,7 @@ export function useCopy() {
         const ok = document.execCommand("copy");
         field.remove();
         if (!ok) {
-          toast.error("Kopieren ging nicht. Markiere den Text von Hand.");
+          toast.error(t("app.copyFailed"));
           return;
         }
       }
@@ -47,6 +49,7 @@ export function CopyButton({
   React.ComponentProps<typeof Button>,
   "children"
 >) {
+  const { t } = useI18n();
   const { copied, copy } = useCopy();
   return (
     <Button
@@ -59,7 +62,7 @@ export function CopyButton({
       {...props}
     >
       {copied ? <Check className="text-success" /> : <Copy />}
-      {withText && (copied ? "Kopiert" : label)}
+      {withText && (copied ? t("app.copied") : label)}
     </Button>
   );
 }

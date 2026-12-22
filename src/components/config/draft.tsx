@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 
+import { useI18n } from "~/i18n";
 import { defaultOf, OPTION, pathOf } from "~/lib/config/catalog";
 import { checkValue, type Changes } from "~/lib/config/document";
 import type { Generation } from "~/lib/headscale-types";
@@ -42,7 +43,7 @@ const Context = createContext<Draft | null>(null);
 
 export const useDraft = () => {
   const draft = useContext(Context);
-  if (!draft) throw new Error("useDraft braucht einen DraftProvider");
+  if (!draft) throw new Error("useDraft needs a DraftProvider");
   return draft;
 };
 
@@ -60,6 +61,7 @@ export function DraftProvider({
   isAdmin: boolean;
   children: React.ReactNode;
 }) {
+  const i18n = useI18n();
   const query = api.config.get.useQuery();
   const [changes, setChanges] = useState<Changes>({});
   const [problems, setProblems] = useState<Record<string, string>>({});
@@ -131,7 +133,7 @@ export function DraftProvider({
           ),
         ),
       problem: (key) =>
-        (key in changes ? checkValue(key, changes[key]) : null) ??
+        (key in changes ? checkValue(key, changes[key], i18n) : null) ??
         problems[key] ??
         state?.file?.problems.find((p) => p.key === key && !(key in changes))
           ?.message ??
@@ -145,6 +147,7 @@ export function DraftProvider({
   }, [
     changes,
     generation,
+    i18n,
     isAdmin,
     problems,
     query.error,

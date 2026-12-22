@@ -1,3 +1,5 @@
+import type { MessageKey } from "~/i18n";
+
 /** Hilfen für gängige Identity Provider. */
 export type Provider = {
   id: string;
@@ -6,7 +8,7 @@ export type Provider = {
   /** Adresse steht fest und muss nicht eingegeben werden. */
   fixed?: boolean;
   matches: RegExp;
-  steps: string[];
+  steps: MessageKey[];
   pkce?: boolean;
   unverifiedEmail?: boolean;
 };
@@ -18,9 +20,9 @@ export const IDENTITY_PROVIDERS: Provider[] = [
     issuer: "https://auth.example.com/application/o/headscale/",
     matches: /\/application\/o\//,
     steps: [
-      "Lege unter Anwendungen einen Provider vom Typ OAuth2/OpenID an, Client-Typ vertraulich.",
-      "Trage die Weiterleitungsadresse von unten ein und wähle einen Signaturschlüssel.",
-      "Verbinde den Provider mit einer Anwendung. Die Adresse steht dort als OpenID Configuration Issuer.",
+      "identity.authentik.client",
+      "identity.authentik.redirect",
+      "identity.authentik.issuer",
     ],
     pkce: true,
     unverifiedEmail: true,
@@ -28,12 +30,12 @@ export const IDENTITY_PROVIDERS: Provider[] = [
   {
     id: "keycloak",
     title: "Keycloak",
-    issuer: "https://keycloak.example.com/realms/mein-realm",
+    issuer: "https://keycloak.example.com/realms/REALM",
     matches: /\/realms\//,
     steps: [
-      "Lege im Realm einen Client mit OpenID Connect an und schalte Client Authentication ein.",
-      "Trage die Weiterleitungsadresse von unten unter Valid redirect URIs ein.",
-      "Das Secret steht danach unter Credentials.",
+      "identity.keycloak.client",
+      "identity.keycloak.redirect",
+      "identity.keycloak.secret",
     ],
     pkce: true,
   },
@@ -43,10 +45,7 @@ export const IDENTITY_PROVIDERS: Provider[] = [
     issuer: "https://accounts.google.com",
     fixed: true,
     matches: /^https:\/\/accounts\.google\.com/,
-    steps: [
-      "Lege in der Google Cloud Console unter APIs und Dienste neue Anmeldedaten an, Typ OAuth-Client-ID, Webanwendung.",
-      "Trage die Weiterleitungsadresse von unten als autorisierte Weiterleitungs-URI ein.",
-    ],
+    steps: ["identity.google.client", "identity.google.redirect"],
     pkce: true,
   },
   {
@@ -55,9 +54,9 @@ export const IDENTITY_PROVIDERS: Provider[] = [
     issuer: "https://login.microsoftonline.com/TENANT-ID/v2.0",
     matches: /login\.microsoftonline\.com/,
     steps: [
-      "Lege in Entra ID eine App-Registrierung an, Plattform Web, mit der Weiterleitungsadresse von unten.",
-      "Erstelle unter Zertifikate und Geheimnisse ein Secret. Kopiere den Wert, nicht die ID.",
-      "Ersetze TENANT-ID durch die Verzeichnis-ID.",
+      "identity.microsoft.client",
+      "identity.microsoft.secret",
+      "identity.microsoft.tenant",
     ],
     pkce: true,
     unverifiedEmail: true,
@@ -67,10 +66,7 @@ export const IDENTITY_PROVIDERS: Provider[] = [
     title: "Authelia",
     issuer: "https://auth.example.com",
     matches: /authelia/,
-    steps: [
-      "Ergänze in der Authelia-Konfiguration unter identity_providers.oidc.clients einen vertraulichen Client.",
-      "Trage die Weiterleitungsadresse von unten unter redirect_uris ein.",
-    ],
+    steps: ["identity.authelia.client", "identity.authelia.redirect"],
     pkce: true,
   },
   {
@@ -78,21 +74,15 @@ export const IDENTITY_PROVIDERS: Provider[] = [
     title: "Pocket ID",
     issuer: "https://id.example.com",
     matches: /pocket/,
-    steps: [
-      "Lege unter OIDC-Clients einen neuen Client an und trage die Weiterleitungsadresse von unten als Callback-URL ein.",
-      "Client-ID und Secret zeigt Pocket ID direkt danach an.",
-    ],
+    steps: ["identity.pocketId.client", "identity.pocketId.secret"],
     pkce: true,
   },
 ];
 
 export const OTHER: Provider = {
   id: "other",
-  title: "Anderer",
+  title: "Other",
   issuer: "https://login.example.com",
   matches: /$^/,
-  steps: [
-    "Lege beim Anbieter einen vertraulichen OpenID-Connect-Client für eine Webanwendung an.",
-    "Trage dort die Weiterleitungsadresse von unten ein.",
-  ],
+  steps: ["identity.other.client", "identity.other.redirect"],
 };

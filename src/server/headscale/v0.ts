@@ -8,6 +8,7 @@ import type {
   HsUserRef,
 } from "~/lib/headscale-types";
 import type { HeadscaleClient } from "./client";
+import { getI18n } from "~/i18n/server";
 import { HeadscaleError, time, type Http } from "./http";
 
 type V0User = {
@@ -157,14 +158,15 @@ export function v0Client(http: Http, version: string): HeadscaleClient {
           throw error;
         const { reason, clientError } = error.details ?? {};
         if (reason === "updatesNotAllowed") return false;
+        const { t } = await getI18n();
         throw new HeadscaleError(
           reason === "notConnected"
-            ? "Das Gerät ist gerade nicht verbunden."
+            ? t("errors.deviceOffline")
             : reason === "timeout"
-              ? "Das Gerät hat noch nicht geantwortet. Das Update kann trotzdem laufen. Sieh in ein paar Minuten nach der Version."
+              ? t("errors.updateSlow")
               : typeof clientError === "string" && clientError
-                ? `Das Gerät lehnt das Update ab: ${clientError}`
-                : "Das Gerät lehnt das Update ab.",
+                ? t("errors.updateRejectedWhy", { reason: clientError })
+                : t("errors.updateRejected"),
           error.status,
           error.code,
         );

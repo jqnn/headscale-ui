@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
+import type { MessageKey } from "~/i18n";
 import { explainPolicyError } from "~/lib/policy/errors";
 import { parsePolicy } from "~/lib/policy/model";
 import {
@@ -15,7 +16,7 @@ import { headscale, HeadscaleError } from "~/server/headscale";
 
 const text = z
   .string()
-  .max(1024 * 1024, "Die Regeln sind zu groß (höchstens 1 MB).");
+  .max(1024 * 1024, "errors.policyTooBig" satisfies MessageKey);
 
 export const policyRouter = createTRPCRouter({
   get: protectedProcedure.query(async () => {
@@ -42,10 +43,16 @@ export const policyRouter = createTRPCRouter({
 
   check: adminProcedure
     .input(z.object({ text }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const { error } = parsePolicy(input.text);
       if (error)
-        return { ok: false, message: `Zeile ${error.line}: ${error.message}` };
+        return {
+          ok: false,
+          message: ctx.i18n.t("errors.line", {
+            line: error.line,
+            message: ctx.i18n.t(`policyErrors.syntax.${error.code}`),
+          }),
+        };
       try {
         await (await headscale()).checkPolicy(input.text || "{}");
         return { ok: true, message: null };
@@ -55,7 +62,10 @@ export const policyRouter = createTRPCRouter({
           cause.status !== 0 &&
           cause.status !== 401
         )
-          return { ok: false, message: explainPolicyError(cause.message) };
+          return {
+            ok: false,
+            message: explainPolicyError(cause.message, ctx.i18n),
+          };
         throw cause;
       }
     }),
@@ -67,13 +77,12 @@ export const policyRouter = createTRPCRouter({
       if ((await client.policy()).text !== input.previous)
         throw new TRPCError({
           code: "CONFLICT",
-          message:
-            "Die Regeln wurden inzwischen an anderer Stelle geändert. Lade die Seite neu.",
+          message: ctx.i18n.t("errors.policyConflict"),
         });
       await client.setPolicy(input.text || "{}").catch((cause: unknown) => {
         if (cause instanceof HeadscaleError)
           throw new HeadscaleError(
-            explainPolicyError(cause.message),
+            explainPolicyError(cause.message, ctx.i18n),
             cause.status,
           );
         throw cause;
@@ -90,8 +99,7 @@ export const policyRouter = createTRPCRouter({
     if (!state.file || !controller().canRestart)
       throw new TRPCError({
         code: "BAD_REQUEST",
-        message:
-          "Dafür muss die Oberfläche die config.yaml lesen und Headscale neu starten können.",
+        message: ctx.i18n.t("errors.cannotMove"),
       });
     const switchTo = async (mode: "file" | "database") =>
       apply(
