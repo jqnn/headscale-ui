@@ -10,6 +10,7 @@ import {
   Tv,
   type LucideIcon,
 } from "lucide-react";
+import { createElement } from "react";
 
 import { useI18n } from "~/i18n";
 import type { HsNode } from "~/lib/headscale-types";
@@ -48,14 +49,11 @@ export function NodeIcon({
   node: HsNode;
   className?: string;
 }) {
-  const Icon = iconOf(node);
-  return (
-    <Icon
-      className={cn("size-[1.125rem]", className)}
-      strokeWidth={1.8}
-      aria-hidden
-    />
-  );
+  return createElement(iconOf(node), {
+    className: cn("size-[1.125rem]", className),
+    strokeWidth: 1.8,
+    "aria-hidden": true,
+  });
 }
 
 export function OnlineDot({
