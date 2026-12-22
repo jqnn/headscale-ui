@@ -39,7 +39,7 @@ export async function GET() {
     );
     return NextResponse.redirect(url);
   } catch (error) {
-    console.error("OIDC-Anmeldung nicht möglich:", error);
+    console.error("OIDC sign-in not possible:", error);
     return NextResponse.redirect(`${base}/anmelden?fehler=anbieter`);
   }
 }

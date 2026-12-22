@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import {
@@ -66,6 +67,7 @@ export function AddDevice({
   onClose: () => void;
   onShow: (id: string) => void;
 }) {
+  const { t } = useI18n();
   const [kind, setKind] = useState<Kind>("computer");
   const [step, setStep] = useState<"form" | "command" | "manual">("form");
   const [owner, setOwner] = useState<string>();
@@ -142,46 +144,58 @@ export function AddDevice({
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Gerät hinzufügen</DialogTitle>
+          <DialogTitle>{t("devices.add")}</DialogTitle>
           <DialogDescription>
             {step === "form"
-              ? "Was für ein Gerät ist es, und wem gehört es?"
+              ? t("addDevice.stepWhat")
               : step === "command"
-                ? "Führe das auf dem neuen Gerät aus. Der Befehl gilt eine Stunde und nur einmal."
-                : "Verbinde das Gerät über die Tailscale-App."}
+                ? t("addDevice.stepCommand")
+                : t("addDevice.stepApp")}
           </DialogDescription>
         </DialogHeader>
 
         {step === "form" && (
           <div className="space-y-5">
             <ChoiceCards<Kind>
-              label="Art des Geräts"
+              label={t("addDevice.kind")}
               value={kind}
               onChange={setKind}
               className="grid-cols-3 sm:grid-cols-3"
               choices={[
-                { value: "computer", title: "Computer", icon: <Laptop /> },
-                { value: "phone", title: "Telefon", icon: <Smartphone /> },
-                { value: "server", title: "Server", icon: <Server /> },
+                {
+                  value: "computer",
+                  title: t("addDevice.computer"),
+                  icon: <Laptop />,
+                },
+                {
+                  value: "phone",
+                  title: t("addDevice.phone"),
+                  icon: <Smartphone />,
+                },
+                {
+                  value: "server",
+                  title: t("addDevice.server"),
+                  icon: <Server />,
+                },
               ]}
             />
 
             {needsPerson ? (
               <FormRow
-                label="Wem gehört es?"
+                label={t("addDevice.owner")}
                 htmlFor="new-person"
-                help="Es gibt noch keine Personen. Diese wird gleich angelegt."
+                help={t("addDevice.firstPerson")}
               >
                 <Input
                   id="new-person"
-                  placeholder="Benutzername, zum Beispiel mira"
+                  placeholder={t("addDevice.firstPersonPlaceholder")}
                   autoCapitalize="none"
                   value={newPerson}
                   onChange={(e) => setNewPerson(e.target.value)}
                 />
               </FormRow>
             ) : (
-              <FormRow label="Wem gehört es?" htmlFor="owner">
+              <FormRow label={t("addDevice.owner")} htmlFor="owner">
                 <Select
                   value={nobody ? NOBODY : (person ?? "")}
                   onValueChange={setOwner}
@@ -197,7 +211,7 @@ export function AddDevice({
                     ))}
                     {kind !== "phone" && (
                       <SelectItem value={NOBODY}>
-                        Niemandem, es bekommt einen Tag
+                        {t("addDevice.nobody")}
                       </SelectItem>
                     )}
                   </SelectContent>
@@ -205,7 +219,7 @@ export function AddDevice({
               </FormRow>
             )}
             {nobody && (
-              <FormRow label="Tag">
+              <FormRow label={t("common.tag")}>
                 <TagPicker value={tags} onChange={setTags} />
               </FormRow>
             )}
@@ -213,14 +227,14 @@ export function AddDevice({
             {kind !== "phone" && (
               <Collapsible>
                 <CollapsibleTrigger className="group flex items-center gap-1.5 rounded-md font-medium">
-                  Weitere Möglichkeiten
+                  {t("addDevice.more")}
                   <ChevronDown className="text-muted-foreground size-4 transition-transform group-data-open:rotate-180" />
                 </CollapsibleTrigger>
                 <CollapsibleContent className="space-y-4 pt-3">
                   <FormRow
-                    label="Name"
+                    label={t("common.name")}
                     htmlFor="hostname"
-                    help="Leer übernimmt den Namen, den das Gerät schon hat."
+                    help={t("addDevice.nameHelp")}
                   >
                     <Input
                       id="hostname"
@@ -236,12 +250,12 @@ export function AddDevice({
                     />
                   </FormRow>
                   <FormRow
-                    label="Netz freigeben"
+                    label={t("addDevice.share")}
                     htmlFor="routes"
                     help={
                       badRoute
-                        ? `${badRoute} ist kein Adressbereich.`
-                        : "Andere Geräte erreichen dann über dieses Gerät zum Beispiel dein Heimnetz."
+                        ? t("errors.notCidr", { value: badRoute })
+                        : t("addDevice.shareHelp")
                     }
                   >
                     <Input
@@ -253,25 +267,25 @@ export function AddDevice({
                     />
                   </FormRow>
                   <Tick
-                    label="Als Exit-Node anbieten"
-                    help="Andere Geräte können darüber ins Internet gehen."
+                    label={t("addDevice.exitNode")}
+                    help={t("addDevice.exitNodeHelp")}
                     checked={options.exitNode}
                     onChange={(exitNode) => set({ exitNode })}
                   />
                   <Tick
-                    label="Freigegebene Netze anderer Geräte nutzen"
+                    label={t("addDevice.acceptRoutes")}
                     checked={options.acceptRoutes}
                     onChange={(acceptRoutes) => set({ acceptRoutes })}
                   />
                   <Tick
-                    label="SSH über das Netz erlauben"
-                    help="Nur Linux und macOS. Wer sich anmelden darf, regelst du unter Zugriff."
+                    label={t("addDevice.ssh")}
+                    help={t("addDevice.sshHelp")}
                     checked={options.ssh}
                     onChange={(ssh) => set({ ssh })}
                   />
                   <Tick
-                    label="Kurzlebig"
-                    help="Verschwindet von selbst, wenn es offline geht. Gut für Container und CI."
+                    label={t("addDevice.ephemeral")}
+                    help={t("addDevice.ephemeralHelp")}
                     checked={ephemeral}
                     onChange={setEphemeral}
                   />
@@ -286,12 +300,12 @@ export function AddDevice({
                   className="sm:mr-auto"
                   onClick={() => setStep("manual")}
                 >
-                  Gerät wartet schon
+                  {t("addDevice.waiting")}
                 </Button>
               )}
               <Button disabled={!ready || busy} onClick={next}>
                 {busy && <Loader2 className="animate-spin" />}
-                Weiter
+                {t("addDevice.next")}
               </Button>
             </DialogFooter>
           </div>
@@ -371,13 +385,14 @@ function CommandStep({
   onOs: (os: JoinOptions["os"]) => void;
   showOs: boolean;
 }) {
+  const { t } = useI18n();
   const forwarding =
     options.os === "linux" && (options.exitNode || options.routes.length > 0);
   return (
     <div className="space-y-5">
       {showOs && (
         <ChoiceCards
-          label="Betriebssystem"
+          label={t("addDevice.os")}
           value={options.os}
           onChange={onOs}
           className="grid-cols-3 sm:grid-cols-3"
@@ -390,36 +405,35 @@ function CommandStep({
       )}
       <ol className="space-y-4">
         <li className="space-y-2">
-          <p className="font-medium">1. Tailscale installieren</p>
+          <p className="font-medium">{t("addDevice.install")}</p>
           {options.os === "linux" ? (
             <CodeLine
-              label="Installationsbefehl kopieren"
+              label={t("addDevice.copyInstall")}
               text="curl -fsSL https://tailscale.com/install.sh | sh"
             />
           ) : (
             <p className="text-muted-foreground">
-              Lade es von{" "}
-              <a
-                className="text-foreground underline underline-offset-3"
-                href="https://tailscale.com/download"
-                target="_blank"
-                rel="noreferrer"
-              >
-                tailscale.com/download
-              </a>{" "}
-              und öffne danach{" "}
-              {options.os === "windows"
-                ? "die PowerShell als Administrator"
-                : "das Terminal"}
-              .
+              {t.rich("addDevice.download", {
+                os: options.os,
+                link: (c) => (
+                  <a
+                    className="text-foreground underline underline-offset-3"
+                    href="https://tailscale.com/download"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {c}
+                  </a>
+                ),
+              })}
             </p>
           )}
         </li>
         {forwarding && (
           <li className="space-y-2">
-            <p className="font-medium">2. Weiterleitung einschalten</p>
+            <p className="font-medium">{t("addDevice.forwarding")}</p>
             <CodeLine
-              label="Befehl zur Weiterleitung kopieren"
+              label={t("addDevice.copyForwarding")}
               text={
                 "printf 'net.ipv4.ip_forward = 1\\nnet.ipv6.conf.all.forwarding = 1\\n' | sudo tee /etc/sysctl.d/99-tailscale.conf && sudo sysctl -p /etc/sysctl.d/99-tailscale.conf"
               }
@@ -427,9 +441,11 @@ function CommandStep({
           </li>
         )}
         <li className="space-y-2">
-          <p className="font-medium">{forwarding ? 3 : 2}. Verbinden</p>
+          <p className="font-medium">
+            {t("addDevice.connect", { step: forwarding ? 3 : 2 })}
+          </p>
           <CodeLine
-            label="Verbindungsbefehl kopieren"
+            label={t("addDevice.copyConnect")}
             text={joinCommand(options, url, authKey)}
           />
         </li>
@@ -501,6 +517,7 @@ function Waiting({
   onClose: () => void;
   onShow: (id: string) => void;
 }) {
+  const { t } = useI18n();
   const node = useArrival(existing, options);
   return node ? (
     <Arrived node={node} onClose={onClose} onShow={onShow} />
@@ -510,7 +527,7 @@ function Waiting({
       className="text-muted-foreground flex items-center gap-2.5 border-t pt-4"
     >
       <Loader2 className="size-4 animate-spin" />
-      Warte auf das Gerät. Es erscheint hier von selbst.
+      {t("addDevice.waitingFor")}
     </p>
   );
 }
@@ -524,19 +541,20 @@ function Arrived({
   onClose: () => void;
   onShow: (id: string) => void;
 }) {
+  const { t } = useI18n();
   return (
     <div role="status" className="space-y-4 border-t pt-4">
       <p className="flex items-center gap-2.5 font-medium">
         <span className="bg-success text-background grid size-6 place-items-center rounded-full">
           <Check className="size-4" />
         </span>
-        {node.name} ist im Netz.
+        {t("addDevice.arrived", { name: node.name })}
       </p>
       <DialogFooter>
         <Button variant="outline" onClick={() => onShow(node.id)}>
-          Gerät ansehen
+          {t("addDevice.showDevice")}
         </Button>
-        <Button onClick={onClose}>Fertig</Button>
+        <Button onClick={onClose}>{t("common.done")}</Button>
       </DialogFooter>
     </div>
   );
@@ -559,6 +577,7 @@ function Manual({
   onClose: () => void;
   onShow: (id: string) => void;
 }) {
+  const { t } = useI18n();
   const [request, setRequest] = useState("");
   const users = api.users.list.useQuery().data;
   const utils = api.useUtils();
@@ -581,42 +600,28 @@ function Manual({
       {phone && (
         <ol className="space-y-4">
           <li>
-            <p className="font-medium">
-              1. Tailscale aus dem App Store oder Play Store laden
-            </p>
+            <p className="font-medium">{t("addDevice.appInstall")}</p>
           </li>
           <li className="space-y-2">
-            <p className="font-medium">2. Eigenen Server eintragen</p>
+            <p className="font-medium">{t("addDevice.appServer")}</p>
             <p className="text-muted-foreground text-sm">
-              Tippe oben rechts auf das Konto-Symbol. Auf dem iPhone geht es
-              weiter mit „Log in“ und im Menü oben rechts „Use custom
-              coordination server“. Unter Android öffnest du „Accounts“ und im
-              Menü „Use an alternate server“.
+              {t("addDevice.appServerText")}
             </p>
-            <CodeLine text={url} label="Adresse kopieren" />
+            <CodeLine text={url} label={t("common.copyAddress")} />
           </li>
           <li>
-            <p className="font-medium">3. Anmelden</p>
+            <p className="font-medium">{t("addDevice.appSignIn")}</p>
             <p className="text-muted-foreground text-sm">
-              Danach öffnet sich eine Seite mit einem Befehl. Kopiere ihn
-              hierher.
+              {t("addDevice.appSignInText")}
             </p>
           </li>
         </ol>
       )}
       {register.error && <Notice tone="error">{register.error.message}</Notice>}
       <FormRow
-        label={
-          phone
-            ? "Befehl von der Seite"
-            : "Link oder Befehl, den das Gerät anzeigt"
-        }
+        label={phone ? t("addDevice.appCommand") : t("addDevice.request")}
         htmlFor="request"
-        help={
-          phone
-            ? "Meldest du dich über einen Identity Provider an, bleibt das leer. Das Gerät erscheint dann von selbst."
-            : undefined
-        }
+        help={phone ? t("addDevice.appSsoHelp") : undefined}
       >
         <Input
           id="request"
@@ -628,10 +633,10 @@ function Manual({
         />
       </FormRow>
       {!phone && (
-        <FormRow label="Wem gehört es?" htmlFor="manual-owner">
+        <FormRow label={t("addDevice.owner")} htmlFor="manual-owner">
           <Select value={person ?? ""} onValueChange={onPerson}>
             <SelectTrigger id="manual-owner" className="w-full">
-              <SelectValue placeholder="Person auswählen" />
+              <SelectValue placeholder={t("addDevice.choosePerson")} />
             </SelectTrigger>
             <SelectContent>
               {users?.map((u) => (
@@ -645,11 +650,11 @@ function Manual({
       )}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
-          Schließen
+          {t("common.close")}
         </Button>
         <Button disabled={!request.trim() || !person || register.isPending}>
           {register.isPending && <Loader2 className="animate-spin" />}
-          Hinzufügen
+          {t("common.add")}
         </Button>
       </DialogFooter>
     </form>

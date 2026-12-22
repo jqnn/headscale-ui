@@ -17,7 +17,7 @@ function isForeign(req: NextRequest): boolean {
 
 const handler = (req: NextRequest) => {
   if (req.method === "POST" && isForeign(req))
-    return new Response("Fremder Ursprung", { status: 403 });
+    return new Response("Foreign origin", { status: 403 });
   return fetchRequestHandler({
     endpoint: "/api/trpc",
     req,

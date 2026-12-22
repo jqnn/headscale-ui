@@ -3,6 +3,7 @@
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -35,6 +36,7 @@ export function FormDialog({
   children?: React.ReactNode;
   className?: string;
 }) {
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
@@ -69,7 +71,7 @@ export function FormDialog({
               disabled={busy}
               onClick={() => onOpenChange(false)}
             >
-              Abbrechen
+              {t("common.cancel")}
             </Button>
             <Button disabled={busy || disabled}>
               {busy && <Loader2 className="animate-spin" />}

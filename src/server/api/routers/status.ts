@@ -8,7 +8,7 @@ import { getConnection } from "~/server/settings";
 
 export const statusRouter = createTRPCRouter({
   /** Überblick für Kopfzeile, Hinweise und Systemseite. */
-  get: protectedProcedure.query(async () => {
+  get: protectedProcedure.query(async ({ ctx }) => {
     const connection = await getConnection();
     const control = controller();
     const [config, state] = await Promise.all([
@@ -60,7 +60,7 @@ export const statusRouter = createTRPCRouter({
         problem:
           error instanceof HeadscaleError
             ? error.message
-            : "Headscale antwortet unerwartet.",
+            : ctx.i18n.t("errors.unexpected"),
       };
     }
   }),

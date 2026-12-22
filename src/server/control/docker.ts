@@ -2,15 +2,18 @@ import "server-only";
 
 import { request } from "node:http";
 
+import { getI18n } from "~/i18n/server";
+
 /** Kleiner Client für die paar Docker-Aufrufe, die wir brauchen. */
 export function docker(socketPath: string, container: string) {
-  const call = (
+  const call = async (
     method: string,
     path: string,
     body?: unknown,
     timeoutMs = 60_000,
-  ) =>
-    new Promise<{ status: number; body: Buffer }>((resolve, reject) => {
+  ) => {
+    const { t } = await getI18n();
+    return new Promise<{ status: number; body: Buffer }>((resolve, reject) => {
       const payload = body === undefined ? undefined : JSON.stringify(body);
       const req = request(
         {
@@ -38,24 +41,25 @@ export function docker(socketPath: string, container: string) {
         },
       );
       req.on("timeout", () =>
-        req.destroy(new Error("Docker antwortet nicht rechtzeitig.")),
+        req.destroy(new Error(t("errors.dockerTimeout"))),
       );
       req.on("error", (error: NodeJS.ErrnoException) =>
         reject(
           new Error(
             error.code === "EACCES"
-              ? `Kein Zugriff auf ${socketPath}. Der Benutzer der Oberfläche braucht Rechte auf den Docker-Socket.`
+              ? t("errors.dockerAccess", { socketPath })
               : error.code === "ENOENT" || error.code === "ECONNREFUSED"
-                ? `Der Docker-Socket ${socketPath} ist nicht erreichbar.`
+                ? t("errors.dockerSocket", { socketPath })
                 : error.message,
           ),
         ),
       );
       req.end(payload);
     });
+  };
 
   const name = encodeURIComponent(container);
-  const ok = (r: { status: number; body: Buffer }) => {
+  const ok = async (r: { status: number; body: Buffer }) => {
     if (r.status < 400) return r.body;
     let message = r.body.toString("utf8");
     try {
@@ -65,17 +69,17 @@ export function docker(socketPath: string, container: string) {
     }
     throw new Error(
       r.status === 404
-        ? `Docker kennt keinen Container namens ${container}.`
+        ? (await getI18n()).t("errors.dockerContainer", { container })
         : `Docker: ${message}`,
     );
   };
 
   return {
     async restart() {
-      ok(await call("POST", `/containers/${name}/restart?t=10`));
+      await ok(await call("POST", `/containers/${name}/restart?t=10`));
     },
     async exec(cmd: string[]): Promise<{ code: number; output: string }> {
-      const created = ok(
+      const created = await ok(
         await call("POST", `/containers/${name}/exec`, {
           AttachStdout: true,
           AttachStderr: true,
@@ -84,17 +88,17 @@ export function docker(socketPath: string, container: string) {
         }),
       );
       const { Id } = JSON.parse(created.toString()) as { Id: string };
-      const output = ok(
+      const output = await ok(
         await call("POST", `/exec/${Id}/start`, { Detach: false, Tty: true }),
-      ).toString("utf8");
+      );
       const info = JSON.parse(
-        ok(await call("GET", `/exec/${Id}/json`)).toString(),
+        (await ok(await call("GET", `/exec/${Id}/json`))).toString(),
       ) as { ExitCode: number };
-      return { code: info.ExitCode, output };
+      return { code: info.ExitCode, output: output.toString("utf8") };
     },
     async logs(tail = 60): Promise<string> {
       return demux(
-        ok(
+        await ok(
           await call(
             "GET",
             `/containers/${name}/logs?stdout=1&stderr=1&tail=${tail}`,

@@ -1,4 +1,5 @@
 /** Eigene DNS-Namen: lesen, was in der Datei steht, und prüfen, ob es geht. */
+import type { I18n } from "~/i18n";
 
 /** `type` ist frei, weil in alten Dateien auch Unbrauchbares stehen kann. */
 export type DnsRecord = { name: string; type: string; value: string };
@@ -43,7 +44,7 @@ export function parseRecords(
  * Eintrag nur nie bei den Geräten an. Bewusst milder als `checkRecord`, das
  * für neue Einträge gilt.
  */
-export function rejectedRecord(record: DnsRecord): string | null {
+export function rejectedRecord(record: DnsRecord, { t }: I18n): string | null {
   const name = record.name.replace(/\.$/, "");
   if (
     !name ||
@@ -51,11 +52,14 @@ export function rejectedRecord(record: DnsRecord): string | null {
     /\s/.test(name) ||
     name.split(".").some((label) => !label || label.length > 63)
   )
-    return `„${record.name}“ ist kein gültiger Name.`;
+    return t("checks.badNameQuoted", { name: record.name });
   if (record.type !== "A" && record.type !== "AAAA")
-    return `Der Typ ${record.type} geht nicht. Ein Name kann nur auf IP-Adressen zeigen.`;
+    return t("checks.badType", { type: record.type });
   if (!IP.test(record.value))
-    return `${record.value || "Das Ziel"} ist keine IP-Adresse.`;
+    return t("checks.badTarget", {
+      value: record.value,
+      empty: String(!record.value),
+    });
   return null;
 }
 

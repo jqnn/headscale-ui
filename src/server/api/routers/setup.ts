@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
+import type { MessageKey } from "~/i18n";
 import { env } from "~/env";
 import {
   adminProcedure,
@@ -26,18 +27,18 @@ import { getConnection, setSetting } from "~/server/settings";
 export const username = z
   .string()
   .trim()
-  .min(2, "Der Benutzername braucht mindestens 2 Zeichen.")
-  .max(40, "Der Benutzername darf höchstens 40 Zeichen haben.");
+  .min(2, "errors.usernameShort" satisfies MessageKey)
+  .max(40, "errors.usernameLong" satisfies MessageKey);
 export const password = z
   .string()
-  .min(10, "Das Passwort braucht mindestens 10 Zeichen.")
-  .max(200, "Das Passwort darf höchstens 200 Zeichen haben.");
+  .min(10, "errors.passwordShort" satisfies MessageKey)
+  .max(200, "errors.passwordLong" satisfies MessageKey);
 
 const httpUrl = z
   .string()
   .trim()
-  .url("Gib eine Adresse mit http:// oder https:// an.")
-  .regex(/^https?:\/\//, "Gib eine Adresse mit http:// oder https:// an.");
+  .url("errors.httpUrl" satisfies MessageKey)
+  .regex(/^https?:\/\//, "errors.httpUrl" satisfies MessageKey);
 
 export const setupRouter = createTRPCRouter({
   createAdmin: publicProcedure
@@ -46,12 +47,12 @@ export const setupRouter = createTRPCRouter({
       if (await isSetUp())
         throw new TRPCError({
           code: "FORBIDDEN",
-          message: "Es gibt schon ein Admin-Konto. Melde dich an.",
+          message: ctx.i18n.t("errors.alreadySetUp"),
         });
       if (limited("setup"))
         throw new TRPCError({
           code: "TOO_MANY_REQUESTS",
-          message: "Zu viele Versuche. Warte 10 Minuten.",
+          message: ctx.i18n.t("errors.tooManyTries"),
         });
       const [given, wanted] = [
         Buffer.from(input.code),
@@ -61,7 +62,7 @@ export const setupRouter = createTRPCRouter({
         recordFailure("setup");
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: "Der Einrichtungscode stimmt nicht.",
+          message: ctx.i18n.t("errors.badCode"),
         });
       }
       const passwordHash = await hashPassword(input.password);
@@ -74,7 +75,7 @@ export const setupRouter = createTRPCRouter({
         account.username,
         "account.create",
         account.username,
-        "Einrichtung",
+        "setup",
       );
     }),
 
@@ -112,8 +113,7 @@ export const setupRouter = createTRPCRouter({
       if (!apiKey)
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message:
-            "Der API-Schlüssel ließ sich nicht automatisch erstellen. Trage einen von Hand ein.",
+          message: ctx.i18n.t("errors.noAutoKey"),
         });
       const client = await connect(input.url, apiKey);
       // Erst ein echter Zugriff zeigt, ob der Schlüssel gilt.

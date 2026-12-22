@@ -1,5 +1,6 @@
 import "server-only";
 
+import { getI18n } from "~/i18n/server";
 import type { Generation } from "~/lib/headscale-types";
 import { getConnection } from "~/server/settings";
 import type { HeadscaleClient } from "./client";
@@ -42,7 +43,7 @@ let cached: { id: string; at: number; client: HeadscaleClient } | undefined;
 export async function headscale(): Promise<HeadscaleClient> {
   const connection = await getConnection();
   if (!connection)
-    throw new HeadscaleError("Headscale ist noch nicht verbunden.", 0);
+    throw new HeadscaleError((await getI18n()).t("errors.notConnected"), 0);
   const id = `${connection.url} ${connection.apiKey}`;
   if (cached?.id === id && Date.now() - cached.at < 30_000)
     return cached.client;

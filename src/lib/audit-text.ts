@@ -1,43 +1,132 @@
-type Event = { action: string; target: string | null; detail: string | null };
+import type { I18n } from "~/i18n";
+import { labelOf } from "~/lib/config/text";
 
-const TEXT: Record<string, (target: string, detail: string) => string> = {
-  login: () => "hat sich angemeldet",
-  "account.create": (t) => `hat das Konto ${t} angelegt`,
-  "account.delete": (t) => `hat das Konto ${t} entfernt`,
-  "account.password": () => "hat das eigene Passwort geändert",
-  "account.update": (t) => `hat das Konto ${t} geändert`,
-  "config.apply": (t, d) =>
-    d === "applied" || d === "saved"
-      ? `hat die config.yaml geändert: ${t}`
-      : `wollte die config.yaml ändern, Headscale startete damit nicht: ${t}`,
-  "dns.records": (_, d) => `hat die eigenen Namen geändert (${d})`,
-  "headscale.connect": (t) => `hat Headscale verbunden: ${t}`,
-  "headscale.restart": (_, d) =>
-    d ? `wollte Headscale neu starten: ${d}` : "hat Headscale neu gestartet",
-  "key.create": (t, d) =>
-    `hat einen Schlüssel erstellt: ${t}${d ? ` (${d})` : ""}`,
-  "key.renew": () => "hat den API-Schlüssel der Oberfläche erneuert",
-  "key.revoke": (t) => `hat einen Schlüssel gesperrt: ${t}`,
-  "node.approve": (t) => `hat ${t} zugelassen`,
-  "node.delete": (t) => `hat ${t} entfernt`,
-  "node.expiry": (t, d) =>
-    d === "nie"
-      ? `hat den Ablauf von ${t} abgeschaltet`
-      : `hat den Ablauf von ${t} auf ${new Date(d).toLocaleDateString("de")} gesetzt`,
-  "node.logout": (t) => `hat ${t} abgemeldet`,
-  "node.register": (t, d) => `hat ${t} für ${d} hinzugefügt`,
-  "node.rename": (t, d) => `hat ${t} in ${d} umbenannt`,
-  "node.routes": (t, d) => `hat die Freigaben von ${t} geändert: ${d}`,
-  "node.tags": (t, d) => `hat ${t} gekennzeichnet: ${d.replace(/tag:/g, "")}`,
-  "node.update": (t) => `hat Tailscale auf ${t} aktualisiert`,
-  "policy.move": () => "hat die Zugriffsregeln in die Datenbank übernommen",
-  "policy.save": () => "hat die Zugriffsregeln geändert",
-  "sso.save": (_, d) => `hat die Anmeldung an der Oberfläche geändert: ${d}`,
-  "user.create": (t) => `hat ${t} angelegt`,
-  "user.delete": (t) => `hat ${t} entfernt`,
-  "user.rename": (t, d) => `hat ${t} in ${d} umbenannt`,
+/**
+ * Was an der config.yaml geändert wurde. In der Datenbank stehen nur Schlüssel,
+ * damit der Verlauf in jeder Sprache lesbar ist.
+ */
+export type Summary = {
+  upgraded?: boolean;
+  /** Ganze Datei von Hand bearbeitet. */
+  manual?: boolean;
+  changes?: string[];
+  /** Gespeicherte Zusammenfassung der Änderung, die zurückgenommen wurde. */
+  restored?: string;
 };
 
-export const auditText = ({ action, target, detail }: Event): string =>
-  TEXT[action]?.(target ?? "", detail ?? "") ??
-  [action, target, detail].filter(Boolean).join(" ");
+export const writeSummary = (summary: Summary) => JSON.stringify(summary);
+
+export function summaryText(stored: string, i18n: I18n): string {
+  // Einträge von vor der Übersetzung sind fertige deutsche Sätze.
+  if (!stored.startsWith("{")) return stored;
+  const { t } = i18n;
+  const { upgraded, manual, changes, restored } = JSON.parse(stored) as Summary;
+  if (restored !== undefined)
+    return t("audit.summary.restored", {
+      summary: summaryText(restored, i18n),
+    });
+  return [
+    upgraded && t("audit.summary.upgraded"),
+    manual && t("audit.summary.manual"),
+    ...(changes ?? []).map((key) =>
+      key === "oidc" ? t("audit.summary.oidcRemoved") : labelOf(key, i18n),
+    ),
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** Art eines Schlüssels; dahinter, wie sie früher in der Datenbank stand. */
+const KEY_KINDS = {
+  join: "keys.joinOne",
+  api: "keys.apiOne",
+  oauth: "keys.oauthOne",
+  Beitrittsschlüssel: "keys.joinOne",
+  "API-Schlüssel": "keys.apiOne",
+  "OAuth-Client": "keys.oauthOne",
+} as const;
+
+type Event = { action: string; target: string | null; detail: string | null };
+
+/** Was jemand getan hat, als Fortsetzung des Namens. */
+export function auditText(event: Event, i18n: I18n): string {
+  const { t, date, lookup } = i18n;
+  const target = event.target ?? "";
+  const detail = event.detail ?? "";
+  const keyKind = () => lookup(KEY_KINDS[target as keyof typeof KEY_KINDS]);
+  switch (event.action) {
+    case "login":
+      return t("audit.login");
+    case "account.create":
+      return t("audit.accountCreate", { target });
+    case "account.delete":
+      return t("audit.accountDelete", { target });
+    case "account.password":
+      return t("audit.accountPassword");
+    case "account.update":
+      return t("audit.accountUpdate", { target });
+    case "config.apply":
+      return t(
+        detail === "applied" || detail === "saved"
+          ? "audit.configApply"
+          : "audit.configFailed",
+        { target: summaryText(target, i18n) },
+      );
+    case "dns.records":
+      return t("audit.dnsRecords", { n: parseInt(detail) || 0 });
+    case "headscale.connect":
+      return t("audit.connect", { target });
+    case "headscale.restart":
+      return detail ? t("audit.restartFailed", { detail }) : t("audit.restart");
+    case "key.create": {
+      const kind = keyKind() ?? target;
+      return t("audit.keyCreate", {
+        kind: detail ? `${kind} (${detail})` : kind,
+      });
+    }
+    case "key.renew":
+      return t("audit.keyRenew");
+    case "key.revoke":
+      return t("audit.keyRevoke", { kind: keyKind() ?? target });
+    case "node.approve":
+      return t("audit.nodeApprove", { target });
+    case "node.delete":
+    case "user.delete":
+      return t("audit.nodeDelete", { target });
+    case "node.expiry":
+      // "nie" stand hier vor der Übersetzung.
+      return detail === "never" || detail === "nie"
+        ? t("audit.nodeExpiryOff", { target })
+        : t("audit.nodeExpiry", { target, date: date(detail) });
+    case "node.logout":
+      return t("audit.nodeLogout", { target });
+    case "node.register":
+      return t("audit.nodeRegister", { target, detail });
+    case "node.rename":
+    case "user.rename":
+      return t("audit.rename", { target, detail });
+    case "node.routes":
+      return detail && detail !== "keine"
+        ? t("audit.nodeRoutes", { target, detail })
+        : t("audit.nodeRoutesNone", { target });
+    case "node.tags":
+      return t("audit.nodeTags", {
+        target,
+        tags: detail.replace(/tag:/g, ""),
+      });
+    case "node.update":
+      return t("audit.nodeUpdate", { target });
+    case "policy.move":
+      return t("audit.policyMove");
+    case "policy.save":
+      return t("audit.policySave");
+    case "sso.save":
+      return detail === "on" || detail === "an"
+        ? t("audit.ssoOn")
+        : t("audit.ssoOff");
+    case "user.create":
+      return t("audit.userCreate", { target });
+    default:
+      return [event.action, target, detail].filter(Boolean).join(" ");
+  }
+}

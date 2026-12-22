@@ -1,14 +1,14 @@
 import { Globe, Laptop, Settings2, ShieldCheck, Users } from "lucide-react";
 
 export const NAV = [
-  { href: "/geraete", label: "Geräte", icon: Laptop },
-  { href: "/personen", label: "Personen", icon: Users },
-  { href: "/zugriff", label: "Zugriff", icon: ShieldCheck },
-  { href: "/dns", label: "Namen & DNS", short: "DNS", icon: Globe },
+  { href: "/geraete", label: "nav.devices", icon: Laptop },
+  { href: "/personen", label: "nav.people", icon: Users },
+  { href: "/zugriff", label: "nav.access", icon: ShieldCheck },
+  { href: "/dns", label: "nav.dns", short: "nav.dnsShort", icon: Globe },
   {
     href: "/einstellungen",
-    label: "Einstellungen",
-    short: "Mehr",
+    label: "nav.settings",
+    short: "nav.more",
     icon: Settings2,
   },
 ] as const;
@@ -16,48 +16,52 @@ export const NAV = [
 export const SETTINGS_PAGES = [
   {
     href: "/einstellungen/anmeldung",
-    label: "Anmeldung über Identity Provider",
-    hint: "OIDC, SSO, Authentik, Keycloak, Google",
+    label: "nav.oidc",
+    hint: "nav.hints.oidc",
   },
   {
     href: "/einstellungen/schluessel",
-    label: "Schlüssel",
-    hint: "Beitrittsschlüssel, API-Schlüssel, Preauth Keys, OAuth",
+    label: "nav.keys",
+    hint: "nav.hints.keys",
   },
   {
     href: "/einstellungen/geraete",
-    label: "Geräteverhalten",
-    hint: "Ablauf, Taildrop, Updates, Bestätigung",
+    label: "nav.deviceSettings",
+    hint: "nav.hints.deviceSettings",
   },
   {
     href: "/einstellungen/server",
-    label: "Server und HTTPS",
-    hint: "TLS, Let’s Encrypt, Zertifikat, Proxy",
+    label: "nav.server",
+    hint: "nav.hints.server",
   },
-  { href: "/einstellungen/relays", label: "Relays", hint: "DERP, STUN" },
+  {
+    href: "/einstellungen/relays",
+    label: "nav.relays",
+    hint: "nav.hints.relays",
+  },
   {
     href: "/einstellungen/adressen",
-    label: "Adressbereiche",
-    hint: "Prefixes, IPv4, IPv6",
+    label: "nav.addresses",
+    hint: "nav.hints.addresses",
   },
   {
     href: "/einstellungen/system",
-    label: "System",
-    hint: "Version, Neustart, Datenbank, Protokoll",
+    label: "nav.system",
+    hint: "nav.hints.system",
   },
   {
     href: "/einstellungen/datei",
-    label: "config.yaml bearbeiten",
-    hint: "YAML, Text",
+    label: "nav.file",
+    hint: "nav.hints.file",
   },
   {
     href: "/einstellungen/zugang",
-    label: "Zugang zur Oberfläche",
-    hint: "Konten, Passwort, API-Verbindung",
+    label: "nav.accounts",
+    hint: "nav.hints.accounts",
   },
   {
     href: "/einstellungen/verlauf",
-    label: "Verlauf",
-    hint: "Protokoll, Wiederherstellen, Audit",
+    label: "nav.history",
+    hint: "nav.hints.history",
   },
 ] as const;

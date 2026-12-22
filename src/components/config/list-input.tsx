@@ -3,6 +3,7 @@
 import { Plus, X } from "lucide-react";
 import { useId, useState } from "react";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { checkItem } from "~/lib/config/document";
@@ -26,6 +27,8 @@ export function ListInput({
   /** Zusatz hinter einem Eintrag, z. B. der Name des DNS-Anbieters. */
   describe?: (entry: string) => string | undefined;
 }) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const errorId = useId();
@@ -33,7 +36,7 @@ export function ListInput({
   const add = () => {
     const entries = text.split(/[\s,;]+/).filter(Boolean);
     if (!entries.length) return;
-    const problem = entries.map((e) => checkItem(item, e)).find(Boolean);
+    const problem = entries.map((e) => checkItem(item, e, i18n)).find(Boolean);
     if (problem) return setError(problem);
     onChange([...new Set([...value, ...entries])]);
     setText("");
@@ -54,7 +57,7 @@ export function ListInput({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={`${entry} entfernen`}
+                  aria-label={t("common.removeItem", { name: entry })}
                   onClick={() => onChange(value.filter((v) => v !== entry))}
                 >
                   <X />
@@ -67,7 +70,7 @@ export function ListInput({
       {!disabled && (
         <div className="flex gap-2">
           <Input
-            aria-label={`${label} hinzufügen`}
+            aria-label={t("config.addTo", { label })}
             aria-invalid={error !== null}
             aria-describedby={error ? errorId : undefined}
             value={text}
@@ -85,7 +88,7 @@ export function ListInput({
           />
           <Button variant="outline" onClick={add}>
             <Plus />
-            Hinzufügen
+            {t("common.add")}
           </Button>
         </div>
       )}
@@ -95,7 +98,7 @@ export function ListInput({
         </p>
       )}
       {disabled && value.length === 0 && (
-        <p className="text-muted-foreground">Keine Einträge</p>
+        <p className="text-muted-foreground">{t("config.noEntries")}</p>
       )}
     </div>
   );
@@ -113,6 +116,7 @@ export function MapInput({
   disabled?: boolean;
   label: string;
 }) {
+  const { t } = useI18n();
   const [key, setKey] = useState("");
   const [text, setText] = useState("");
   const add = () => {
@@ -135,7 +139,7 @@ export function MapInput({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={`${name} entfernen`}
+                  aria-label={t("common.removeItem", { name })}
                   onClick={() =>
                     onChange(
                       Object.fromEntries(
@@ -154,14 +158,14 @@ export function MapInput({
       {!disabled && (
         <div className="flex gap-2">
           <Input
-            aria-label={`${label}: Name`}
-            placeholder="Name"
+            aria-label={t("config.mapName", { label })}
+            placeholder={t("common.name")}
             value={key}
             onChange={(e) => setKey(e.target.value)}
           />
           <Input
-            aria-label={`${label}: Wert`}
-            placeholder="Wert"
+            aria-label={t("config.mapValue", { label })}
+            placeholder={t("config.value")}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
@@ -172,7 +176,7 @@ export function MapInput({
           />
           <Button variant="outline" onClick={add}>
             <Plus />
-            Hinzufügen
+            {t("common.add")}
           </Button>
         </div>
       )}

@@ -1,3 +1,4 @@
+import type { I18n } from "~/i18n";
 import { contains, parsePrefix } from "~/lib/ip";
 import { strings, type Policy } from "./model";
 
@@ -17,25 +18,19 @@ const list = <T>(value: T[] | undefined): T[] =>
  * Update kommt man über die API nicht mehr an sie heran, deshalb die Warnung
  * vorher.
  */
-export function rejectedBy30(policy: Policy): string[] {
+export function rejectedBy30(policy: Policy, { t }: I18n): string[] {
   const found: string[] = [];
 
   for (const { action, src, dst } of list(policy.ssh)) {
     if (strings(dst).includes("autogroup:member"))
-      found.push(
-        "SSH: „Alle persönlichen Geräte“ geht nicht mehr als Ziel. Nimm „Die eigenen Geräte“ oder einen Tag.",
-      );
+      found.push(t("outdatedRules.sshMember"));
     if (action === "check" && strings(src).some(isTagged))
-      found.push(
-        "SSH: Geräte mit Tag können sich nicht im Browser bestätigen. Schalte die Bestätigung in dieser Regel aus.",
-      );
+      found.push(t("outdatedRules.sshCheckTag"));
   }
 
   for (const { ip, via, dst } of list(policy.grants)) {
     for (const entry of strings(ip).filter((e) => e.includes(",")))
-      found.push(
-        `grants: „${entry}“ muss je Port ein eigener Eintrag unter ip sein.`,
-      );
+      found.push(t("outdatedRules.grantPorts", { entry }));
     if (!strings(via).length) continue;
     for (const target of strings(dst)) {
       if (target === "autogroup:internet") continue;
@@ -45,9 +40,7 @@ export function rejectedBy30(policy: Policy): string[] {
         TAILSCALE.some((range) => contains(range, prefix)) &&
         !contains(VIA6, prefix);
       if (!prefix || inside)
-        found.push(
-          `grants: Zusammen mit via geht „${target}“ nicht als Ziel, nur Netze hinter einem Gerät und autogroup:internet.`,
-        );
+        found.push(t("outdatedRules.grantVia", { target }));
     }
   }
 
@@ -58,16 +51,12 @@ export function rejectedBy30(policy: Policy): string[] {
     for (const [name, members] of Object.entries(lists ?? {}))
       for (const member of strings(members))
         if (member.startsWith("user:*@"))
-          found.push(
-            `${kind}: „${member}“ in ${name} geht nicht mehr. Trag die Personen einzeln ein.`,
-          );
+          found.push(t("outdatedRules.wildcard", { kind, member, name }));
 
   for (const route of Object.keys(policy.autoApprovers?.routes ?? {})) {
     const prefix = parsePrefix(route);
     if (prefix?.bits.slice(prefix.length).includes("1"))
-      found.push(
-        `autoApprovers: „${route}“ muss die Anfangsadresse des Netzes nennen.`,
-      );
+      found.push(t("outdatedRules.routeStart", { route }));
   }
 
   return [...new Set(found)];

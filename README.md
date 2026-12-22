@@ -9,7 +9,7 @@ A self-hosted web interface for [Headscale](https://headscale.net), the open sou
 ![Device list with the details of one device open](docs/screenshots/geraete.png)
 
 > [!NOTE]
-> The interface is currently available in German only. Where this document refers to a label in the interface, the German text is given with an English translation.
+> The interface is available in English and German. It follows the language settings of the browser and falls back to English.
 
 ## Contents
 
@@ -212,7 +212,7 @@ If you use a release image, change the version in `compose.yaml` and run `docker
 
 ### Audit log and history
 
-**Einstellungen → Verlauf** (Settings → History) shows who changed what, and every change made to `config.yaml` through headscale-ui. Administrators can compare and restore earlier versions there. The page lists the latest 200 audit events and 100 configuration changes. Older entries remain in the database.
+**Settings → History** shows who changed what, and every change made to `config.yaml` through headscale-ui. Administrators can compare and restore earlier versions there. The page lists the latest 200 audit events and 100 configuration changes. Older entries remain in the database.
 
 ## Upgrading Headscale from 0.29 to 0.30
 
@@ -221,10 +221,10 @@ Headscale 0.30 renames many settings and does not start with a `config.yaml` fro
 > [!IMPORTANT]
 > Headscale 0.30 restructures its database on first start. Returning to 0.29 is only possible from a backup.
 
-1. While still on 0.29, open **Zugriff** (Access) and **Namen & DNS** (Names & DNS). Resolve any notice about 0.30 first.
+1. While still on 0.29, open **Access** and **Names & DNS**. Resolve any notice about 0.30 first.
 2. Back up the Headscale database.
 3. Replace the Headscale image or binary. Headscale does not start yet at this point.
-4. In headscale-ui, click **Umstellung ansehen** (View migration), review the diff, and click **Übernehmen** (Apply).
+4. In headscale-ui, click **View conversion**, review the diff, and click **Apply**.
 
 ![Migration of config.yaml shown as a diff](docs/screenshots/update-0.30.png)
 
@@ -262,7 +262,9 @@ bun run format:check  # Prettier
 bun run check         # ESLint, TypeScript, and tests
 ```
 
-headscale-ui is built with Next.js, tRPC, Prisma (SQLite), Tailwind CSS, and shadcn/ui. The Headscale settings are defined in [`src/lib/config/catalog.ts`](src/lib/config/catalog.ts). To support a new option, add an entry there.
+headscale-ui is built with Next.js, tRPC, Prisma (SQLite), Tailwind CSS, and shadcn/ui. The Headscale settings are defined in [`src/lib/config/catalog.ts`](src/lib/config/catalog.ts). To support a new option, add an entry there and its texts under `options` in every language.
+
+All texts of the interface are in [`src/i18n/messages`](src/i18n/messages). To add a language, create a file like `en.ts` there and register it in `messages/index.ts` and in [`src/i18n/config.ts`](src/i18n/config.ts). `bun run check` reports missing texts.
 
 ### Releases
 

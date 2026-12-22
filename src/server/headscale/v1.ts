@@ -3,6 +3,7 @@ import "server-only";
 import { barePrefix } from "~/lib/api-key";
 import type { HsNode, HsUserRef } from "~/lib/headscale-types";
 import type { HeadscaleClient } from "./client";
+import { getI18n } from "~/i18n/server";
 import { HeadscaleError, isPast, time, type Http } from "./http";
 
 type V1User = {
@@ -52,8 +53,8 @@ const METHODS: Record<string, HsNode["registerMethod"]> = {
 const ref = (user: V1User | null): HsUserRef | null =>
   user && { id: user.id, name: user.name, displayName: user.displayName };
 
-const unsupported = () =>
-  new HeadscaleError("Das kann erst Headscale 0.30.", 501);
+const unsupported = async () =>
+  new HeadscaleError((await getI18n()).t("errors.needs30"), 501);
 
 /** Headscale bis 0.29. */
 export function v1Client(http: Http, version: string): HeadscaleClient {
@@ -131,10 +132,10 @@ export function v1Client(http: Http, version: string): HeadscaleClient {
       return node.givenName || node.name;
     },
     async approveNode() {
-      throw unsupported();
+      throw await unsupported();
     },
     async updateNodeClient() {
-      throw unsupported();
+      throw await unsupported();
     },
 
     async users() {
@@ -244,10 +245,10 @@ export function v1Client(http: Http, version: string): HeadscaleClient {
       return [];
     },
     async createOAuthClient() {
-      throw unsupported();
+      throw await unsupported();
     },
     async deleteOAuthClient() {
-      throw unsupported();
+      throw await unsupported();
     },
 
     async policy() {

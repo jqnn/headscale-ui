@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { useI18n } from "~/i18n";
 import {
   Command,
   CommandEmpty,
@@ -24,6 +25,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "~/components/ui/popover";
+import { capital } from "~/lib/format";
 import { parsePrefix } from "~/lib/ip";
 import { personName, tagName } from "~/lib/nodes";
 import { selectorText, userSelector } from "~/lib/policy/describe";
@@ -37,6 +39,7 @@ export type Side =
 
 /** Symbol, an dem man sieht, ob Person, Gruppe, Tag oder Adresse gemeint ist. */
 export function SelectorIcon({ selector }: { selector: string }) {
+  const i18n = useI18n();
   const { users, nodes } = useNetwork();
   const node = nodes.find((n) => n.addresses.includes(selector));
   if (node)
@@ -46,7 +49,7 @@ export function SelectorIcon({ selector }: { selector: string }) {
   if (selector.includes("@"))
     return (
       <Avatar
-        name={selectorText(selector, users, "src")}
+        name={selectorText(selector, users, "src", i18n)}
         className="size-5 text-[0.6875rem]"
       />
     );
@@ -65,10 +68,11 @@ export function SelectorIcon({ selector }: { selector: string }) {
 }
 
 export function useSelectorText(side: "src" | "dst") {
+  const i18n = useI18n();
   const { users, nodes } = useNetwork();
   return (selector: string) =>
     nodes.find((n) => n.addresses.includes(selector))?.name ??
-    selectorText(selector, users, side);
+    selectorText(selector, users, side, i18n);
 }
 
 /** Sucht Personen, Gruppen, Tags und Adressen zum Eintragen in Regeln. */
@@ -83,6 +87,7 @@ export function SelectorPicker({
   onPick: (selector: string) => void;
   children: React.ReactNode;
 }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const { users, nodes } = useNetwork();
@@ -138,52 +143,54 @@ export function SelectorPicker({
       <PopoverContent align="start" className="w-80 p-0">
         <Command>
           <CommandInput
-            placeholder={addresses ? "Suchen oder IP eingeben" : "Suchen"}
+            placeholder={
+              addresses ? t("selector.searchIp") : t("common.search")
+            }
             value={search}
             onValueChange={setSearch}
           />
           <CommandList>
             <CommandEmpty>
-              {typed ? "Nichts gefunden." : "Noch nichts vorhanden."}
+              {typed ? t("common.nothingFound") : t("selector.empty")}
             </CommandEmpty>
             {general[side].length > 0 && (
-              <CommandGroup heading="Allgemein">
+              <CommandGroup heading={t("selector.general")}>
                 {general[side].map((s) => item(s, capital(words(s))))}
               </CommandGroup>
             )}
             {users.length > 0 && (
-              <CommandGroup heading="Personen">
+              <CommandGroup heading={t("nav.people")}>
                 {users.map((u) =>
                   item(userSelector(u), personName(u), u.email),
                 )}
               </CommandGroup>
             )}
             {groups.length > 0 && (
-              <CommandGroup heading="Gruppen">
+              <CommandGroup heading={t("groups.title")}>
                 {groups.map((g) => item(g, g.replace(/^group:/, "")))}
               </CommandGroup>
             )}
             {tags.length > 0 && (
-              <CommandGroup heading="Geräte mit Tag">
-                {tags.map((t) => item(t, tagName(t)))}
+              <CommandGroup heading={t("selector.tagged")}>
+                {tags.map((tag) => item(tag, tagName(tag)))}
               </CommandGroup>
             )}
             {addresses && nodes.length > 0 && (
-              <CommandGroup heading="Einzelne Geräte">
+              <CommandGroup heading={t("selector.single")}>
                 {nodes.map(
                   (n) => n.addresses[0] && item(n.addresses[0], n.name),
                 )}
               </CommandGroup>
             )}
             {hosts.length > 0 && (
-              <CommandGroup heading="Benannte Adressen">
+              <CommandGroup heading={t("groups.hosts")}>
                 {hosts.map(([name, address]) =>
                   item(name, name, String(address)),
                 )}
               </CommandGroup>
             )}
             {addresses && parsePrefix(typed) && (
-              <CommandGroup heading="Adresse" forceMount>
+              <CommandGroup heading={t("selector.address")} forceMount>
                 {item(typed, typed)}
               </CommandGroup>
             )}
@@ -193,5 +200,3 @@ export function SelectorPicker({
     </Popover>
   );
 }
-
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

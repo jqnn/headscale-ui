@@ -1,8 +1,7 @@
-import type { Metadata } from "next";
-
+import { titled } from "~/i18n/server";
 import { OidcPage } from "~/components/settings/oidc-page";
 
-export const metadata: Metadata = { title: "Anmeldung über Identity Provider" };
+export const generateMetadata = titled("nav.oidc");
 
 export default function Page() {
   return <OidcPage />;
