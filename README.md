@@ -17,6 +17,7 @@ A self-hosted web interface for [Headscale](https://headscale.net), the open sou
 - [Compatibility](#compatibility)
 - [Architecture](#architecture)
 - [Installation](#installation)
+- [Migrating from another web interface](#migrating-from-another-web-interface)
 - [Configuration](#configuration)
 - [Security](#security)
 - [Operations](#operations)
@@ -120,6 +121,10 @@ Never expose headscale-ui to the internet without HTTPS. Configure the proxy in 
 
 - Set `APP_URL` to the public address. Otherwise, the proxy must set `X-Forwarded-Proto` and `X-Forwarded-Host` itself and overwrite any values sent by clients.
 - Allow response times of at least 90 seconds, because applying a change waits for Headscale to restart.
+
+## Migrating from another web interface
+
+Devices, users, keys, and access rules are stored in Headscale, so nothing has to be exported or imported. The [migration guide](docs/migration.md) covers the switch from [headscale-ui by gurucomputing](docs/migration.md#headscale-ui-by-gurucomputing), [HeadscaleUi by simcu](docs/migration.md#headscaleui-by-simcu), [Headplane](docs/migration.md#headplane), and [headscale-admin](docs/migration.md#headscale-admin).
 
 ## Configuration
 
