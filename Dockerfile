@@ -1,4 +1,4 @@
-FROM node:22-bookworm-slim AS base
+FROM node:25-bookworm-slim AS base
 # Prisma erkennt an openssl, welche Engine es braucht.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends openssl ca-certificates \
