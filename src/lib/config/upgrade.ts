@@ -1,0 +1,178 @@
+import { isMap, isScalar, type Scalar, type YAMLMap } from "yaml";
+
+import { defaultOf, OPTIONS, pathOf } from "./catalog";
+import { lines, parse, render, unknownKeys, write } from "./document";
+
+/** Gibt es ab 0.30 nicht mehr; Headscale startet damit nicht. */
+const DROPPED = [
+  "grpc_listen_addr",
+  "grpc_allow_insecure",
+  "database.gorm.prepare_stmt",
+  "derp.auto_update_enabled",
+  "oidc.client_secret_path",
+];
+/** Las schon 0.29 nicht mehr, ab 0.30 verhindern sie den Start. */
+const IGNORED = [
+  "derp.server.stun",
+  "tuning.notifier_send_timeout",
+  "changes_check_interval",
+  "node_update_check_interval",
+  "metrics_enabled",
+  "oidc.namespace",
+  "oidc.user",
+  "tls_client_auth_mode",
+];
+/** Vor diesem Namen warnt 0.29 nur. Der Wert war aber so gewollt. */
+const LEGACY_TIMEOUT = "ephemeral_node_inactivity_timeout";
+
+export type Upgrade = {
+  text: string;
+  /** Entfernte Einträge, die Headscale auch bisher nicht beachtet hat. */
+  ignored: string[];
+};
+
+const at = (path: string) => path.split(".");
+const parent = (path: string) => at(path).slice(0, -1).join(".");
+const isEmpty = (value: unknown) =>
+  value === undefined || value === null || value === "";
+
+const RENAMED = OPTIONS.flatMap((option) => {
+  const [from, to] = [pathOf(option, "0.29"), pathOf(option, "0.30")];
+  return from && to && from !== to ? [{ option, from, to }] : [];
+});
+
+/** Steht in der Datei noch etwas, womit Headscale 0.30 nicht startet? */
+export function needsUpgrade(text: string): boolean {
+  const doc = parse(text);
+  if (doc.errors.length || !isMap(doc.contents)) return false;
+  return [
+    ...RENAMED.map((r) => r.from),
+    ...DROPPED,
+    ...IGNORED,
+    LEGACY_TIMEOUT,
+  ].some((path) => doc.hasIn(at(path)));
+}
+
+/**
+ * Schreibt eine config.yaml von 0.29 so um, dass 0.30 sie annimmt und sich
+ * genauso verhält. Wo 0.30 etwas anderes voreinstellt, kommt der bisherige
+ * Wert ausdrücklich in die Datei.
+ */
+export function upgrade(text: string): Upgrade {
+  const old = parse(text);
+  const get = (path: string): unknown => {
+    const node = old.getIn(at(path), true);
+    if (node === undefined || node === null) return undefined;
+    return isScalar(node) ? node.value : (node as YAMLMap).toJS(old);
+  };
+  let next = text;
+  const set = (path: string, value: unknown) => {
+    next = write(next, at(path), value);
+  };
+
+  // Neue Namen können schon dastehen, wenn jemand von Hand angefangen hat.
+  const unknown30 = new Set(unknownKeys(text, "0.30"));
+  const ignored = unknownKeys(text, "0.29").filter(
+    (key) =>
+      unknown30.has(key) && key !== LEGACY_TIMEOUT && at(key)[0] !== "cli",
+  );
+
+  if (isEmpty(get("node.ephemeral.inactivity_timeout")))
+    set("node.ephemeral.inactivity_timeout", get(LEGACY_TIMEOUT) ?? "120s");
+
+  // Steht nur einer der beiden Bereiche da, bekämen neue Geräte sonst beide.
+  const [v4, v6] = [get("prefixes.v4"), get("prefixes.v6")];
+  if (isEmpty(v4) !== isEmpty(v6))
+    set(isEmpty(v4) ? "prefixes.v4" : "prefixes.v6", "");
+  if (get("derp.urls") === undefined) set("derp.urls", []);
+  if (get("dns.magic_dns") === false && isEmpty(get("dns.base_domain")))
+    set("dns.base_domain", "");
+  // YAML liest 0770 als Zahl; 0.30 verlangt den Text.
+  const mode = old.getIn(["unix_socket_permission"], true);
+  if (isScalar(mode) && typeof mode.value === "number")
+    set("unix_socket_permission", mode.source ?? String(mode.value));
+
+  const refresh =
+    get("derp.auto_update_enabled") === true
+      ? (get("derp.update_frequency") ?? "3h")
+      : 0;
+
+  // Alles unter tls entsteht in einem Stück, dort wo bisher das Erste davon
+  // stand. So bleibt es bei seinen Kommentaren.
+  const tls: [string, unknown][] = [];
+  for (const { option, from, to } of RENAMED) {
+    const value = get(from);
+    if (to.startsWith("tls.")) {
+      if (
+        !isEmpty(value) &&
+        value !== defaultOf(option, "0.30") &&
+        get(to) === undefined
+      )
+        tls.push([to, value]);
+      continue;
+    }
+    if (value === undefined && !old.hasIn(at(from))) continue;
+    const taken = old.hasIn(at(to));
+    next =
+      !taken && parent(from) === parent(to)
+        ? rename(next, from, to)
+        : write(next, at(from), undefined);
+    if (option.inverted29 && typeof value === "boolean" && !taken)
+      set(to, !value);
+  }
+  if (
+    !isEmpty(get("tls_letsencrypt_hostname")) &&
+    get("tls_letsencrypt_cache_dir") === undefined
+  )
+    tls.push(["tls.acme.cache_dir", "/var/www/.cache"]);
+  next = writeTls(next, tls);
+  for (const { from, to } of RENAMED)
+    if (to.startsWith("tls.")) set(from, undefined);
+
+  if (!old.hasIn(["derp", "refresh_interval"]))
+    set("derp.refresh_interval", refresh);
+  const secretFile = get("oidc.client_secret_path");
+  if (typeof secretFile === "string" && secretFile) {
+    if (!old.hasIn(["oidc", "client_secret"]))
+      next = rename(next, "oidc.client_secret_path", "oidc.client_secret");
+    if (isEmpty(get("oidc.client_secret")))
+      set("oidc.client_secret", `file:${secretFile}`);
+  }
+  for (const path of [...DROPPED, ...IGNORED, LEGACY_TIMEOUT, ...ignored])
+    set(path, undefined);
+
+  return { text: next, ignored };
+}
+
+/** Tauscht nur den Namen aus. Wert, Kommentare und Einrückung bleiben. */
+function rename(text: string, from: string, to: string): string {
+  const doc = parse(text);
+  const map = parent(from)
+    ? doc.getIn(at(parent(from)), true)
+    : (doc.contents as unknown);
+  const key = isMap<Scalar>(map)
+    ? map.items.find((p) => p.key.value === at(from).at(-1))?.key
+    : undefined;
+  if (!key?.range) return text;
+  return (
+    text.slice(0, key.range[0]) + at(to).at(-1)! + text.slice(key.range[1])
+  );
+}
+
+function writeTls(text: string, values: [string, unknown][]): string {
+  if (!values.length) return text;
+  const doc = parse(text);
+  const root = doc.contents as YAMLMap<Scalar, Scalar | null>;
+  const first = root.items.find((pair) =>
+    RENAMED.some((r) => r.to.startsWith("tls.") && r.from === pair.key.value),
+  );
+  if (root.flow || doc.has("tls") || !first)
+    return values.reduce((t, [path, value]) => write(t, at(path), value), text);
+  const tls: Record<string, unknown> = {};
+  const acme: Record<string, unknown> = {};
+  for (const [path, value] of values)
+    (path.startsWith("tls.acme.") ? acme : tls)[at(path).at(-1)!] = value;
+  if (Object.keys(acme).length) tls.acme = acme;
+  const [start, end] = lines(text, first);
+  return text.slice(0, start) + render("tls", tls, "") + text.slice(end);
+}

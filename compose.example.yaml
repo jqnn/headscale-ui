@@ -1,0 +1,33 @@
+# Headscale samt Oberfläche. Läuft Headscale bei dir schon, übernimm nur den
+# Dienst "ui" und passe die Pfade an.
+services:
+  headscale:
+    image: headscale/headscale:0.29.8
+    container_name: headscale
+    command: serve
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      # config.yaml vorher hier ablegen. listen_addr muss 0.0.0.0:8080 sein.
+      - ./headscale/config:/etc/headscale
+      - ./headscale/data:/var/lib/headscale
+
+  ui:
+    build: .
+    container_name: headscale-ui
+    restart: unless-stopped
+    ports:
+      # Nur lokal erreichbar. Nach außen gehört ein Proxy mit HTTPS davor.
+      - "127.0.0.1:3000:3000"
+    environment:
+      HEADSCALE_URL: http://headscale:8080
+      HEADSCALE_CONTROL: docker
+      HEADSCALE_CONTAINER: headscale
+      # APP_URL: https://headscale-ui.example.com
+    volumes:
+      - ./ui-data:/data
+      # Beschreibbar und unter demselben Pfad wie im Headscale-Container.
+      - ./headscale/config:/etc/headscale
+      # Für Neustart und Prüfung. Das entspricht Root-Rechten auf dem Host.
+      - /var/run/docker.sock:/var/run/docker.sock

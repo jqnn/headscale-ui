@@ -1,0 +1,77 @@
+"use client";
+
+import { Check, Copy } from "lucide-react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "~/components/ui/button";
+
+export function useCopy() {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1800);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return {
+    copied,
+    copy: async (text: string) => {
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        // Ohne HTTPS sperrt der Browser die Zwischenablage.
+        const field = document.createElement("textarea");
+        field.value = text;
+        field.style.position = "fixed";
+        field.style.opacity = "0";
+        document.body.append(field);
+        field.select();
+        const ok = document.execCommand("copy");
+        field.remove();
+        if (!ok) {
+          toast.error("Kopieren ging nicht. Markiere den Text von Hand.");
+          return;
+        }
+      }
+      setCopied(true);
+    },
+  };
+}
+
+export function CopyButton({
+  text,
+  label,
+  withText,
+  ...props
+}: { text: string; label: string; withText?: boolean } & Omit<
+  React.ComponentProps<typeof Button>,
+  "children"
+>) {
+  const { copied, copy } = useCopy();
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size={withText ? "default" : "icon"}
+      aria-label={label}
+      title={label}
+      onClick={() => copy(text)}
+      {...props}
+    >
+      {copied ? <Check className="text-success" /> : <Copy />}
+      {withText && (copied ? "Kopiert" : label)}
+    </Button>
+  );
+}
+
+/** Befehl oder Schlüssel zum Abschreiben, mit Kopierknopf. */
+export function CodeLine({ text, label }: { text: string; label: string }) {
+  return (
+    <div className="bg-muted flex items-start gap-2 rounded-xl p-2 pl-4">
+      <code className="min-w-0 flex-1 py-1.5 font-mono text-[0.8125rem] leading-relaxed wrap-anywhere">
+        {text}
+      </code>
+      <CopyButton text={text} label={label} />
+    </div>
+  );
+}

@@ -1,0 +1,294 @@
+import "server-only";
+
+import type {
+  HsApiKey,
+  HsAuthKey,
+  HsNode,
+  HsOAuthClient,
+  HsUserRef,
+} from "~/lib/headscale-types";
+import type { HeadscaleClient } from "./client";
+import { HeadscaleError, time, type Http } from "./http";
+
+type V0User = {
+  id: string;
+  name: string;
+  loginName: string;
+  displayName: string;
+  email: string;
+  provider: string;
+  providerId: string;
+  profilePicUrl: string;
+  created: string;
+};
+type V0Owner = { user: V0User | null; tags: string[] };
+type V0Node = {
+  id: string;
+  name: string;
+  hostname: string;
+  addresses: string[];
+  connectedToControl: boolean;
+  lastSeen: string | null;
+  created: string;
+  expiry: string | null;
+  expired: boolean;
+  owner: V0Owner;
+  advertisedRoutes: string[];
+  enabledRoutes: string[];
+  registerMethod: HsNode["registerMethod"];
+  os: string;
+  clientVersion: string;
+  updateAvailable: boolean;
+  ephemeral: boolean;
+  approved: boolean;
+};
+
+const ref = (user: V0User | null): HsUserRef | null =>
+  user && {
+    id: user.id,
+    // Von OIDC angelegte Personen haben teils keinen Namen, nur eine Adresse.
+    name: user.name || user.loginName,
+    displayName: user.displayName,
+  };
+
+/** Headscale ab 0.30. */
+export function v0Client(http: Http, version: string): HeadscaleClient {
+  const base = "/api/headscale/v0";
+
+  async function all<T>(path: string, field: string): Promise<T[]> {
+    const items: T[] = [];
+    let pageToken: string | undefined;
+    do {
+      const page: Record<string, unknown> = await http(base + path, {
+        query: { pageToken },
+      });
+      items.push(...((page[field] as T[] | undefined) ?? []));
+      pageToken = page.nextPageToken as string | undefined;
+    } while (pageToken);
+    return items;
+  }
+  const send = <T = unknown>(method: string, path: string, body?: unknown) =>
+    http<T>(base + path, { method, body });
+
+  return {
+    generation: "0.30",
+    version,
+
+    async health() {
+      const h = await http<{
+        healthy: boolean;
+        databaseConnectivity: boolean;
+        warnings: { code: string; message: string }[] | null;
+      }>(base + "/health");
+      return {
+        healthy: h.healthy,
+        database: h.databaseConnectivity,
+        warnings: (h.warnings ?? []).map(({ code, message }) => ({
+          code,
+          message,
+        })),
+      };
+    },
+
+    async nodes() {
+      const nodes = await all<V0Node>("/nodes", "nodes");
+      return nodes.map((n): HsNode => ({
+        id: n.id,
+        name: n.name,
+        hostname: n.hostname,
+        addresses: n.addresses,
+        online: n.connectedToControl,
+        lastSeen: time(n.lastSeen),
+        created: n.created,
+        expiry: time(n.expiry),
+        expired: n.expired,
+        owner: ref(n.owner.user),
+        tags: n.owner.tags ?? [],
+        advertisedRoutes: n.advertisedRoutes,
+        enabledRoutes: n.enabledRoutes,
+        registerMethod: n.registerMethod,
+        os: n.os || null,
+        clientVersion: n.clientVersion || null,
+        updateAvailable: n.updateAvailable,
+        ephemeral: n.ephemeral,
+        approved: n.approved,
+      }));
+    },
+    async renameNode(id, name) {
+      await send("PATCH", `/nodes/${id}`, { name });
+    },
+    async setTags(id, tags) {
+      await send("PUT", `/nodes/${id}/tags`, { tags });
+    },
+    async setRoutes(id, routes) {
+      await send("PUT", `/nodes/${id}/routes`, { routes });
+    },
+    async setExpiry(id, expiry) {
+      if (expiry === "now") await send("POST", `/nodes/${id}/expire`);
+      else await send("PATCH", `/nodes/${id}`, { expiry });
+    },
+    async deleteNode(id) {
+      await send("DELETE", `/nodes/${id}`);
+    },
+    async registerNode(authId, user) {
+      const node = await send<V0Node>(
+        "POST",
+        `/auth-requests/${encodeURIComponent(authId)}/register`,
+        { userId: user.id },
+      );
+      return node.name;
+    },
+    async approveNode(id) {
+      await send("PUT", `/nodes/${id}/approval`, { approved: true });
+    },
+    async updateNodeClient(id) {
+      try {
+        // Headscale wartet selbst bis zu 10 Sekunden auf das Gerät.
+        await http(`${base}/nodes/${id}/update-client`, {
+          method: "POST",
+          timeoutMs: 20_000,
+        });
+        return true;
+      } catch (error) {
+        if (
+          !(error instanceof HeadscaleError) ||
+          error.code !== "update_refused"
+        )
+          throw error;
+        const { reason, clientError } = error.details ?? {};
+        if (reason === "updatesNotAllowed") return false;
+        throw new HeadscaleError(
+          reason === "notConnected"
+            ? "Das Gerät ist gerade nicht verbunden."
+            : reason === "timeout"
+              ? "Das Gerät hat noch nicht geantwortet. Das Update kann trotzdem laufen. Sieh in ein paar Minuten nach der Version."
+              : typeof clientError === "string" && clientError
+                ? `Das Gerät lehnt das Update ab: ${clientError}`
+                : "Das Gerät lehnt das Update ab.",
+          error.status,
+          error.code,
+        );
+      }
+    },
+
+    async users() {
+      const users = await all<V0User>("/users", "users");
+      return users.map((u) => ({
+        ...ref(u)!,
+        email: u.email,
+        provider:
+          u.provider === "oidc" ? ("oidc" as const) : ("local" as const),
+        providerId: u.providerId,
+        avatar: u.profilePicUrl || null,
+        created: u.created,
+      }));
+    },
+    async createUser(input) {
+      await send("POST", "/users", input);
+    },
+    async renameUser(id, name) {
+      await send("PATCH", `/users/${id}`, { name });
+    },
+    async deleteUser(id) {
+      await send("DELETE", `/users/${id}`);
+    },
+
+    async authKeys() {
+      const keys = await all<
+        Omit<HsAuthKey, "user" | "tags"> & { owner: V0Owner }
+      >("/auth-keys", "authKeys");
+      return keys
+        .filter((k) => k.state !== "revoked")
+        .map((k) => ({
+          id: k.id,
+          prefix: k.prefix,
+          description: k.description,
+          user: ref(k.owner.user),
+          tags: k.owner.tags ?? [],
+          reusable: k.reusable,
+          ephemeral: k.ephemeral,
+          used: k.used,
+          created: time(k.created),
+          expiry: time(k.expiry),
+          state: k.state,
+        }));
+    },
+    async createAuthKey({ tags, userId, ...input }) {
+      const { key } = await send<{ key: string }>("POST", "/auth-keys", {
+        ...input,
+        ...(tags?.length ? { tags } : { userId }),
+        // Wer hier einen Schlüssel ausstellt, hat das Gerät damit freigegeben.
+        preapproved: true,
+      });
+      return key;
+    },
+    async revokeAuthKey(id) {
+      await send("DELETE", `/auth-keys/${id}`);
+    },
+
+    async apiKeys() {
+      const keys = await all<HsApiKey>("/api-keys", "apiKeys");
+      return keys
+        .filter((k) => k.state !== "revoked")
+        .map((k) => ({
+          id: k.id,
+          prefix: k.prefix,
+          created: time(k.created),
+          expiry: time(k.expiry),
+          lastSeen: time(k.lastSeen),
+          state: k.state,
+        }));
+    },
+    async createApiKey(expiry) {
+      const { key } = await send<{ key: string }>("POST", "/api-keys", {
+        expiry,
+      });
+      return key;
+    },
+    async revokeApiKey({ id }) {
+      await send("DELETE", `/api-keys/${id}`);
+    },
+
+    async oauthClients() {
+      const clients = await all<HsOAuthClient>(
+        "/oauth-clients",
+        "oauthClients",
+      );
+      return clients
+        .filter((c) => c.state !== "revoked")
+        .map((c) => ({
+          id: c.id,
+          description: c.description,
+          scopes: c.scopes,
+          tags: c.tags,
+          created: time(c.created),
+          state: c.state,
+        }));
+    },
+    async createOAuthClient(input) {
+      return send<{ id: string; key: string }>("POST", "/oauth-clients", input);
+    },
+    async deleteOAuthClient(id) {
+      await send("DELETE", `/oauth-clients/${id}`);
+    },
+
+    async policy() {
+      const p = await http<{
+        policy: string;
+        updated: string | null;
+        mode: "database" | "file";
+      }>(base + "/policy");
+      return { text: p.policy, updated: time(p.updated), mode: p.mode };
+    },
+    async checkPolicy(text) {
+      await http(base + "/policy", {
+        method: "PUT",
+        query: { dryRun: "true" },
+        body: { policy: text },
+      });
+    },
+    async setPolicy(text) {
+      await send("PUT", "/policy", { policy: text });
+    },
+  };
+}

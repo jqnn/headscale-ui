@@ -1,0 +1,211 @@
+import { describe, expect, it } from "bun:test";
+
+import type { HsNode, HsUser } from "~/lib/headscale-types";
+import { compareReach, reachFrom, type Network } from "./evaluate";
+import { parsePolicy } from "./model";
+
+const user = (id: string, name: string, email = ""): HsUser => ({
+  id,
+  name,
+  displayName: "",
+  email,
+  provider: "local",
+  providerId: "",
+  avatar: null,
+  created: "2026-01-01T00:00:00Z",
+});
+const mira = user("1", "mira", "mira@example.com");
+const theo = user("2", "theo");
+
+const node = (
+  id: string,
+  name: string,
+  owner: HsUser | null,
+  extra: Partial<HsNode> = {},
+): HsNode => ({
+  id,
+  name,
+  hostname: name,
+  addresses: [`100.64.0.${id}`, `fd7a:115c:a1e0::${id}`],
+  online: true,
+  lastSeen: null,
+  created: "2026-01-01T00:00:00Z",
+  expiry: null,
+  expired: false,
+  owner,
+  tags: [],
+  advertisedRoutes: [],
+  enabledRoutes: [],
+  registerMethod: "authKey",
+  os: null,
+  clientVersion: null,
+  updateAvailable: false,
+  ephemeral: false,
+  approved: true,
+  ...extra,
+});
+
+const net: Network = {
+  users: [mira, theo],
+  nodes: [
+    node("1", "laptop", mira),
+    node("2", "telefon", mira),
+    node("3", "pc-theo", theo),
+    node("4", "nas", null, {
+      tags: ["tag:server"],
+      enabledRoutes: ["192.168.178.0/24"],
+    }),
+    node("5", "vps", null, {
+      tags: ["tag:server"],
+      enabledRoutes: ["0.0.0.0/0", "::/0"],
+    }),
+  ],
+};
+
+const reach = (policy: string, from: string) =>
+  Object.fromEntries(
+    reachFrom(parsePolicy(policy).policy, net, from).map((t) => [
+      t.kind === "node"
+        ? t.node.name
+        : t.kind === "subnet"
+          ? t.route
+          : "internet",
+      t.ports.join(","),
+    ]),
+  );
+
+describe("reachFrom", () => {
+  it("lässt ohne Regeln alles zu", () => {
+    const all = {
+      telefon: "*",
+      "pc-theo": "*",
+      nas: "*",
+      vps: "*",
+      "192.168.178.0/24": "*",
+      internet: "*",
+    };
+    expect(reach("", "1")).toEqual(all);
+    expect(reach("{}", "1")).toEqual(all);
+    expect(reach('{"groups":{}}', "1")).toEqual(all);
+  });
+
+  it("sperrt alles bei leerer Regelliste", () => {
+    expect(reach('{"acls":[]}', "1")).toEqual({});
+  });
+
+  it("löst Personen über Name und E-Mail auf", () => {
+    const p = (src: string) =>
+      `{"acls":[{"action":"accept","src":["${src}"],"dst":["tag:server:22,443"]}]}`;
+    expect(reach(p("mira@"), "1")).toEqual({ nas: "22,443", vps: "22,443" });
+    expect(reach(p("mira@example.com"), "1")).toEqual({
+      nas: "22,443",
+      vps: "22,443",
+    });
+    expect(reach(p("mira@"), "3")).toEqual({});
+    expect(reach(p("mira"), "1")).toEqual({});
+  });
+
+  it("löst Gruppen auf und erlaubt Kommentare und Endkommas", () => {
+    expect(
+      reach(
+        `{
+          // Familie
+          "groups": {"group:familie": ["theo@", "mira@"],},
+          "acls": [{"action":"accept","src":["group:familie"],"dst":["mira@:80"]}],
+        }`,
+        "3",
+      ),
+    ).toEqual({ laptop: "80", telefon: "80" });
+  });
+
+  it("begrenzt autogroup:self auf eigene Geräte", () => {
+    const p =
+      '{"acls":[{"action":"accept","src":["autogroup:member"],"dst":["autogroup:self:*"]}]}';
+    expect(reach(p, "1")).toEqual({ telefon: "*" });
+    expect(reach(p, "3")).toEqual({});
+    expect(reach(p, "4")).toEqual({});
+  });
+
+  it("zeigt Subnetze über Host-Namen und Adressbereiche", () => {
+    expect(
+      reach(
+        '{"hosts":{"drucker":"192.168.178.40"},"acls":[{"action":"accept","src":["*"],"dst":["drucker:9100"]}]}',
+        "1",
+      ),
+    ).toEqual({ "192.168.178.0/24": "9100" });
+    expect(
+      reach(
+        '{"acls":[{"action":"accept","src":["*"],"dst":["192.168.0.0/16:*"]}]}',
+        "1",
+      ),
+    ).toEqual({ "192.168.178.0/24": "*" });
+  });
+
+  it("gibt das Internet nur über autogroup:internet frei", () => {
+    expect(
+      reach(
+        '{"acls":[{"action":"accept","src":["theo@"],"dst":["autogroup:internet:*"]}]}',
+        "3",
+      ),
+    ).toEqual({ internet: "*" });
+  });
+
+  it("versteht einzelne Adressen, auch IPv6", () => {
+    expect(
+      reach(
+        '{"acls":[{"action":"accept","src":["100.64.0.1"],"dst":["100.64.0.3:22"]}]}',
+        "1",
+      ),
+    ).toEqual({ "pc-theo": "22" });
+    expect(
+      reach(
+        '{"acls":[{"action":"accept","src":["*"],"dst":["[fd7a:115c:a1e0::3]:22"]}]}',
+        "1",
+      ),
+    ).toEqual({ "pc-theo": "22" });
+  });
+
+  it("wertet grants aus und fasst Ports mehrerer Regeln zusammen", () => {
+    expect(
+      reach(
+        `{"grants":[
+          {"src":["mira@"],"dst":["tag:server"],"ip":["tcp:443"]},
+          {"src":["mira@"],"dst":["tag:server"],"ip":["22","tcp:443"]},
+          {"src":["theo@"],"dst":["tag:server"],"app":{"example.com/cap/x":[]}}
+        ]}`,
+        "1",
+      ),
+    ).toEqual({ nas: "443/tcp,22", vps: "443/tcp,22" });
+    expect(
+      reach('{"grants":[{"src":["*"],"dst":["tag:server"],"app":{}}]}', "1"),
+    ).toEqual({});
+  });
+
+  it("nennt die Regel, die den Zugriff erlaubt", () => {
+    const p =
+      '{"acls":[{"action":"accept","src":["theo@"],"dst":["*:*"]},{"action":"accept","src":["mira@"],"dst":["tag:server:22"]}]}';
+    expect(reachFrom(parsePolicy(p).policy, net, "1")[0]?.rules).toEqual([
+      "acls/1",
+    ]);
+  });
+});
+
+describe("compareReach", () => {
+  it("nennt gewonnene und verlorene Zugriffe", () => {
+    const before = parsePolicy(
+      '{"acls":[{"action":"accept","src":["theo@"],"dst":["tag:server:*"]}]}',
+    ).policy;
+    const after = parsePolicy(
+      '{"acls":[{"action":"accept","src":["theo@"],"dst":["tag:server:443"]},{"action":"accept","src":["mira@"],"dst":["theo@:22"]}]}',
+    ).policy;
+    const diff = compareReach(before, after, net);
+    expect(
+      diff.map((d) => `${d.from.name}>${d.to}:${d.before}=>${d.after}`),
+    ).toEqual([
+      "laptop>pc-theo:=>22",
+      "telefon>pc-theo:=>22",
+      "pc-theo>nas:*=>443",
+      "pc-theo>vps:*=>443",
+    ]);
+  });
+});
