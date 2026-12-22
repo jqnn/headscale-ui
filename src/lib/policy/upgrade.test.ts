@@ -8,7 +8,7 @@ const ssh = (action: string, src: string, dst: string): Policy => ({
   ssh: [{ action, src: [src], dst: [dst], users: ["root"] }],
 });
 
-// Jeder Fall ist gegen 0.29.8 (nimmt alle an) und 0.30.0-beta.1 geprüft.
+// Every case was checked against 0.29.8 (accepts all) and 0.30.0-beta.1.
 describe("rejectedBy30", () => {
   const rejected: [string, Policy][] = [
     ["SSH auf alle Personen", ssh("accept", "ruth@", "autogroup:member")],

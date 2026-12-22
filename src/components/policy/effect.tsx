@@ -12,7 +12,7 @@ import { useNetwork, usePolicy } from "./use-policy";
 
 const LIMIT = 5;
 
-/** Sagt vor dem Speichern, was sich für die vorhandenen Geräte ändert. */
+/** Says before saving what changes for the existing devices. */
 export function Effect({ next }: { next: string }) {
   const i18n = useI18n();
   const { t } = i18n;

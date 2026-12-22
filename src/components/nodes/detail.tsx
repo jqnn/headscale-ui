@@ -77,7 +77,7 @@ export function NodeDetail({
         ? [...new Set([...node.enabledRoutes, ...route])]
         : node.enabledRoutes.filter((r) => !route.includes(r)),
     });
-  /** Zeigt schon den Zielzustand, solange die Anfrage läuft. */
+  /** Already shows the target state while the request is running. */
   const enabled = (route: string) =>
     (setRoutes.isPending
       ? setRoutes.variables.routes

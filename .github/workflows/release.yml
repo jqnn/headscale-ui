@@ -1,8 +1,8 @@
 name: Release
 
-# Ein Tag wie v0.1.0 veröffentlicht das Image als 0.1.0 und latest.
-# Vorabversionen wie v0.2.0-beta.1 bekommen nur ihre Version, nicht latest.
-# Der unveröffentlichte Stand von main erscheint alle 4 Stunden als nightly.
+# A tag such as v0.1.0 publishes the image as 0.1.0 and latest.
+# Pre-releases such as v0.2.0-beta.1 only get their version, not latest.
+# The unreleased state of main is published every 4 hours as nightly.
 on:
   push:
     tags: ["v*.*.*"]
@@ -20,7 +20,7 @@ concurrency:
   group: release-${{ github.ref }}
 
 jobs:
-  # Überspringt den Lauf, wenn main seit dem letzten nightly gleich geblieben ist.
+  # Skips the run if main has not changed since the last nightly.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -36,7 +36,7 @@ jobs:
             --branch main --status success --limit 1 --json headSha --jq '.[].headSha')
           if [ "$last" = "$GITHUB_SHA" ]; then echo "build=false" >> "$GITHUB_OUTPUT"; fi
 
-  # Baut jede Plattform auf einem eigenen, nativen Runner und fasst sie zusammen.
+  # Builds each platform on its own native runner and combines them.
   image:
     needs: changes
     if: needs.changes.outputs.build != 'false' && (github.ref_type == 'tag' || github.ref_name == 'main')
@@ -50,7 +50,7 @@ jobs:
         type=semver,pattern={{version}}
         type=raw,value=nightly,enable=${{ github.ref_name == 'main' }}
       set-meta-labels: true
-      # Eine Signatur stünde samt Namen des Repos in einem öffentlichen Protokoll.
+      # A signature would put the name of the repository in a public log.
       sign: "false"
     secrets:
       registry-auths: |

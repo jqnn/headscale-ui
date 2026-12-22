@@ -22,7 +22,9 @@ import { NodeIcon } from "../nodes/node-icon";
 import { Avatar } from "./avatar";
 import { NAV, SETTINGS_PAGES } from "./nav";
 
-/** Jedes Wort muss so vorkommen. Treffer am Wortanfang stehen oben. */
+/**
+ * Every word must occur as typed. Matches at the start of a word come first.
+ */
 function match(value: string, search: string, keywords: string[] = []): number {
   const name = value.toLowerCase();
   const all = `${name} ${keywords.join(" ").toLowerCase()}`;
@@ -32,7 +34,7 @@ function match(value: string, search: string, keywords: string[] = []): number {
   return name.startsWith(first) ? 1 : name.includes(first) ? 0.7 : 0.4;
 }
 
-/** Suche über Geräte, Personen, Seiten und jede einzelne Einstellung. */
+/** Search across devices, people, pages and every single setting. */
 export function Palette({
   open,
   onOpenChange,

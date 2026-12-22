@@ -21,7 +21,7 @@ const RELAY_DETAILS = [
   "add_region_to_map",
 ].map((key) => `derp.server.${key}`);
 
-/** Seite für einen Bereich der config.yaml, der keine eigene Führung braucht. */
+/** Page for a config.yaml section that needs no guidance of its own. */
 export function SectionPage({ section }: { section: Section }) {
   const { t } = useI18n();
   const draft = useDraft();

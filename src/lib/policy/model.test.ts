@@ -25,11 +25,11 @@ const text = `{
 }`;
 
 describe("parsePolicy", () => {
-  it("meldet Zeile und Spalte bei Tippfehlern", () => {
+  it("reports line and column for typos", () => {
     const { error } = parsePolicy('{\n  "acls": [\n    {"src" ["x"]}\n  ]\n}');
     expect(error).toMatchObject({ line: 3 });
   });
-  it("lehnt andere Werte als Objekte ab", () => {
+  it("rejects values other than objects", () => {
     expect(parsePolicy("[]").error).toBeTruthy();
   });
 });
@@ -48,7 +48,7 @@ describe("splitDst", () => {
 });
 
 describe("listRules", () => {
-  it("fasst acls und grants zusammen und erkennt, was nur im Text geht", () => {
+  it("combines acls and grants and recognizes what only works in the text", () => {
     const rules = listRules(parsePolicy(text).policy);
     expect(rules).toHaveLength(2);
     expect(rules[0]).toMatchObject({
@@ -64,8 +64,8 @@ describe("listRules", () => {
   });
 });
 
-describe("Änderungen am Text", () => {
-  it("lassen Kommentare stehen", () => {
+describe("changes to the text", () => {
+  it("keep comments in place", () => {
     const next = setAt(text, ["groups", "group:gaeste"], ["ruth@"]);
     expect(next).toContain("// Familie");
     expect(next).toContain("// Server");
@@ -75,7 +75,7 @@ describe("Änderungen am Text", () => {
     });
   });
 
-  it("legen fehlende Abschnitte in leerem Text an", () => {
+  it("create missing sections in empty text", () => {
     const next = updateRule("", null, {
       src: ["mira@"],
       dst: [{ target: "fd7a::1", ports: "22" }],
@@ -85,7 +85,7 @@ describe("Änderungen am Text", () => {
     ]);
   });
 
-  it("ändern eine Regel an Ort und Stelle und behalten fremde Felder", () => {
+  it("change a rule in place and keep unknown fields", () => {
     const withProto =
       '{"acls":[{"action":"accept","proto":"tcp","src":["a@"],"dst":["b@:1"]}]}';
     const next = updateRule(withProto, "acls/0", {
@@ -97,7 +97,7 @@ describe("Änderungen am Text", () => {
     ]);
   });
 
-  it("schreiben einfache grants als grants zurück", () => {
+  it("write simple grants back as grants", () => {
     const grants = '{"grants":[{"src":["a@"],"dst":["tag:x"],"ip":["22"]}]}';
     const next = updateRule(grants, "grants/0", {
       src: ["a@"],
@@ -108,7 +108,7 @@ describe("Änderungen am Text", () => {
     ]);
   });
 
-  it("entfernen einen Eintrag", () => {
+  it("remove an entry", () => {
     expect(parsePolicy(removeAt(text, ["acls", 0])).policy.acls).toEqual([]);
   });
 });
@@ -119,7 +119,7 @@ describe("defineTags", () => {
   "ssh": [{ "action": "accept", "src": ["ruth@"], "dst": ["tag:server"], "users": ["root"] }],
   "acls": [{ "action": "accept", "src": ["*"], "dst": ["tag:nas:443"] }],
 }`;
-  it("ergänzt nur Tags, die Geräte tragen und Regeln nennen", () => {
+  it("only adds tags that devices carry and rules mention", () => {
     const next = defineTags(text, ["tag:server", "tag:nas", "tag:unbenutzt"]);
     expect(parsePolicy(next).policy.tagOwners).toEqual({
       "tag:server": [],
@@ -127,7 +127,7 @@ describe("defineTags", () => {
     });
     expect(next).toContain("// bleibt stehen");
   });
-  it("lässt unbekannte Tags und vorhandene Angaben in Ruhe", () => {
+  it("leaves unknown tags and existing definitions alone", () => {
     expect(defineTags(text, [])).toBe(text);
     const owned = `{"tagOwners":{"tag:nas":["ruth@"]},"acls":[{"action":"accept","src":["tag:nas"],"dst":["*:*"]}]}`;
     expect(defineTags(owned, ["tag:nas"])).toBe(owned);

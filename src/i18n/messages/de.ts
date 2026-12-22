@@ -1,6 +1,6 @@
 /**
- * Deutsche Texte. Diese Datei gibt vor, welche Schlüssel und Platzhalter es
- * gibt; TypeScript prüft die anderen Sprachen dagegen. Schreibweise: ICU.
+ * German texts. This file defines which keys and placeholders exist; TypeScript
+ * checks the other languages against it. Syntax: ICU.
  */
 export default {
   errors: {

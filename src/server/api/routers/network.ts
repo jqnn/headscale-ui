@@ -44,7 +44,7 @@ export const nodesRouter = createTRPCRouter({
     const owners = new Map(
       nodes.flatMap((n) => (n.owner ? [[n.owner.id, n.owner]] : [])),
     );
-    // Nur bei gleichnamigen Personen lohnt die zweite Anfrage.
+    // The second request is only worthwhile for people with the same name.
     if (new Set([...owners.values()].map(personName)).size === owners.size)
       return nodes;
     const users = new Map(
@@ -141,7 +141,7 @@ export const nodesRouter = createTRPCRouter({
       await audit(ctx.viewer.username, "node.delete", input.node.name);
     }),
 
-  /** Trägt ein Gerät ein, das auf Bestätigung wartet. */
+  /** Registers a device that is waiting for confirmation. */
   register: adminProcedure
     .input(z.object({ request: z.string().trim(), userId: id }))
     .mutation(async ({ input, ctx }) => {
@@ -274,7 +274,7 @@ export const keysRouter = createTRPCRouter({
       await audit(ctx.viewer.username, "key.revoke", "api", input.prefix);
     }),
 
-  /** Ersetzt den Schlüssel, mit dem die Oberfläche auf Headscale zugreift. */
+  /** Replaces the key with which the interface accesses Headscale. */
   renewOwn: adminProcedure.mutation(async ({ ctx }) => {
     if (env.HEADSCALE_API_KEY)
       throw new TRPCError({
@@ -292,7 +292,8 @@ export const keysRouter = createTRPCRouter({
     await setSetting("headscale.apiKey", key);
     forgetConnection();
     await audit(ctx.viewer.username, "key.renew", "api");
-    // Der neue Schlüssel gilt schon. Bleibt der alte liegen, ist das kein Abbruch.
+    // The new key is already valid. If the old one is left over, that is no
+    // reason to abort.
     const oldRevoked = !old
       ? false
       : await (await headscale()).revokeApiKey(old).then(

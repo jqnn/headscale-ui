@@ -17,8 +17,8 @@ import type { HsNode } from "~/lib/headscale-types";
 import { cn } from "~/lib/utils";
 
 /**
- * Bis 0.29 verrät Headscale das Betriebssystem nicht. Der Name gibt meist
- * genug her, sonst bleibt es beim neutralen Symbol.
+ * Up to 0.29 Headscale does not reveal the operating system. The name usually
+ * gives enough away, otherwise the neutral icon stays.
  */
 const HINTS: [RegExp, LucideIcon][] = [
   [/iphone|phone|handy|telefon|pixel|galaxy|android/, Smartphone],

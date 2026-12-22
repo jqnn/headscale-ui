@@ -7,7 +7,9 @@ const KNOWN = {
   unknownGroup: /group not (?:found|defined in policy): "?(group:[^"\s]+)"?/,
 };
 
-/** Übersetzt, woran Regeln am häufigsten scheitern. Sonst bleibt der Text. */
+/**
+ * Translates the most common reasons why rules fail. Otherwise the text stays.
+ */
 export function explainPolicyError(message: string, { t }: I18n): string {
   for (const [id, pattern] of Object.entries(KNOWN)) {
     const token = pattern.exec(message)?.[1];

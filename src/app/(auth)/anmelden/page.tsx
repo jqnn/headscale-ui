@@ -7,7 +7,7 @@ import { LoginForm } from "./login-form";
 
 export const generateMetadata = titled("login.title");
 
-/** Gründe aus `api/auth`, mit eigenem Text unter `errors`. */
+/** Reasons from `api/auth`, each with its own text under `errors`. */
 const ERRORS = [
   "aus",
   "anbieter",

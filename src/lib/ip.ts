@@ -2,7 +2,7 @@ import ipaddr from "ipaddr.js";
 
 export type Prefix = { bits: string; length: number; family: "ipv4" | "ipv6" };
 
-/** Liest "10.0.0.1" oder "10.0.0.0/8". */
+/** Reads "10.0.0.1" or "10.0.0.0/8". */
 export function parsePrefix(text: string): Prefix | null {
   const [address = "", length] = text.split("/");
   if (

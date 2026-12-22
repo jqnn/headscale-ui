@@ -7,7 +7,7 @@ import { headscale, HeadscaleError } from "~/server/headscale";
 import { getConnection } from "~/server/settings";
 
 export const statusRouter = createTRPCRouter({
-  /** Überblick für Kopfzeile, Hinweise und Systemseite. */
+  /** Overview for the header, notices and system page. */
   get: protectedProcedure.query(async ({ ctx }) => {
     const connection = await getConnection();
     const control = controller();
@@ -18,7 +18,7 @@ export const statusRouter = createTRPCRouter({
     const publicUrl = state?.file?.values.server_url?.value;
     const base = {
       url: connection?.url ?? null,
-      /** Adresse für Geräte; fällt auf die interne zurück. */
+      /** Address for devices; falls back to the internal one. */
       publicUrl:
         typeof publicUrl === "string" && publicUrl
           ? publicUrl
@@ -55,7 +55,7 @@ export const statusRouter = createTRPCRouter({
       return {
         ...base,
         online: false as const,
-        /** Aus dem Protokoll, falls Headscale beim Start abbricht. */
+        /** From the log, in case Headscale aborts on startup. */
         reason: await crashReason().catch(() => null),
         problem:
           error instanceof HeadscaleError

@@ -8,9 +8,9 @@ import SuperJSON from "superjson";
 
 export const createQueryClient = () =>
   new QueryClient({
-    // Jede fehlgeschlagene Aktion meldet sich, auch wenn die Stelle, die sie
-    // ausgelöst hat, nichts dazu tut. Formulare zeigen Fehler selbst an und
-    // schalten das mit meta.quiet ab.
+    // Every failed action reports itself, even if the place that triggered it
+    // does nothing about it. Forms show errors themselves and turn this off
+    // with meta.quiet.
     mutationCache: new MutationCache({
       onError: (error, _variables, _context, mutation) => {
         if (!mutation.meta?.quiet)
@@ -20,7 +20,7 @@ export const createQueryClient = () =>
     defaultOptions: {
       queries: {
         staleTime: 3000,
-        // Fehler von Headscale sind meist eindeutig; einmal nachfassen reicht.
+        // Errors from Headscale are usually unambiguous; one retry is enough.
         retry: 1,
       },
       dehydrate: {

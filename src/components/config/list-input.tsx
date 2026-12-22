@@ -8,7 +8,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { checkItem } from "~/lib/config/document";
 
-/** Liste mit Eingabefeld. Einfügen mehrerer Werte auf einmal geht auch. */
+/** List with an input field. Pasting several values at once works too. */
 export function ListInput({
   value,
   onChange,
@@ -24,7 +24,7 @@ export function ListInput({
   placeholder?: string;
   disabled?: boolean;
   label: string;
-  /** Zusatz hinter einem Eintrag, z. B. der Name des DNS-Anbieters. */
+  /** Addition after an entry, e.g. the name of the DNS provider. */
   describe?: (entry: string) => string | undefined;
 }) {
   const i18n = useI18n();
@@ -104,7 +104,7 @@ export function ListInput({
   );
 }
 
-/** Zuordnung von Namen zu Text, für zusätzliche Parameter. */
+/** Mapping of names to text, for additional parameters. */
 export function MapInput({
   value,
   onChange,

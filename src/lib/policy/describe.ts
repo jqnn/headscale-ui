@@ -4,7 +4,9 @@ import { personName, tagName } from "~/lib/nodes";
 import { reachFrom, type Network } from "./evaluate";
 import type { Policy } from "./model";
 
-/** Übersetzt Regeln in Worte, die ohne Vorwissen verständlich sind. */
+/**
+ * Translates rules into words that are understandable without prior knowledge.
+ */
 
 export const SERVICES = [
   { id: "ssh", ports: "22" },
@@ -67,13 +69,13 @@ export function selectorText(
   return selector;
 }
 
-/** Wie eine Person in den Regeln heißt. */
+/** What a person is called in the rules. */
 export const userSelector = (user: HsUser) =>
   user.provider === "oidc" && user.email ? user.email : `${user.name}@`;
 
 export type Visitor = { name: string; ports: string[]; partial: boolean };
 
-/** Wer ein Gerät erreichen darf, nach Person oder Tag zusammengefasst. */
+/** Who may reach a device, grouped by person or tag. */
 export function visitorsOf(
   policy: Policy,
   net: Network,
@@ -117,7 +119,7 @@ export function visitorsOf(
     }));
 }
 
-/** "Mira und Theo: alle Dienste. Ruth: Webseiten." */
+/** "Mira and Theo: all services. Ruth: websites." */
 export function visitorsText(visitors: Visitor[], i18n: I18n): string {
   const { t, listing } = i18n;
   if (!visitors.length) return t("policy.noVisitors");

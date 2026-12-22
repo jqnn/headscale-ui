@@ -23,7 +23,7 @@ import { plain } from "~/lib/format";
 type Value = Record<string, unknown>;
 const NONE = "none";
 
-/** DNS-Anbieter für Zertifikate, mit den Angaben, die er braucht. */
+/** DNS provider for certificates, with the details it needs. */
 export function ProviderInput({
   id,
   value,
@@ -33,7 +33,7 @@ export function ProviderInput({
 }: {
   id: string;
   value: Value;
-  /** Stand in der Datei, Geheimnisse verdeckt. */
+  /** State in the file, secrets masked. */
   saved: Value;
   disabled: boolean;
   onChange: (next: Value | null) => void;

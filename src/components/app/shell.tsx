@@ -239,7 +239,7 @@ function AccountMenu({
   );
 }
 
-/** Störungen, die jede Seite betreffen. */
+/** Problems that affect every page. */
 function Banner() {
   const { data } = api.status.get.useQuery(undefined, {
     refetchInterval: 15_000,

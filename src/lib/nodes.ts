@@ -5,8 +5,8 @@ import { isExitRoute } from "~/lib/ip";
 export const personName = (user: HsUserRef) => user.displayName || user.name;
 
 /**
- * Wer von Hand angelegte Personen und einen Identity Provider hat, bekommt
- * schnell zwei "mira". Dann steht die E-Mail-Adresse mit im Namen.
+ * With manually created people and an identity provider, two "mira" can easily
+ * appear. The email address is then added to the name.
  */
 export function distinguish<T extends HsUserRef & { email: string }>(
   users: T[],
@@ -28,7 +28,7 @@ export const isExitNode = (n: HsNode) => n.enabledRoutes.some(isExitRoute);
 export const subnets = (routes: string[]) =>
   routes.filter((r) => !isExitRoute(r));
 
-/** Routen, die das Gerät anbietet, die aber noch niemand erlaubt hat. */
+/** Routes that the device offers but nobody has approved yet. */
 export const pendingSubnets = (n: HsNode) =>
   subnets(n.advertisedRoutes).filter((r) => !n.enabledRoutes.includes(r));
 export const exitPending = (n: HsNode) => offersExit(n) && !isExitNode(n);
@@ -40,7 +40,7 @@ export type NodeGroup = {
   nodes: HsNode[];
 };
 
-/** Geräte mit Tags zuerst nach Tag, dann alle anderen nach Person. */
+/** Tagged devices first by tag, then all others by person. */
 export function groupNodes(nodes: HsNode[], { t, byName }: I18n): NodeGroup[] {
   const groups = new Map<string, NodeGroup>();
   for (const node of nodes) {

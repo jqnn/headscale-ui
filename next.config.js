@@ -4,16 +4,17 @@ import createNextIntlPlugin from "next-intl/plugin";
 
 /** @type {import("next").NextConfig} */
 const config = {
-  // Eigenständiges Paket für das Docker-Image, siehe Dockerfile.
+  // Self-contained package for the Docker image, see Dockerfile.
   output: process.env.STANDALONE ? "standalone" : undefined,
   poweredByHeader: false,
-  // Die Datenbank-Engine von Prisma lädt zur Laufzeit; Next findet sie nicht allein.
+  // Prisma loads its database engine at runtime; Next does not find it on its
+  // own.
   outputFileTracingIncludes: { "/*": ["./generated/prisma/**/*"] },
-  // Nur für next/image nötig, das wir nicht verwenden.
+  // Only needed for next/image, which we do not use.
   outputFileTracingExcludes: {
     "next-server": ["./node_modules/sharp/**/*", "./node_modules/@img/**/*"],
   },
-  // eslint läuft über "bun run check".
+  // eslint runs through "bun run check".
   eslint: { ignoreDuringBuilds: true },
 };
 

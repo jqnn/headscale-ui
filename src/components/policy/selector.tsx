@@ -33,11 +33,13 @@ import { Avatar } from "../app/avatar";
 import { NodeIcon } from "../nodes/node-icon";
 import { useNetwork, usePolicy, useTags } from "./use-policy";
 
-/** Wo die Auswahl steht. Headscale lässt nicht überall alles zu. */
+/**
+ * Where the selection is used. Headscale does not allow everything everywhere.
+ */
 export type Side =
   "src" | "dst" | "ssh-src" | "ssh-dst" | "user" | "person" | "approver";
 
-/** Symbol, an dem man sieht, ob Person, Gruppe, Tag oder Adresse gemeint ist. */
+/** Icon that shows whether a person, group, tag or address is meant. */
 export function SelectorIcon({ selector }: { selector: string }) {
   const i18n = useI18n();
   const { users, nodes } = useNetwork();
@@ -75,7 +77,7 @@ export function useSelectorText(side: "src" | "dst") {
     selectorText(selector, users, side, i18n);
 }
 
-/** Sucht Personen, Gruppen, Tags und Adressen zum Eintragen in Regeln. */
+/** Finds people, groups, tags and addresses to enter into rules. */
 export function SelectorPicker({
   side,
   chosen,
@@ -124,7 +126,7 @@ export function SelectorPicker({
       "*",
     ],
     "ssh-src": ["autogroup:member", "autogroup:tagged"],
-    // autogroup:member nimmt nur 0.29 an, 0.30 startet damit nicht.
+    // Only 0.29 accepts autogroup:member; 0.30 does not start with it.
     "ssh-dst": ["autogroup:self", "autogroup:tagged"],
     user: [],
     person: ["autogroup:member"],

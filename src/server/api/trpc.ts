@@ -22,8 +22,8 @@ const t = initTRPC.context<typeof createTRPCContext>().create({
       error.cause instanceof ZodError ? error.cause.issues[0] : null;
     return {
       ...shape,
-      // Zod meldet sonst eine JSON-Liste, die niemand lesen will.
-      // Unsere eigenen Prüfungen nennen dort den Schlüssel des Textes.
+      // Otherwise Zod reports a JSON list that nobody wants to read. Our own
+      // checks put the key of the text there.
       message: issue
         ? (ctx?.i18n.lookup(issue.message) ?? issue.message)
         : shape.message,
@@ -35,7 +35,7 @@ const t = initTRPC.context<typeof createTRPCContext>().create({
 export const createCallerFactory = t.createCallerFactory;
 export const createTRPCRouter = t.router;
 
-/** Macht aus Fehlern von Headscale verständliche Antworten für den Browser. */
+/** Turns Headscale errors into understandable responses for the browser. */
 const translateErrors = t.middleware(async ({ ctx, next }) => {
   const result = await next();
   if (result.ok) return result;
@@ -72,7 +72,7 @@ export const protectedProcedure = publicProcedure.use(({ ctx, next }) => {
   return next({ ctx: { ...ctx, viewer: ctx.viewer } });
 });
 
-/** Für alles, was etwas ändert oder Geheimnisse zeigt. */
+/** For everything that changes something or shows secrets. */
 export const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
   if (ctx.viewer.role !== "admin")
     throw new TRPCError({

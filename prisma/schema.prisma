@@ -9,15 +9,15 @@ datasource db {
     url      = env("DATABASE_URL")
 }
 
-/// Jemand, der sich an dieser Oberfläche anmelden darf (nicht: Headscale-Person).
+/// Someone who may sign in to this interface (not a Headscale user).
 model Account {
     id           String    @id @default(cuid())
     username     String    @unique
-    /// Nur für die Anmeldung über den Identity Provider nötig.
+    /// Only needed for signing in through the identity provider.
     email        String?   @unique
-    /// Leer, wenn das Konto sich nur über den Identity Provider anmeldet.
+    /// Empty if the account only signs in through the identity provider.
     passwordHash String?
-    /// "admin" darf alles ändern, "viewer" nur ansehen.
+    /// "admin" may change everything, "viewer" may only view.
     role         String    @default("viewer")
     createdAt    DateTime  @default(now())
     lastLoginAt  DateTime?
@@ -25,7 +25,7 @@ model Account {
 }
 
 model Session {
-    /// SHA-256 des Tokens aus dem Cookie.
+    /// SHA-256 of the token from the cookie.
     id        String   @id
     accountId String
     account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
@@ -36,23 +36,23 @@ model Session {
     @@index([expiresAt])
 }
 
-/// Einstellungen der Oberfläche. Werte sind mit dem Schlüssel aus DATA_DIR verschlüsselt.
+/// Settings of the interface. Values are encrypted with the key from DATA_DIR.
 model Setting {
     key       String   @id
     value     String
     updatedAt DateTime @updatedAt
 }
 
-/// Jeder Stand der config.yaml, bevor sie geändert wurde.
+/// Every state of config.yaml before it was changed.
 model ConfigRevision {
     id        String   @id @default(cuid())
     createdAt DateTime @default(now())
     actor     String
     summary   String
-    /// Verschlüsselt, weil die Datei Geheimnisse enthalten kann.
+    /// Encrypted, because the file can contain secrets.
     before    String
     after     String
-    /// "applied", "rolled_back", "saved" (ohne Neustart) oder "failed"
+    /// "applied", "rolled_back", "saved" (without restart) or "failed"
     outcome   String
     detail    String?
 

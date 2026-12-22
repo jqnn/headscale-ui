@@ -56,7 +56,7 @@ const ref = (user: V1User | null): HsUserRef | null =>
 const unsupported = async () =>
   new HeadscaleError((await getI18n()).t("errors.needs30"), 501);
 
-/** Headscale bis 0.29. */
+/** Headscale up to 0.29. */
 export function v1Client(http: Http, version: string): HeadscaleClient {
   const base = "/api/v1";
   const post = (path: string, body?: unknown) =>
@@ -235,7 +235,7 @@ export function v1Client(http: Http, version: string): HeadscaleClient {
       return apiKey;
     },
     async revokeApiKey({ prefix }) {
-      // Headscale erwartet das nackte Präfix und lehnt eine zusätzliche ID ab.
+      // Headscale expects the bare prefix and rejects an additional ID.
       await http(`${base}/apikey/${encodeURIComponent(barePrefix(prefix))}`, {
         method: "DELETE",
       });
@@ -258,8 +258,8 @@ export function v1Client(http: Http, version: string): HeadscaleClient {
         );
         return { text: p.policy, updated: time(p.updatedAt), mode: "unknown" };
       } catch (error) {
-        // 0.29 antwortet mit 500, wenn es keine Regeln gibt: Datei-Modus ohne
-        // Pfad oder noch leere Datenbank.
+        // 0.29 responds with 500 if there are no rules: file mode without a
+        // path, or a database that is still empty.
         if (
           error instanceof HeadscaleError &&
           error.status !== 0 &&

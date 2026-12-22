@@ -97,7 +97,7 @@ export function AddDevice({
       ? tags.length > 0
       : person !== undefined || newPerson.trim() !== "") && !badRoute;
 
-  /** Legt die Person an, falls es noch keine gibt. */
+  /** Creates the person if there is none yet. */
   const ensurePerson = async () => {
     if (person) return person;
     await createUser.mutateAsync({ name: newPerson.trim() });
@@ -126,7 +126,7 @@ export function AddDevice({
       setKey(created);
       setStep("command");
     } catch {
-      // Die Meldung zeigt schon die zentrale Fehlerbehandlung.
+      // The central error handling already shows the message.
     } finally {
       setBusy(false);
     }
@@ -454,7 +454,7 @@ function CommandStep({
   );
 }
 
-/** Wartet auf das neue Gerät und gibt frei, was dafür gewünscht war. */
+/** Waits for the new device and approves what was requested for it. */
 function useArrival(existing: HsNode[], options: JoinOptions | null) {
   const [known] = useState(() => new Set(existing.map((n) => n.id)));
   const utils = api.useUtils();
@@ -486,7 +486,7 @@ function useArrival(existing: HsNode[], options: JoinOptions | null) {
         { onSuccess: () => utils.nodes.list.invalidate() },
       );
     }
-    // Die Routen meldet das Gerät erst kurz nach dem Beitritt.
+    // The device reports its routes only shortly after joining.
     const offered =
       wanted.length > 0 &&
       wanted.every((r) =>
@@ -585,7 +585,8 @@ function Manual({
     meta: { quiet: true },
     onSuccess: () => utils.nodes.list.invalidate(),
   });
-  // Mit Identity Provider ist das Gerät schon da, ohne dass hier etwas steht.
+  // With an identity provider the device is already there without anything
+  // showing up here.
   const node = useArrival(existing, null);
   if (node) return <Arrived node={node} onClose={onClose} onShow={onShow} />;
 

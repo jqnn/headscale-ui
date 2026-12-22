@@ -5,7 +5,9 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { Notice } from "../app/page";
 import { useDraft } from "./draft";
 
-/** Zeigt den Inhalt erst, wenn die config.yaml gelesen ist, und erklärt Sperren. */
+/**
+ * Shows the content only once config.yaml has been read, and explains locks.
+ */
 export function ConfigGate({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
   const { state, error, isAdmin } = useDraft();

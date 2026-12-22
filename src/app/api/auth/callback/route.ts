@@ -45,8 +45,8 @@ export async function GET(request: NextRequest) {
         tokens.access_token,
         claims.sub,
       );
-    // Nur ein ausdrückliches "nicht bestätigt" sperrt aus: Manche Anbieter
-    // schicken die Angabe gar nicht.
+    // Only an explicit "not verified" locks people out: some providers do not
+    // send this claim at all.
     if (profile.email_verified === false) return fail("unbestaetigt");
     if (typeof profile.email === "string") email = profile.email.toLowerCase();
   } catch (error) {
@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
     return fail("anbieter");
   }
 
-  // Konten legt nur ein Admin an. Wer kein Konto hat, kommt nicht hinein.
+  // Only an admin creates accounts. Without an account there is no way in.
   const account = email
     ? await db.account.findUnique({ where: { email } })
     : null;

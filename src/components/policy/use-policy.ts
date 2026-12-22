@@ -24,7 +24,7 @@ export function usePolicy() {
   const saving = api.policy.save.useMutation();
   const text = query.data?.text ?? "";
   const save = async (next: string) => {
-    // Der Stand kann neuer sein als beim letzten Zeichnen, etwa beim Rückgängigmachen.
+    // The state can be newer than at the last render, for example when undoing.
     const previous = utils.policy.get.getData()?.text ?? text;
     await saving.mutateAsync({ text: next, previous });
     await utils.policy.get.invalidate();
@@ -35,11 +35,11 @@ export function usePolicy() {
     text,
     policy: parsed.policy,
     error: parsed.error,
-    /** Regeln in einer Datei kann nur Headscale selbst lesen, nicht schreiben. */
+    /** Rules in a file can only be read by Headscale itself, not written. */
     writable: query.data?.mode !== "file",
     saving: saving.isPending,
     save,
-    /** Speichert und bietet an, es rückgängig zu machen. */
+    /** Saves and offers to undo it. */
     commit: async (
       next: string,
       message: string,
@@ -58,7 +58,7 @@ export function usePolicy() {
   };
 }
 
-/** Bekannte Tags. Headscale nimmt nur Tags an, die in den Regeln stehen. */
+/** Known tags. Headscale only accepts tags that are defined in the rules. */
 export function useTags() {
   const { policy, text, writable, save } = usePolicy();
   const { nodes } = useNetwork();

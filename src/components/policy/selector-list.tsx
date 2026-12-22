@@ -11,7 +11,7 @@ import {
   type Side,
 } from "./selector";
 
-/** Ausgewählte Personen, Gruppen, Tags als Marken, mit Knopf zum Ergänzen. */
+/** Selected people, groups and tags as badges, with a button to add more. */
 export function SelectorList({
   label,
   side,

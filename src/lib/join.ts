@@ -7,7 +7,7 @@ export type JoinOptions = {
   acceptRoutes: boolean;
 };
 
-/** Der Befehl, mit dem ein Gerät ohne Rückfrage beitritt. */
+/** The command with which a device joins without a prompt. */
 export function joinCommand(o: JoinOptions, url: string, key: string): string {
   return [
     o.os === "linux" ? "sudo tailscale up" : "tailscale up",
@@ -23,7 +23,7 @@ export function joinCommand(o: JoinOptions, url: string, key: string): string {
     .join(" ");
 }
 
-/** Zieht den Schlüssel aus Link, Befehl oder nacktem Schlüssel. */
+/** Extracts the key from a link, a command or the bare key. */
 export function authIdFrom(text: string): string | null {
   return (
     /hskey-authreq-[A-Za-z0-9_-]+/.exec(text)?.[0] ??

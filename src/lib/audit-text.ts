@@ -2,22 +2,22 @@ import type { I18n } from "~/i18n";
 import { labelOf } from "~/lib/config/text";
 
 /**
- * Was an der config.yaml geändert wurde. In der Datenbank stehen nur Schlüssel,
- * damit der Verlauf in jeder Sprache lesbar ist.
+ * What was changed in config.yaml. The database only holds keys, so that the
+ * history is readable in every language.
  */
 export type Summary = {
   upgraded?: boolean;
-  /** Ganze Datei von Hand bearbeitet. */
+  /** Entire file edited by hand. */
   manual?: boolean;
   changes?: string[];
-  /** Gespeicherte Zusammenfassung der Änderung, die zurückgenommen wurde. */
+  /** Stored summary of the change that was reverted. */
   restored?: string;
 };
 
 export const writeSummary = (summary: Summary) => JSON.stringify(summary);
 
 export function summaryText(stored: string, i18n: I18n): string {
-  // Einträge von vor der Übersetzung sind fertige deutsche Sätze.
+  // Entries from before the translation are finished German sentences.
   if (!stored.startsWith("{")) return stored;
   const { t } = i18n;
   const { upgraded, manual, changes, restored } = JSON.parse(stored) as Summary;
@@ -36,7 +36,7 @@ export function summaryText(stored: string, i18n: I18n): string {
     .join(", ");
 }
 
-/** Art eines Schlüssels; dahinter, wie sie früher in der Datenbank stand. */
+/** Type of a key, followed by how it used to be stored in the database. */
 const KEY_KINDS = {
   join: "keys.joinOne",
   api: "keys.apiOne",
@@ -48,7 +48,7 @@ const KEY_KINDS = {
 
 type Event = { action: string; target: string | null; detail: string | null };
 
-/** Was jemand getan hat, als Fortsetzung des Namens. */
+/** What someone did, as a continuation of the name. */
 export function auditText(event: Event, i18n: I18n): string {
   const { t, date, lookup } = i18n;
   const target = event.target ?? "";
@@ -94,7 +94,7 @@ export function auditText(event: Event, i18n: I18n): string {
     case "user.delete":
       return t("audit.nodeDelete", { target });
     case "node.expiry":
-      // "nie" stand hier vor der Übersetzung.
+      // "nie" was stored here before the translation.
       return detail === "never" || detail === "nie"
         ? t("audit.nodeExpiryOff", { target })
         : t("audit.nodeExpiry", { target, date: date(detail) });

@@ -6,7 +6,7 @@ import { newRecords, parseRecords, rejectedRecord } from "./records";
 const a = { name: "nas.heim.internal", type: "A", value: "100.64.0.2" };
 
 describe("parseRecords", () => {
-  it("nimmt jede Schreibweise und ergänzt den Typ", () => {
+  it("accepts any capitalization and fills in the type", () => {
     expect(
       parseRecords([
         { Name: "nas.heim.internal", Value: "100.64.0.2" },
@@ -17,13 +17,13 @@ describe("parseRecords", () => {
       unknownFields: [],
     });
   });
-  it("nennt Felder, die Headscale nicht kennt", () => {
+  it("names fields that Headscale does not know", () => {
     expect(parseRecords([{ ...a, ttl: 300 }])).toEqual({
       records: [a],
       unknownFields: ["ttl"],
     });
   });
-  it("unterscheidet leer und unbrauchbar", () => {
+  it("distinguishes empty from unusable", () => {
     expect(parseRecords(undefined)?.records).toEqual([]);
     expect(parseRecords([])?.records).toEqual([]);
     expect(parseRecords(null)).toBeNull();
@@ -32,7 +32,7 @@ describe("parseRecords", () => {
   });
 });
 
-// Abgeglichen mit "headscale check extra-records" aus 0.30.0-beta.1.
+// Compared with "headscale check extra-records" from 0.30.0-beta.1.
 describe("rejectedRecord", () => {
   it.each([
     a,
@@ -57,7 +57,7 @@ describe("rejectedRecord", () => {
   });
 });
 
-it("newRecords lässt Vorhandenes aus", () => {
+it("newRecords leaves out existing ones", () => {
   const old = { ...a, type: "CNAME", value: "a.b" };
   const added = { ...a, name: "neu.heim.internal" };
   expect(newRecords([a, old], [{ ...old }, added])).toEqual([added]);

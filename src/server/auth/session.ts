@@ -13,7 +13,7 @@ const LIFETIME = 14 * 24 * 60 * 60_000;
 const digest = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 
-/** Öffentliche Adresse, unter der die Oberfläche gerade aufgerufen wird. */
+/** Public address at which the interface is currently being accessed. */
 export async function appUrl(): Promise<string> {
   if (env.APP_URL) return env.APP_URL.replace(/\/+$/, "");
   const h = await headers();
@@ -50,7 +50,7 @@ export type Viewer = {
   hasPassword: boolean;
 };
 
-/** Wer gerade angemeldet ist. Je Anfrage nur einmal nachgeschlagen. */
+/** Who is currently signed in. Looked up only once per request. */
 export const getViewer = cache(async (): Promise<Viewer | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;

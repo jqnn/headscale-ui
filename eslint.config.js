@@ -24,7 +24,8 @@ export default tseslint.config(
         "warn",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
       ],
-      // Leere Texte sollen hier oft genauso auf den Ersatz fallen wie null.
+      // Empty strings should often fall back to the replacement here, just like
+      // null.
       "@typescript-eslint/prefer-nullish-coalescing": [
         "error",
         { ignorePrimitives: { string: true, boolean: true } },

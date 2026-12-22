@@ -313,7 +313,7 @@ function RemovePerson({
       onConfirm={async () => {
         if (!user) return;
         try {
-          // Headscale löscht nur Personen ohne Geräte.
+          // Headscale only deletes people without devices.
           for (const { id, name } of nodes)
             await removeNode.mutateAsync({ node: { id, name } });
           await remove.mutateAsync({ user: { id: user.id, name: user.name } });

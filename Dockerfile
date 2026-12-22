@@ -1,5 +1,5 @@
 FROM node:26-bookworm-slim AS base
-# Prisma erkennt an openssl, welche Engine es braucht.
+# Prisma uses openssl to detect which engine it needs.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends openssl ca-certificates \
   && rm -rf /var/lib/apt/lists/*
@@ -13,15 +13,15 @@ COPY prisma ./prisma
 RUN bun install --frozen-lockfile
 COPY . .
 RUN STANDALONE=1 SKIP_ENV_VALIDATION=1 bun run build
-# Nur das Werkzeug für die Datenbank, ohne die übrigen Abhängigkeiten. Die
-# "overrides" gelten auch hier, sonst kämen Lücken aus alten Paketen zurück.
+# Only the database tool, without the other dependencies. The "overrides" apply
+# here too, otherwise vulnerabilities from old packages would come back.
 RUN mkdir /migrate \
   && node -p "JSON.stringify({ overrides: require('/app/package.json').overrides })" > /migrate/package.json \
   && cd /migrate \
   && bun add --exact "prisma@$(node -p "require('/app/node_modules/prisma/package.json').version")"
 
 FROM base
-# Zur Laufzeit braucht es nur node. npm und yarn wären bloß Angriffsfläche.
+# Only node is needed at runtime. npm and yarn would just be attack surface.
 RUN rm -rf /usr/local/lib/node_modules /opt/yarn-* \
   /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
   /usr/local/bin/yarn /usr/local/bin/yarnpkg

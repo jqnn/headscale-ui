@@ -1,7 +1,7 @@
-/** Eigene DNS-Namen: lesen, was in der Datei steht, und prüfen, ob es geht. */
+/** Custom DNS names: read what is in the file and check whether it works. */
 import type { I18n } from "~/i18n";
 
-/** `type` ist frei, weil in alten Dateien auch Unbrauchbares stehen kann. */
+/** `type` is unrestricted, because old files may contain unusable values. */
 export type DnsRecord = { name: string; type: string; value: string };
 
 const KNOWN = ["name", "type", "value"];
@@ -11,13 +11,13 @@ const text = (value: unknown) =>
   typeof value === "string" || typeof value === "number" ? String(value) : "";
 
 /**
- * Headscale nimmt die Feldnamen in jeder Schreibweise und leitet einen
- * fehlenden Typ aus der Adresse ab. null: Das ist keine Liste von Einträgen.
+ * Headscale accepts the field names in any capitalization and derives a missing
+ * type from the address. null: this is not a list of records.
  */
 export function parseRecords(
   raw: unknown,
 ): { records: DnsRecord[]; unknownFields: string[] } | null {
-  // Eine leere Datei heißt für Headscale: keine Einträge.
+  // To Headscale, an empty file means: no records.
   if (raw === undefined) return { records: [], unknownFields: [] };
   if (!Array.isArray(raw)) return null;
   const unknownFields = new Set<string>();
@@ -40,9 +40,9 @@ export function parseRecords(
 }
 
 /**
- * Was Headscale ab 0.30 ablehnt und dann nicht startet. Davor kommt so ein
- * Eintrag nur nie bei den Geräten an. Bewusst milder als `checkRecord`, das
- * für neue Einträge gilt.
+ * What Headscale rejects from 0.30 on, and then does not start. Before that,
+ * such a record merely never reaches the devices. Deliberately more lenient
+ * than `checkRecord`, which applies to new records.
  */
 export function rejectedRecord(record: DnsRecord, { t }: I18n): string | null {
   const name = record.name.replace(/\.$/, "");
@@ -66,6 +66,6 @@ export function rejectedRecord(record: DnsRecord, { t }: I18n): string | null {
 const same = (a: DnsRecord, b: DnsRecord) =>
   a.name === b.name && a.type === b.type && a.value === b.value;
 
-/** Einträge, die es in `before` noch nicht gab. */
+/** Records that did not exist in `before`. */
 export const newRecords = (before: DnsRecord[], after: DnsRecord[]) =>
   after.filter((record) => !before.some((old) => same(old, record)));

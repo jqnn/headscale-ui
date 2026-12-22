@@ -5,7 +5,7 @@ import { env } from "~/env";
 import { appRouter } from "~/server/api/root";
 import { createTRPCContext } from "~/server/api/trpc";
 
-/** Fremde Seiten dürfen im Namen des angemeldeten Browsers nichts auslösen. */
+/** Other sites must not trigger anything on behalf of the signed-in browser. */
 function isForeign(req: NextRequest): boolean {
   const site = req.headers.get("sec-fetch-site");
   if (site) return site !== "same-origin" && site !== "none";

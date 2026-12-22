@@ -19,7 +19,7 @@ function build(locale: string, justNow: string) {
   });
   const lists = new Intl.ListFormat(locale, { type: "conjunction" });
   return {
-    /** "vor 3 Tagen", "in 4 Monaten" */
+    /** "3 days ago", "in 4 months" */
     ago: (iso: string | Date): string => {
       const seconds = (new Date(iso).getTime() - Date.now()) / 1000;
       for (const [unit, size] of STEPS)
@@ -30,9 +30,9 @@ function build(locale: string, justNow: string) {
     date: (iso: string | Date) => dates.format(new Date(iso)),
     dateTime: (iso: string | Date) => times.format(new Date(iso)),
     monthYear: (iso: string) => months.format(new Date(iso)),
-    /** "Mira, Theo und Ruth" */
+    /** "Mira, Theo and Ruth" */
     listing: (items: string[]) => lists.format(items),
-    /** Wie `listing`, wenn die Einträge eigene Elemente werden sollen. */
+    /** Like `listing`, when the entries should become elements of their own. */
     listParts: (items: string[]) => lists.formatToParts(items),
     byName: (a: string, b: string) =>
       a.localeCompare(b, locale, { numeric: true }),
@@ -41,7 +41,7 @@ function build(locale: string, justNow: string) {
 
 const built = new Map<string, ReturnType<typeof build>>();
 
-/** Datum, Zeit und Aufzählungen in einer Sprache. Kommt über `useI18n`. */
+/** Date, time and lists in one language. Available through `useI18n`. */
 export function formats(locale: string, justNow: string) {
   const known = built.get(locale) ?? build(locale, justNow);
   built.set(locale, known);
@@ -56,7 +56,7 @@ export const daysUntil = (iso: string) =>
 export const capital = (text: string) =>
   text.charAt(0).toUpperCase() + text.slice(1);
 
-/** Ein Wert aus der Konfiguration als Text; Listen und Objekte als JSON. */
+/** A configuration value as text; lists and objects as JSON. */
 export function plain(value: unknown): string {
   if (value === undefined || value === null) return "";
   return typeof value === "string" ? value : JSON.stringify(value);

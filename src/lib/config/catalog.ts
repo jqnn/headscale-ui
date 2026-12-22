@@ -2,9 +2,10 @@ import type { Messages } from "~/i18n";
 import type { Generation } from "~/lib/headscale-types";
 
 /**
- * Jede Einstellung der config.yaml. `key` ist der Name ab 0.30. Hieß sie in
- * 0.29 anders, steht das in `v29`; `null` heißt: gibt es dort nicht. Die Texte
- * dazu stehen je Sprache in `src/i18n/messages` unter `options`.
+ * Every setting in config.yaml. `key` is the name from 0.30 on. If it had a
+ * different name in 0.29, that is in `v29`; `null` means it does not exist
+ * there. The texts are kept per language in `src/i18n/messages` under
+ * `options`.
  */
 export type OptionType =
   | "bool"
@@ -28,19 +29,19 @@ export type Option = {
   section: SectionId;
   group: OptionGroup | null;
   default?: unknown;
-  /** Voreinstellung in 0.29, falls anders. */
+  /** Default in 0.29, if different. */
   default29?: unknown;
   v29?: string | null;
   v30?: string | null;
-  /** In 0.29 bedeutet der Wert das Gegenteil. */
+  /** In 0.29 the value means the opposite. */
   inverted29?: boolean;
   options?: string[];
   placeholder?: string;
-  /** Liste: Prüfung je Eintrag. */
+  /** List: check for each entry. */
   item?: "ip-or-url" | "cidr" | "url" | "email" | "domain" | "text";
-  /** Warnung, die vor dem Übernehmen gezeigt wird: Text unter `risks`. */
+  /** Warning shown before applying: text under `risks`. */
   risk?: keyof Messages["risks"];
-  /** Wird erst unter "Selten gebraucht" gezeigt. */
+  /** Only shown under "Rarely used". */
   rare?: boolean;
 };
 
@@ -49,7 +50,7 @@ export type OptionGroup = keyof Messages["optionGroups"];
 export type SectionId =
   "dns" | "anmeldung" | "server" | "adressen" | "relays" | "geraete" | "system";
 
-/** Seiten, die nur aus dem Katalog bestehen. */
+/** Pages that consist only of the catalog. */
 export const SECTIONS = [
   "server",
   "adressen",
@@ -165,7 +166,7 @@ export const OPTIONS: Option[] = [
     rare: true,
   },
 
-  // --- Anmeldung (OIDC) ----------------------------------------------------
+  // --- Sign-in (OIDC) ------------------------------------------------------
   {
     key: "oidc.issuer",
     type: "url",
@@ -283,7 +284,7 @@ export const OPTIONS: Option[] = [
     rare: true,
   },
 
-  // --- Server und HTTPS --------------------------------------------------
+  // --- Server and HTTPS --------------------------------------------------
   {
     key: "server_url",
     type: "url",
@@ -458,7 +459,7 @@ export const OPTIONS: Option[] = [
     rare: true,
   },
 
-  // --- Adressbereiche ----------------------------------------------------
+  // --- Address ranges ----------------------------------------------------
   {
     key: "prefixes.v4",
     type: "cidr",
@@ -600,7 +601,7 @@ export const OPTIONS: Option[] = [
     rare: true,
   },
 
-  // --- Geräteverhalten ---------------------------------------------------
+  // --- Device behavior ---------------------------------------------------
   {
     key: "node.device_approval",
     v29: null,
@@ -959,7 +960,7 @@ export const OPTION: Record<string, Option> = Object.fromEntries(
   OPTIONS.map((o) => [o.key, o]),
 );
 
-/** Pfad in der Datei, oder null, wenn die Version die Einstellung nicht kennt. */
+/** Path in the file, or null if the version does not know the setting. */
 export function pathOf(option: Option, generation: Generation): string | null {
   const special = generation === "0.29" ? option.v29 : option.v30;
   return special === undefined ? option.key : special;

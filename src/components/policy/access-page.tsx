@@ -29,7 +29,7 @@ export function AccessPage() {
   const [view, setView] = useParam("ansicht");
   const tab = view ?? "regeln";
   const editable = isAdmin && writable;
-  // Mit kaputtem Text gibt es keine Regeln zu zeigen, nur den Text.
+  // With broken text there are no rules to show, only the text.
   const broken = error !== undefined;
 
   return (
