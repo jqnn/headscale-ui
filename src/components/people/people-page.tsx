@@ -2,7 +2,7 @@
 
 import { MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { useI18n } from "~/i18n";
@@ -33,18 +33,35 @@ export function PeoplePage() {
   const draft = useDraft();
   const { isAdmin } = draft;
   const users = api.users.list.useQuery();
-  const nodes =
-    api.nodes.list.useQuery(undefined, { refetchInterval: 15_000 }).data ?? [];
+  const nodes = api.nodes.list.useQuery(undefined, {
+    refetchInterval: 15_000,
+  }).data;
   const { policy } = usePolicy();
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<HsUser | null>(null);
   const [removing, setRemoving] = useState<HsUser | null>(null);
   const oidc = !!draft.get<string>("oidc.issuer");
 
-  const groupsOf = (user: HsUser) =>
-    Object.entries(policy.groups ?? {})
-      .filter(([, members]) => strings(members).includes(userSelector(user)))
-      .map(([name]) => name.replace(/^group:/, ""));
+  const groupsOf = useMemo(() => {
+    const names = new Map<string, string[]>();
+    for (const [name, members] of Object.entries(policy.groups ?? {}))
+      for (const member of new Set(strings(members)))
+        names.set(member, [
+          ...(names.get(member) ?? []),
+          name.replace(/^group:/, ""),
+        ]);
+    return names;
+  }, [policy]);
+  const nodesOf = useMemo(() => {
+    const owned = new Map<string, HsNode[]>();
+    for (const node of nodes ?? []) {
+      if (!node.owner || node.tags.length) continue;
+      const own = owned.get(node.owner.id);
+      if (own) own.push(node);
+      else owned.set(node.owner.id, [node]);
+    }
+    return owned;
+  }, [nodes]);
 
   return (
     <Page>
@@ -73,11 +90,9 @@ export function PeoplePage() {
       {!!users.data?.length && (
         <ul className="divide-y border-y">
           {users.data.map((user) => {
-            const own = nodes.filter(
-              (n) => n.owner?.id === user.id && !n.tags.length,
-            );
+            const own = nodesOf.get(user.id) ?? [];
             const online = own.filter((n) => n.online).length;
-            const groups = groupsOf(user);
+            const groups = groupsOf.get(userSelector(user)) ?? [];
             return (
               <li key={user.id} className="flex items-center gap-4 py-3.5">
                 <Avatar name={personName(user)} className="size-10 text-base" />
@@ -175,9 +190,7 @@ export function PeoplePage() {
       )}
       <RemovePerson
         user={removing}
-        nodes={nodes.filter(
-          (n) => n.owner?.id === removing?.id && !n.tags.length,
-        )}
+        nodes={(removing && nodesOf.get(removing.id)) ?? []}
         onClose={() => setRemoving(null)}
       />
     </Page>

@@ -25,6 +25,7 @@ import {
   validate,
   type Changes,
   type ConfigProblem,
+  type Values,
 } from "~/lib/config/document";
 import { newRecords, parseRecords, type DnsRecord } from "~/lib/config/records";
 import { needsUpgrade, upgrade } from "~/lib/config/upgrade";
@@ -118,6 +119,40 @@ const outdated = (text: string, generation: Generation) =>
 const modern = (text: string, generation: Generation) =>
   outdated(text, generation) ? upgrade(text).text : text;
 
+function analyze(raw: string, generation: Generation, i18n: I18n) {
+  const text = modern(raw, generation);
+  const readable = !parseDocument(text).errors.length;
+  return {
+    hash: hash(raw),
+    outdated: outdated(raw, generation),
+    legacy: needsUpgrade(raw),
+    text: readable ? redact(text) : "",
+    values: readable ? readValues(text, generation) : {},
+    unknown: readable
+      ? unknownKeys(text, generation).filter((k) => !k.startsWith("cli"))
+      : [],
+    problems: validate(text, generation, i18n),
+  };
+}
+
+const analyzed = new Map<
+  string,
+  { raw: string; result: ReturnType<typeof analyze> }
+>();
+
+/**
+ * Every open page polls the state every few seconds, but the file hardly ever
+ * changes. It is therefore only analyzed when its content is new.
+ */
+function analysis(raw: string, generation: Generation, i18n: I18n) {
+  const key = `${generation}/${i18n.locale}`;
+  const known = analyzed.get(key);
+  if (known?.raw === raw) return known.result;
+  const result = analyze(raw, generation, i18n);
+  analyzed.set(key, { raw, result });
+  return result;
+}
+
 export async function readState() {
   const [accessState, { generation, unsure }] = await Promise.all([
     configAccess(),
@@ -125,31 +160,26 @@ export async function readState() {
   ]);
   if (accessState.state === "missing")
     return { access: accessState, generation, file: null };
-  const raw = await readConfig();
-  const text = modern(raw, generation);
-  const problems = validate(text, generation, await getI18n());
-  const readable = !parseDocument(text).errors.length;
+  const { outdated, legacy, ...file } = analysis(
+    await readConfig(),
+    generation,
+    await getI18n(),
+  );
   return {
     access: accessState,
     generation,
     file: {
-      hash: hash(raw),
+      ...file,
       /**
        * needed: Headscale 0.30 startet mit dieser Datei nicht. maybe: Das
        * könnte der Grund sein, warum es gerade nicht läuft.
        */
-      upgrade: outdated(raw, generation)
+      upgrade: outdated
         ? ("needed" as const)
-        : unsure && needsUpgrade(raw)
+        : unsure && legacy
           ? ("maybe" as const)
           : null,
-      text: readable ? redact(text) : "",
-      values: readable ? readValues(text, generation) : {},
-      unknown: readable
-        ? unknownKeys(text, generation).filter((k) => !k.startsWith("cli"))
-        : [],
-      problems,
-      records: await readRecords(text, generation),
+      records: await readRecords(file.values),
       restartPending: (await getSetting("config.restartPending")) ?? false,
     },
   };
@@ -600,12 +630,8 @@ type RecordsState =
       error?: string;
     };
 
-async function readRecords(
-  text: string,
-  generation: Generation,
-): Promise<RecordsState> {
-  if (parseDocument(text).errors.length) return { store: "config" };
-  const path = readValues(text, generation)["dns.extra_records_path"]?.value;
+async function readRecords(values: Values): Promise<RecordsState> {
+  const path = values["dns.extra_records_path"]?.value;
   if (typeof path !== "string" || !path) return { store: "config" };
   const file = localPath(path);
   const { t } = await getI18n();
@@ -642,10 +668,12 @@ async function readRecords(
 export const saveRecords = (records: DnsRecord[], actor: string) =>
   exclusive(async () => {
     const i18n = await getI18n();
-    const state = await readRecords(
+    const { values } = analysis(
       await readConfig(),
       await currentGeneration(),
+      i18n,
     );
+    const state = await readRecords(values);
     if (state.store !== "file" || !state.writable)
       throw new Error(i18n.t("errors.recordsNotWritable"));
     // Was schon drinsteht, darf bleiben. Sonst ließe sich von mehreren

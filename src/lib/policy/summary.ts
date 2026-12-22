@@ -15,8 +15,11 @@ export function summarize(
 ): { text: string; gained: boolean }[] {
   const { t } = i18n;
   const groups = groupNodes(nodes, i18n);
-  const groupOf = (name: string) =>
-    groups.find((g) => g.nodes.some((n) => n.name === name));
+  // If names are the same, the first group counts.
+  const groupByName = new Map(
+    [...groups].reverse().flatMap((g) => g.nodes.map((n) => [n.name, g])),
+  );
+  const groupOf = (name: string) => groupByName.get(name);
   const buckets = new Map<
     string,
     { from: Set<string>; to: Set<string>; change: ReachChange }

@@ -1,7 +1,7 @@
 import type { HsUser } from "~/lib/headscale-types";
 import type { I18n } from "~/i18n";
 import { personName, tagName } from "~/lib/nodes";
-import { reachFrom, type Network } from "./evaluate";
+import { reachTo, type Network } from "./evaluate";
 import type { Policy } from "./model";
 
 /** Übersetzt Regeln in Worte, die ohne Vorwissen verständlich sind. */
@@ -84,6 +84,7 @@ export function visitorsOf(
     string,
     { name: string; ports: Set<string>; reached: number; size: number }
   >();
+  const reached = reachTo(policy, net, nodeId);
   for (const from of net.nodes) {
     if (from.id === nodeId) continue;
     const key = from.tags[0] ?? from.owner?.id ?? "-";
@@ -99,12 +100,10 @@ export function visitorsOf(
       size: 0,
     };
     group.size++;
-    const hit = reachFrom(policy, net, from.id).find(
-      (r) => r.kind === "node" && r.node.id === nodeId,
-    );
-    if (hit) {
+    const ports = reached.get(from.id);
+    if (ports) {
       group.reached++;
-      hit.ports.forEach((p) => group.ports.add(p));
+      ports.forEach((p) => group.ports.add(p));
     }
     groups.set(key, group);
   }

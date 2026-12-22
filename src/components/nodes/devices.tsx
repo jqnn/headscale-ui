@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus, Search } from "lucide-react";
-import { useDeferredValue, useMemo, useState } from "react";
+import { memo, useDeferredValue, useMemo, useState } from "react";
 
 import { useI18n, type I18n } from "~/i18n";
 import { Badge } from "~/components/ui/badge";
@@ -35,7 +35,7 @@ function headline(nodes: HsNode[], { t }: I18n) {
 
 export function Devices() {
   const i18n = useI18n();
-  const { t } = i18n;
+  const { t, ago } = i18n;
   const { isAdmin } = useDraft();
   const query = api.nodes.list.useQuery(undefined, { refetchInterval: 5000 });
   const nodes = query.data;
@@ -125,9 +125,14 @@ export function Devices() {
                       <NodeRow
                         node={node}
                         active={node.id === selectedId}
-                        onSelect={() =>
-                          select(node.id === selectedId ? null : node.id)
+                        seen={
+                          node.online
+                            ? null
+                            : node.lastSeen
+                              ? ago(node.lastSeen)
+                              : t("devices.neverOnline")
                         }
+                        onSelect={select}
                       />
                     </li>
                   ))}
@@ -172,20 +177,24 @@ export function Devices() {
   );
 }
 
-function NodeRow({
+/** Memoized so that with many devices only changed rows are rendered again. */
+const NodeRow = memo(function NodeRow({
   node,
   active,
+  seen,
   onSelect,
 }: {
   node: HsNode;
   active: boolean;
-  onSelect: () => void;
+  /** When the device was last online, if it is offline right now. */
+  seen: string | null;
+  onSelect: (id: string | null) => void;
 }) {
-  const { t, ago } = useI18n();
+  const { t } = useI18n();
   return (
     <button
       type="button"
-      onClick={onSelect}
+      onClick={() => onSelect(active ? null : node.id)}
       aria-pressed={active}
       className={cn(
         "flex h-11 w-full items-center gap-3.5 rounded-[9px] px-3 text-left",
@@ -227,13 +236,16 @@ function NodeRow({
       <span className="text-muted-foreground w-28 max-sm:hidden">
         {node.addresses[0]}
       </span>
-      <span className="text-muted-foreground w-28 shrink-0 text-right max-sm:w-auto">
-        {!node.online &&
-          (node.lastSeen ? ago(node.lastSeen) : t("devices.neverOnline"))}
+      {/* A minute can tick over between server and browser. */}
+      <span
+        suppressHydrationWarning
+        className="text-muted-foreground w-28 shrink-0 text-right max-sm:w-auto"
+      >
+        {seen}
       </span>
     </button>
   );
-}
+});
 
 function ListSkeleton() {
   const { t } = useI18n();
