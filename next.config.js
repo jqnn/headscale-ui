@@ -9,6 +9,10 @@ const config = {
   poweredByHeader: false,
   // Die Datenbank-Engine von Prisma lädt zur Laufzeit; Next findet sie nicht allein.
   outputFileTracingIncludes: { "/*": ["./generated/prisma/**/*"] },
+  // Nur für next/image nötig, das wir nicht verwenden.
+  outputFileTracingExcludes: {
+    "next-server": ["./node_modules/sharp/**/*", "./node_modules/@img/**/*"],
+  },
   // eslint läuft über "bun run check".
   eslint: { ignoreDuringBuilds: true },
 };
