@@ -13,17 +13,25 @@ COPY prisma ./prisma
 RUN bun install --frozen-lockfile
 COPY . .
 RUN STANDALONE=1 SKIP_ENV_VALIDATION=1 bun run build
-# Nur das Werkzeug für die Datenbank, ohne die übrigen Abhängigkeiten.
-RUN mkdir /migrate && cd /migrate && echo '{}' > package.json \
+# Nur das Werkzeug für die Datenbank, ohne die übrigen Abhängigkeiten. Die
+# "overrides" gelten auch hier, sonst kämen Lücken aus alten Paketen zurück.
+RUN mkdir /migrate \
+  && node -p "JSON.stringify({ overrides: require('/app/package.json').overrides })" > /migrate/package.json \
+  && cd /migrate \
   && bun add --exact "prisma@$(node -p "require('/app/node_modules/prisma/package.json').version")"
 
 FROM base
+# Zur Laufzeit braucht es nur node. npm und yarn wären bloß Angriffsfläche.
+RUN rm -rf /usr/local/lib/node_modules /opt/yarn-* \
+  /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+  /usr/local/bin/yarn /usr/local/bin/yarnpkg
 WORKDIR /app
 ENV NODE_ENV=production \
   HOSTNAME=0.0.0.0 \
   PORT=3000 \
   DATABASE_URL=file:/data/ui.db \
   DATA_DIR=/data
+COPY LICENSE ./
 COPY --from=build /migrate /migrate
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
