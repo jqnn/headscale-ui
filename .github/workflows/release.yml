@@ -2,12 +2,13 @@ name: Release
 
 # Ein Tag wie v0.1.0 veröffentlicht das Image als 0.1.0 und latest.
 # Vorabversionen wie v0.2.0-beta.1 bekommen nur ihre Version, nicht latest.
-# Der unveröffentlichte Stand von main erscheint jede Nacht als nightly.
+# Der unveröffentlichte Stand von main erscheint alle 4 Stunden als nightly.
 on:
   push:
     tags: ["v*.*.*"]
   schedule:
-    - cron: "17 2 * * *"
+    - cron: "0 */4 * * *"
+      timezone: Europe/Berlin
   workflow_dispatch:
 
 permissions:
@@ -19,7 +20,7 @@ concurrency:
   group: release-${{ github.ref }}
 
 jobs:
-  # Überspringt die Nacht, wenn main seit dem letzten nightly gleich geblieben ist.
+  # Überspringt den Lauf, wenn main seit dem letzten nightly gleich geblieben ist.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
