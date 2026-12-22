@@ -97,4 +97,10 @@ bun run dev      # http://localhost:3000
 bun run check    # ESLint, TypeScript und Tests
 ```
 
+Ein Tag veröffentlicht das Docker-Image für `amd64` und `arm64` als `ghcr.io/jqnn/headscale-ui:0.1.0` und `:latest`. Vorabversionen wie `v0.2.0-beta.1` lassen `latest` unverändert.
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0
+```
+
 T3-Stack mit Next.js, tRPC, Prisma (SQLite), Tailwind CSS und shadcn/ui. Die Einstellungen von Headscale stehen in `src/lib/config/catalog.ts`; eine neue Option ist dort ein Eintrag.
