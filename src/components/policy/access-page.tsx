@@ -26,14 +26,14 @@ export function AccessPage() {
   const { isAdmin, generation } = useDraft();
   const { query, policy, error, writable } = usePolicy();
   const outdated = generation === "0.29" ? rejectedBy30(policy, i18n) : [];
-  const [view, setView] = useParam("ansicht");
-  const tab = view ?? "regeln";
+  const [view, setView] = useParam("view");
+  const tab = view ?? "rules";
   const editable = isAdmin && writable;
   // With broken text there are no rules to show, only the text.
   const broken = error !== undefined;
 
   return (
-    <Page wide={tab === "karte"}>
+    <Page wide={tab === "map"}>
       <PageHeader
         title={t("nav.access")}
         description={t("access.description")}
@@ -66,13 +66,13 @@ export function AccessPage() {
           <Tabs value={broken ? "text" : tab} onValueChange={setView}>
             <div className="-mx-4 mb-5 overflow-x-auto px-4">
               <TabsList>
-                <TabsTrigger value="regeln" disabled={broken}>
+                <TabsTrigger value="rules" disabled={broken}>
                   {t("access.rules")}
                 </TabsTrigger>
-                <TabsTrigger value="karte" disabled={broken}>
+                <TabsTrigger value="map" disabled={broken}>
                   {t("access.map")}
                 </TabsTrigger>
-                <TabsTrigger value="gruppen" disabled={broken}>
+                <TabsTrigger value="groups" disabled={broken}>
                   {t("access.groups")}
                 </TabsTrigger>
                 <TabsTrigger value="ssh" disabled={broken}>
@@ -81,13 +81,13 @@ export function AccessPage() {
                 <TabsTrigger value="text">{t("access.text")}</TabsTrigger>
               </TabsList>
             </div>
-            <TabsContent value="regeln">
+            <TabsContent value="rules">
               <Rules editable={editable} onText={() => setView("text")} />
             </TabsContent>
-            <TabsContent value="karte">
+            <TabsContent value="map">
               <AccessMap />
             </TabsContent>
-            <TabsContent value="gruppen">
+            <TabsContent value="groups">
               <Groups editable={editable} />
             </TabsContent>
             <TabsContent value="ssh">

@@ -40,7 +40,7 @@ export function AccessMap() {
   const { t } = i18n;
   const net = useNetwork();
   const { policy } = usePolicy();
-  const [selectedId, select] = useParam("geraet");
+  const [selectedId, select] = useParam("device");
   const [width, setWidth] = useState(0);
   const box = useCallback((element: HTMLDivElement) => {
     const observer = new ResizeObserver(([entry]) =>
@@ -274,7 +274,7 @@ export function AccessMap() {
             onSelect={select}
           >
             <Button asChild variant="outline">
-              <Link href={`/geraete?geraet=${selected.id}`}>
+              <Link href={`/devices?device=${selected.id}`}>
                 {t("map.manage")}
               </Link>
             </Button>

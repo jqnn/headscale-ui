@@ -55,7 +55,7 @@ export function Shell({
   return (
     <DraftProvider isAdmin={viewer.role === "admin"}>
       <a
-        href="#inhalt"
+        href="#content"
         className="bg-primary text-primary-foreground sr-only z-50 rounded-lg px-4 py-2 focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
       >
         {t("app.skip")}
@@ -66,7 +66,7 @@ export function Shell({
           className="bg-sidebar text-sidebar-foreground fixed inset-y-0 left-0 z-30 hidden w-53 flex-col px-3.5 py-5 md:flex"
         >
           <Link
-            href="/geraete"
+            href="/devices"
             className="mb-5 flex items-center gap-2.5 rounded-lg px-2.5"
           >
             <Mark />
@@ -122,7 +122,7 @@ export function Shell({
           <AccountMenu viewer={viewer} compact />
         </header>
 
-        <main id="inhalt" tabIndex={-1} className="min-w-0 outline-none">
+        <main id="content" tabIndex={-1} className="min-w-0 outline-none">
           <Banner />
           {children}
         </main>
@@ -185,7 +185,7 @@ function AccountMenu({
   const router = useRouter();
   const logout = api.auth.logout.useMutation({
     onSuccess: () => {
-      router.push("/anmelden");
+      router.push("/login");
       router.refresh();
     },
   });
@@ -209,7 +209,7 @@ function AccountMenu({
             : t("app.viewerAccount")}
         </DropdownMenuLabel>
         <DropdownMenuItem asChild>
-          <Link href="/einstellungen/zugang">
+          <Link href="/settings/accounts">
             <UserRound />
             {t("app.accountPassword")}
           </Link>
@@ -271,7 +271,7 @@ function Trouble() {
           tone="error"
           action={
             <Button asChild variant="outline">
-              <Link href="/einstellungen/system">{t("app.toSystem")}</Link>
+              <Link href="/settings/system">{t("app.toSystem")}</Link>
             </Button>
           }
         >

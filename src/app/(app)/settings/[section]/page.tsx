@@ -5,11 +5,11 @@ import { SectionPage } from "~/components/settings/section-page";
 import { getI18n } from "~/i18n/server";
 import { SECTIONS } from "~/lib/config/catalog";
 
-type Props = { params: Promise<{ bereich: string }> };
+type Props = { params: Promise<{ section: string }> };
 
 const find = async ({ params }: Props) => {
-  const { bereich } = await params;
-  return SECTIONS.find((section) => section === bereich) ?? notFound();
+  const { section } = await params;
+  return SECTIONS.find((s) => s === section) ?? notFound();
 };
 
 export async function generateMetadata(props: Props): Promise<Metadata> {

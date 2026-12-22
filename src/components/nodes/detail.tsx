@@ -427,7 +427,7 @@ function Access({ node }: { node: HsNode }) {
   return (
     <Row title={t("device.access")} text={text}>
       <Button asChild variant="outline">
-        <Link href={`/zugriff?ansicht=karte&geraet=${node.id}`}>
+        <Link href={`/access?view=map&device=${node.id}`}>
           {t("common.view")}
         </Link>
       </Button>

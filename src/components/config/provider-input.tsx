@@ -95,7 +95,7 @@ export function ProviderInput({
             name,
             link: (c) => (
               <Link
-                href="/einstellungen/datei"
+                href="/settings/file"
                 className="text-foreground underline underline-offset-4"
               >
                 {c}

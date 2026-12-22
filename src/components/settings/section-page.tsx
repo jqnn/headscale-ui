@@ -7,7 +7,7 @@ import { useDraft } from "../config/draft";
 import { ConfigGate } from "../config/gate";
 import { OptionGroups } from "../config/option-field";
 
-export const BACK = { href: "/einstellungen", label: "nav.settings" } as const;
+export const BACK = { href: "/settings", label: "nav.settings" } as const;
 
 const RELAY_DETAILS = [
   "region_name",

@@ -71,7 +71,7 @@ export function Palette({
                 key={n.id}
                 value={`${n.name} device-${n.id}`}
                 keywords={[...n.addresses, ...n.tags, n.owner?.name ?? ""]}
-                onSelect={() => go(`/geraete?geraet=${n.id}`)}
+                onSelect={() => go(`/devices?device=${n.id}`)}
               >
                 <NodeIcon node={n} />
                 {n.name}
@@ -84,7 +84,7 @@ export function Palette({
             ))}
             <CommandItem
               value={t("devices.add")}
-              onSelect={() => go("/geraete?neu=1")}
+              onSelect={() => go("/devices?new=1")}
             >
               <Plus />
               {t("devices.add")}
@@ -97,7 +97,7 @@ export function Palette({
                 value={`${personName(u)} person-${u.id}`}
                 keywords={[u.name, u.email]}
                 onSelect={() =>
-                  go(`/geraete?suche=${encodeURIComponent(u.name)}`)
+                  go(`/devices?search=${encodeURIComponent(u.name)}`)
                 }
               >
                 <Avatar
@@ -137,11 +137,7 @@ export function Palette({
                 key={o.key}
                 value={`${labelOf(o.key, i18n)} ${o.key}`}
                 onSelect={() =>
-                  go(
-                    o.section === "dns"
-                      ? "/dns"
-                      : `/einstellungen/${o.section}`,
-                  )
+                  go(o.section === "dns" ? "/dns" : `/settings/${o.section}`)
                 }
               >
                 <Settings2 />

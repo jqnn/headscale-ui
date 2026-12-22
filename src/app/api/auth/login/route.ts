@@ -13,7 +13,8 @@ import { appUrl } from "~/server/auth/session";
 export async function GET() {
   const base = await appUrl();
   const credentials = await ssoCredentials();
-  if (!credentials) return NextResponse.redirect(`${base}/anmelden?fehler=aus`);
+  if (!credentials)
+    return NextResponse.redirect(`${base}/login?error=ssoDisabled`);
   try {
     const config = await configure(credentials);
     const verifier = client.randomPKCECodeVerifier();
@@ -40,6 +41,6 @@ export async function GET() {
     return NextResponse.redirect(url);
   } catch (error) {
     console.error("OIDC sign-in not possible:", error);
-    return NextResponse.redirect(`${base}/anmelden?fehler=anbieter`);
+    return NextResponse.redirect(`${base}/login?error=ssoRejected`);
   }
 }

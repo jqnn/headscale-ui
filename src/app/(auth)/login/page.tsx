@@ -9,23 +9,23 @@ export const generateMetadata = titled("login.title");
 
 /** Reasons from `api/auth`, each with its own text under `errors`. */
 const ERRORS = [
-  "aus",
-  "anbieter",
-  "abgelaufen",
-  "unbestaetigt",
-  "unbekannt",
+  "ssoDisabled",
+  "ssoRejected",
+  "ssoExpired",
+  "emailUnverified",
+  "noAccount",
 ] as const;
 
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ fehler?: string }>;
+  searchParams: Promise<{ error?: string }>;
 }) {
-  if (!(await isSetUp())) redirect("/einrichten");
-  if (await getViewer()) redirect("/geraete");
-  const { fehler } = await searchParams;
+  if (!(await isSetUp())) redirect("/setup");
+  if (await getViewer()) redirect("/devices");
+  const { error: code } = await searchParams;
   const { t } = await getI18n();
-  const error = ERRORS.find((e) => e === fehler);
+  const error = ERRORS.find((e) => e === code);
   return (
     <LoginForm
       sso={(await ssoCredentials()) !== null}

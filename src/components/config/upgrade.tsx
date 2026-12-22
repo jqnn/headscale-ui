@@ -71,7 +71,7 @@ export function UpgradeNotice({ needed }: { needed: boolean }) {
               ))}
             </ul>
             <Link
-              href="/einstellungen/datei"
+              href="/settings/file"
               className="font-medium underline underline-offset-4"
             >
               {t("config.editText")}

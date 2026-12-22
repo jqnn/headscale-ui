@@ -24,7 +24,7 @@ export function LoginForm({
   const login = api.auth.login.useMutation({
     meta: { quiet: true },
     onSuccess: () => {
-      router.push("/geraete");
+      router.push("/devices");
       router.refresh();
     },
   });

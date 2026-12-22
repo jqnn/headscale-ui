@@ -5,13 +5,14 @@
 export default {
   errors: {
     notCidr: "{value} ist kein Adressbereich.",
-    aus: "Die Anmeldung über den Identity Provider ist nicht eingerichtet.",
-    anbieter:
+    ssoDisabled:
+      "Die Anmeldung über den Identity Provider ist nicht eingerichtet.",
+    ssoRejected:
       "Der Identity Provider hat die Anmeldung nicht bestätigt. Versuche es noch einmal.",
-    abgelaufen: "Die Anmeldung hat zu lange gedauert. Versuche es noch einmal.",
-    unbestaetigt:
+    ssoExpired: "Die Anmeldung hat zu lange gedauert. Versuche es noch einmal.",
+    emailUnverified:
       "Deine E-Mail-Adresse ist beim Identity Provider nicht bestätigt.",
-    unbekannt:
+    noAccount:
       "Für deine E-Mail-Adresse gibt es hier kein Konto. Bitte einen Admin, eins anzulegen.",
     personGone: "Diese Person gibt es nicht mehr.",
     configConflict:
@@ -1296,7 +1297,7 @@ export default {
       title: "Server und HTTPS",
       text: "Unter welcher Adresse Headscale erreichbar ist und wie Verbindungen geschützt werden.",
     },
-    adressen: {
+    addresses: {
       title: "Adressbereiche",
       text: "Aus welchen Bereichen neue Geräte ihre Adressen bekommen.",
     },
@@ -1304,7 +1305,7 @@ export default {
       title: "Relays",
       text: "Relays (DERP) leiten Daten weiter, wenn sich zwei Geräte nicht direkt erreichen.",
     },
-    geraete: {
+    devices: {
       title: "Geräteverhalten",
       text: "Was für alle Geräte gilt, sobald sie im Netz sind.",
     },

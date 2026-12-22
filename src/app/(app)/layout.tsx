@@ -13,7 +13,7 @@ export default async function AppLayout({
   children: React.ReactNode;
 }) {
   const viewer = await getViewer();
-  if (!viewer) redirect((await isSetUp()) ? "/anmelden" : "/einrichten");
-  if (!(await getConnection())) redirect("/einrichten");
+  if (!viewer) redirect((await isSetUp()) ? "/login" : "/setup");
+  if (!(await getConnection())) redirect("/setup");
   return <Shell viewer={viewer}>{children}</Shell>;
 }

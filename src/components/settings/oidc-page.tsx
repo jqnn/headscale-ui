@@ -149,7 +149,7 @@ function Oidc() {
                 </Notice>
               )}
               <OptionGroups
-                section="anmeldung"
+                section="oidc"
                 hide={["oidc.issuer", "oidc.client_id", "oidc.client_secret"]}
               />
             </>
