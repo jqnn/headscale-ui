@@ -1,0 +1,123 @@
+import { describe, expect, it } from "bun:test";
+
+import type { HsNode } from "~/lib/headscale-types";
+import { portsText, visitorsOf, visitorsText } from "./describe";
+import { compareReach } from "./evaluate";
+import { isUsed, renameSelector } from "./model";
+import { summarize } from "./summary";
+
+const person = (id: string, name: string) => ({ id, name, displayName: "" });
+const node = (
+  id: string,
+  name: string,
+  owner: string | null,
+  tags: string[] = [],
+): HsNode => ({
+  id,
+  name,
+  hostname: name,
+  addresses: [`100.64.0.${id}`],
+  online: true,
+  lastSeen: null,
+  created: "2026-01-01T00:00:00Z",
+  expiry: null,
+  expired: false,
+  owner: owner ? person(owner === "mira" ? "1" : "2", owner) : null,
+  tags,
+  advertisedRoutes: [],
+  enabledRoutes: [],
+  registerMethod: "",
+  os: null,
+  clientVersion: null,
+  updateAvailable: false,
+  ephemeral: null,
+  approved: true,
+});
+const nodes = [
+  node("1", "laptop", "mira"),
+  node("2", "telefon", "mira"),
+  node("3", "pc", "theo"),
+  node("4", "nas", null, ["tag:server"]),
+];
+const user = (id: string, name: string) => ({
+  ...person(id, name),
+  email: "",
+  provider: "local" as const,
+  providerId: "",
+  avatar: null,
+  created: "",
+});
+const net = { nodes, users: [user("1", "mira"), user("2", "theo")] };
+
+describe("Zusammenfassung", () => {
+  it("fasst nach Person zusammen", () => {
+    const after = {
+      acls: [
+        { action: "accept", src: ["mira@"], dst: ["mira@:*", "tag:server:*"] },
+      ],
+    };
+    const texts = summarize(compareReach({}, after, net), nodes).map(
+      (l) => l.text,
+    );
+    expect(texts).toContain("Alle Geräte von mira erreichen pc nicht mehr");
+    expect(texts).toContain("pc erreicht nas nicht mehr");
+    expect(texts).toContain("nas erreicht alle Geräte von mira nicht mehr");
+    expect(texts).toHaveLength(5);
+  });
+
+  it("nennt Dienste und die Richtung", () => {
+    const before = { acls: [{ src: ["theo@"], dst: ["tag:server:*"] }] };
+    const after = { acls: [{ src: ["theo@"], dst: ["tag:server:22"] }] };
+    expect(summarize(compareReach(before, after, net), nodes)).toEqual([
+      { text: "pc erreicht nas nur noch über SSH", gained: false },
+    ]);
+    expect(summarize(compareReach(after, before, net), nodes)).toEqual([
+      { text: "pc erreicht nas jetzt über alle Dienste", gained: true },
+    ]);
+  });
+});
+
+describe("Worte", () => {
+  it("erkennt bekannte Dienste", () => {
+    expect(portsText("22,80,443,8080")).toBe("SSH, Webseiten und Port 8080");
+    expect(portsText("80")).toBe("Port 80");
+    expect(portsText("*")).toBe("alle Dienste");
+  });
+
+  it("sagt, wer ein Gerät erreicht", () => {
+    const policy = {
+      acls: [
+        { src: ["mira@"], dst: ["tag:server:*"] },
+        { src: ["theo@"], dst: ["tag:server:443,80"] },
+      ],
+    };
+    expect(visitorsText(visitorsOf(policy, net, "4"))).toBe(
+      "mira: alle Dienste. theo: Webseiten.",
+    );
+    expect(visitorsText(visitorsOf({ acls: [] }, net, "4"))).toMatch(/Niemand/);
+  });
+});
+
+describe("Verweise", () => {
+  it("benennt Personen nur als ganzen Eintrag um", () => {
+    expect(
+      renameSelector(
+        '["mira@", "samira@", "mira@:22", "mira@x.de"]',
+        "mira@",
+        "m$1@",
+      ),
+    ).toBe('["m$1@", "samira@", "m$1@:22", "mira@x.de"]');
+  });
+
+  it("findet benutzte Gruppen und Tags", () => {
+    const policy = {
+      groups: { "group:a": ["mira@"], "group:b": ["theo@"] },
+      tagOwners: { "tag:x": ["group:b"], "tag:y": [] },
+      acls: [{ src: ["*"], dst: ["tag:y:*"] }],
+    };
+    expect(isUsed(policy, "group:a")).toBe(false);
+    expect(isUsed(policy, "group:b")).toBe(true);
+    expect(isUsed(policy, "tag:x")).toBe(false);
+    expect(isUsed(policy, "tag:y")).toBe(true);
+  });
+});

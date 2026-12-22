@@ -1,0 +1,298 @@
+"use client";
+
+import { LogOut, Monitor, Moon, Search, Sun, UserRound } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useTheme } from "next-themes";
+import { useEffect, useState } from "react";
+
+import { Button } from "~/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "~/components/ui/dropdown-menu";
+import { cn } from "~/lib/utils";
+import type { Viewer } from "~/server/auth/session";
+import { api } from "~/trpc/react";
+import { DraftBar } from "../config/apply";
+import { DraftProvider } from "../config/draft";
+import { UpgradeNotice, UpgradeQuestion } from "../config/upgrade";
+import { Avatar } from "./avatar";
+import { NAV } from "./nav";
+import { Notice } from "./page";
+import { Palette } from "./palette";
+
+export function Shell({
+  viewer,
+  children,
+}: {
+  viewer: Viewer;
+  children: React.ReactNode;
+}) {
+  const path = usePathname();
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "k" || !(event.ctrlKey || event.metaKey))
+        return;
+      event.preventDefault();
+      setSearching((open) => !open);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const active = (href: string) => path === href || path.startsWith(`${href}/`);
+
+  return (
+    <DraftProvider isAdmin={viewer.role === "admin"}>
+      <a
+        href="#inhalt"
+        className="bg-primary text-primary-foreground sr-only z-50 rounded-lg px-4 py-2 focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+      >
+        Zum Inhalt springen
+      </a>
+      <div className="md:pl-53">
+        <nav
+          aria-label="Hauptnavigation"
+          className="bg-sidebar text-sidebar-foreground fixed inset-y-0 left-0 z-30 hidden w-53 flex-col px-3.5 py-5 md:flex"
+        >
+          <Link
+            href="/geraete"
+            className="mb-5 flex items-center gap-2.5 rounded-lg px-2.5"
+          >
+            <Mark />
+            <span className="text-foreground text-[1.0625rem] font-bold tracking-tight">
+              Headscale
+            </span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => setSearching(true)}
+            className="text-muted-foreground bg-background mb-4 flex h-9.5 items-center gap-2.5 rounded-[9px] border px-2.5 text-left"
+          >
+            <Search className="size-4" />
+            Suchen
+            <kbd className="ml-auto font-sans text-xs">Strg K</kbd>
+          </button>
+          <ul className="space-y-0.5">
+            {NAV.map(({ href, label, icon: Icon }) => (
+              <li key={href}>
+                <Link
+                  href={href}
+                  aria-current={active(href) ? "page" : undefined}
+                  className={cn(
+                    "flex h-10 items-center gap-3 rounded-[9px] px-2.5 font-medium",
+                    active(href)
+                      ? "bg-sidebar-accent text-sidebar-accent-foreground [&_svg]:text-primary ring-sidebar-border ring-1"
+                      : "hover:text-foreground",
+                  )}
+                >
+                  <Icon className="size-[1.125rem]" strokeWidth={1.9} />
+                  {label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-auto">
+            <AccountMenu viewer={viewer} />
+          </div>
+        </nav>
+
+        <header className="bg-background/95 sticky top-0 z-30 flex h-14 items-center gap-2 border-b px-4 md:hidden">
+          <Mark />
+          <span className="font-bold tracking-tight">Headscale</span>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="ml-auto"
+            aria-label="Suchen"
+            onClick={() => setSearching(true)}
+          >
+            <Search />
+          </Button>
+          <AccountMenu viewer={viewer} compact />
+        </header>
+
+        <main id="inhalt" tabIndex={-1} className="min-w-0 outline-none">
+          <Banner />
+          {children}
+        </main>
+
+        <nav
+          aria-label="Hauptnavigation"
+          className="bg-background fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t pb-[env(safe-area-inset-bottom)] md:hidden"
+        >
+          {NAV.map(({ href, label, icon: Icon, ...item }) => (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active(href) ? "page" : undefined}
+              className={cn(
+                "flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium",
+                active(href) ? "text-primary" : "text-muted-foreground",
+              )}
+            >
+              <Icon className="size-5" strokeWidth={1.9} />
+              {"short" in item ? item.short : label}
+            </Link>
+          ))}
+        </nav>
+      </div>
+      <DraftBar />
+      <Palette open={searching} onOpenChange={setSearching} />
+    </DraftProvider>
+  );
+}
+
+export function Mark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 64" aria-hidden className={cn("size-7", className)}>
+      <rect width="64" height="64" rx="15" className="fill-primary" />
+      <path
+        d="M19 19v26M45 19v26M19 32h26"
+        className="stroke-primary-foreground"
+        strokeWidth="4.5"
+        fill="none"
+      />
+      <g className="fill-primary-foreground">
+        <circle cx="19" cy="19" r="6" />
+        <circle cx="19" cy="45" r="6" />
+        <circle cx="45" cy="19" r="6" />
+        <circle cx="45" cy="45" r="6" />
+      </g>
+    </svg>
+  );
+}
+
+function AccountMenu({
+  viewer,
+  compact,
+}: {
+  viewer: Viewer;
+  compact?: boolean;
+}) {
+  const { theme, setTheme } = useTheme();
+  const router = useRouter();
+  const logout = api.auth.logout.useMutation({
+    onSuccess: () => {
+      router.push("/anmelden");
+      router.refresh();
+    },
+  });
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={compact ? `Konto ${viewer.username}` : undefined}
+        className="hover:bg-secondary flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-left font-medium max-md:w-auto max-md:px-1"
+      >
+        <Avatar name={viewer.username} />
+        {!compact && <span className="truncate">{viewer.username}</span>}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-56">
+        <DropdownMenuLabel>
+          {viewer.role === "admin" ? "Admin-Konto" : "Konto zum Ansehen"}
+        </DropdownMenuLabel>
+        <DropdownMenuItem asChild>
+          <Link href="/einstellungen/zugang">
+            <UserRound />
+            Konto und Passwort
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
+          <DropdownMenuRadioItem value="system">
+            <Monitor />
+            Wie das Gerät
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="light">
+            <Sun />
+            Hell
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="dark">
+            <Moon />
+            Dunkel
+          </DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => logout.mutate()}>
+          <LogOut />
+          Abmelden
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Störungen, die jede Seite betreffen. */
+function Banner() {
+  const { data } = api.status.get.useQuery(undefined, {
+    refetchInterval: 15_000,
+  });
+  const upgrade = data?.upgrade;
+  return (
+    <>
+      <UpgradeNotice needed={upgrade === "needed"} />
+      {upgrade !== "needed" && <Trouble />}
+    </>
+  );
+}
+
+function Trouble() {
+  const status = api.status.get.useQuery(undefined, {
+    refetchInterval: 15_000,
+  });
+  const utils = api.useUtils();
+  const confirm = api.config.confirmRestart.useMutation({
+    onSuccess: () => utils.invalidate(),
+  });
+  const data = status.data;
+  if (!data) return null;
+  if (!data.online)
+    return (
+      <div className="px-4 pt-4 sm:px-8">
+        <Notice
+          tone="error"
+          action={
+            <Button asChild variant="outline">
+              <Link href="/einstellungen/system">Zum System</Link>
+            </Button>
+          }
+        >
+          <p className="font-semibold">Keine Verbindung zu Headscale</p>
+          <p className="text-sm">{data.problem}</p>
+        </Notice>
+        {data.upgrade === "maybe" && <UpgradeQuestion />}
+      </div>
+    );
+  if (data.restartPending)
+    return (
+      <div className="px-4 pt-4 sm:px-8">
+        <Notice
+          tone="warning"
+          action={
+            <Button
+              variant="outline"
+              disabled={confirm.isPending}
+              onClick={() => confirm.mutate()}
+            >
+              Ist neu gestartet
+            </Button>
+          }
+        >
+          <p className="font-semibold">Headscale muss neu gestartet werden</p>
+          <p className="text-sm">
+            Deine Änderungen sind gespeichert, gelten aber erst nach einem
+            Neustart.
+          </p>
+        </Notice>
+      </div>
+    );
+  return null;
+}
