@@ -3,6 +3,8 @@
 # headscale-ui
 
 [![CI](https://github.com/jqnn/headscale-ui/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jqnn/headscale-ui/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/jqnn/headscale-ui)](https://github.com/jqnn/headscale-ui/releases/latest)
+[![License](https://img.shields.io/github/license/jqnn/headscale-ui)](LICENSE)
 
 A self-hosted web interface for [Headscale](https://headscale.net), the open source implementation of the Tailscale control server. Administrators manage devices, users, access rules, DNS, single sign-on, and every other setting in `config.yaml` from the browser. Configuration changes are shown as a diff first, validated, and rolled back automatically if Headscale does not start with them.
 
@@ -91,16 +93,16 @@ You need a working `config.yaml` for Headscale.
 [`compose.example.yaml`](compose.example.yaml) runs Headscale and headscale-ui together. If Headscale is already running, copy only the `ui` service.
 
 ```sh
-git clone https://github.com/jqnn/headscale-ui.git
-cd headscale-ui
-cp compose.example.yaml compose.yaml   # adjust the paths
-docker compose up -d --build
+mkdir headscale-ui && cd headscale-ui
+curl -fsSL -o compose.yaml https://raw.githubusercontent.com/jqnn/headscale-ui/main/compose.example.yaml
+# Adjust the paths, and place config.yaml in headscale/config
+docker compose up -d
 docker compose logs ui                 # shows the setup code
 ```
 
 Open <http://127.0.0.1:3000>, enter the setup code, and create the first account, which becomes the owner. headscale-ui then creates its own Headscale API key.
 
-To use a release image instead of building from source, replace `build: .` with `image: ghcr.io/jqnn/headscale-ui:<version>`. See [Releases](#releases) for the available tags.
+The example uses the latest stable release. To stay on a fixed version, replace `latest` with it; see [Releases](#releases) for the available tags. To build the image yourself, clone the repository and replace the `image` line with `build: .`.
 
 > [!WARNING]
 > Access to the Docker socket is equivalent to root access on the host. To run without it, remove the socket mount and set `HEADSCALE_CONTROL=none`. headscale-ui then saves changes, but you restart Headscale yourself, there is no automatic rollback, and you enter the API key manually during setup.
@@ -325,14 +327,14 @@ To restore, stop the service, put the directory back, and start the service agai
 
 ### Updating headscale-ui
 
-Create a backup, then update the source and rebuild:
+Read the [release notes](https://github.com/jqnn/headscale-ui/releases) and create a backup. If `compose.yaml` names a fixed version, change it there. Then run:
 
 ```sh
-git pull
-docker compose up -d --build
+docker compose pull ui
+docker compose up -d ui
 ```
 
-If you use a release image, change the version in `compose.yaml` and run `docker compose pull ui && docker compose up -d ui`. The container applies database migrations when it starts.
+If you build the image yourself, run `git pull` and `docker compose up -d --build` instead. The container applies database migrations when it starts.
 
 ### Audit log and history
 
@@ -390,7 +392,7 @@ bun run db:migrate
 bun run dev           # http://localhost:3000
 ```
 
-Before opening a pull request, run the same checks as CI:
+Contributions are welcome, see the [contribution guide](CONTRIBUTING.md). Before opening a pull request, run the same checks as CI:
 
 ```sh
 bun run format:check  # Prettier
@@ -403,19 +405,19 @@ All texts of the interface are in [`src/i18n/messages`](src/i18n/messages). To a
 
 ### Releases
 
-Pushing a version tag builds the Docker image for both platforms and publishes it to the GitHub Container Registry:
+Set `version` in `package.json` and merge it. Pushing a version tag on `main` then builds the Docker image for both platforms and publishes it to the GitHub Container Registry, with an SBOM and signed build provenance:
 
 ```sh
-git tag v0.1.0 && git push origin v0.1.0
+git tag v0.2.1 && git push origin v0.2.1
 ```
 
 The image is published as `ghcr.io/jqnn/headscale-ui` with these tags:
 
 | Image tag      | Content                                                                                                |
 | -------------- | ------------------------------------------------------------------------------------------------------ |
-| `0.1.0`        | The release with that version                                                                          |
+| `0.2.1`        | The release with that version                                                                          |
 | `latest`       | The latest stable release                                                                              |
-| `0.2.0-beta.1` | A pre-release, which does not change `latest`                                                          |
+| `0.3.0-beta.1` | A pre-release, which does not change `latest`                                                          |
 | `nightly`      | The current state of `main`, rebuilt every 4 hours if it has changed. Not intended for production use. |
 
 ## License

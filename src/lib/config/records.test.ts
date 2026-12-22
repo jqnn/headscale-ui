@@ -42,7 +42,7 @@ describe("rejectedRecord", () => {
     { ...a, name: "-x.y" },
     { ...a, name: "xü.y" },
     { name: "x", type: "AAAA", value: "fd7a::1%eth0" },
-  ])("lässt durch: %j", (record) => {
+  ])("accepts: %j", (record) => {
     expect(rejectedRecord(record, de)).toBeNull();
   });
   it.each([
@@ -52,7 +52,7 @@ describe("rejectedRecord", () => {
     { ...a, name: "" },
     { ...a, name: "x y" },
     { ...a, name: "x..y" },
-  ])("beanstandet: %j", (record) => {
+  ])("rejects: %j", (record) => {
     expect(rejectedRecord(record, de)).toBeString();
   });
 });

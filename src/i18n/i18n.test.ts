@@ -46,13 +46,13 @@ const literals = (nodes: MessageFormatElement[]): string[] =>
 describe("Messages", () => {
   const source = new Map(flatten(MESSAGES.de));
 
-  it.each(locales)("%s hat dieselben Schlüssel, keiner ist leer", (locale) => {
+  it.each(locales)("%s has the same keys and none is empty", (locale) => {
     const texts = flatten(MESSAGES[locale]);
     expect(texts.map(([key]) => key).sort()).toEqual([...source.keys()].sort());
     expect(texts.filter(([, text]) => !text.trim())).toEqual([]);
   });
 
-  it.each(locales)("%s verlangt keine unbekannten Platzhalter", (locale) => {
+  it.each(locales)("%s requires no unknown placeholders", (locale) => {
     const unknown = flatten(MESSAGES[locale]).filter(([key, text]) => {
       const known = names(parse(source.get(key)!));
       return names(parse(text)).some((name) => !known.includes(name));
@@ -61,14 +61,14 @@ describe("Messages", () => {
   });
 
   // ICU only replaces "#" directly inside a plural, not in a select within it.
-  it.each(locales)("%s hat kein # ohne Wirkung", (locale) => {
+  it.each(locales)("%s has no # without effect", (locale) => {
     const idle = flatten(MESSAGES[locale]).filter(([, text]) =>
       literals(parse(text)).some((literal) => literal.includes("#")),
     );
     expect(idle).toEqual([]);
   });
 
-  it.each(locales)("%s beschriftet jede Einstellung", (locale) => {
+  it.each(locales)("%s labels every setting", (locale) => {
     const i18n = i18nFor(locale);
     for (const option of OPTIONS)
       expect(optionText(option, i18n).label).not.toBe(option.key);
