@@ -25,7 +25,7 @@ import { Empty } from "../app/page";
 import { NodeIcon } from "../nodes/node-icon";
 import { useNetwork, usePolicy } from "./use-policy";
 
-/** Leicht gebogene Linie, damit sich Verbindungen nicht überdecken. */
+/** Slightly curved line, so that connections do not cover each other. */
 function curve(a: Spot, b: Spot): string {
   const [dx, dy] = [b.x - a.x, b.y - a.y];
   const length = Math.hypot(dx, dy) || 1;
@@ -40,7 +40,7 @@ export function AccessMap() {
   const { t } = i18n;
   const net = useNetwork();
   const { policy } = usePolicy();
-  const [selectedId, select] = useParam("geraet");
+  const [selectedId, select] = useParam("device");
   const [width, setWidth] = useState(0);
   const box = useCallback((element: HTMLDivElement) => {
     const observer = new ResizeObserver(([entry]) =>
@@ -50,8 +50,8 @@ export function AccessMap() {
     return () => observer.disconnect();
   }, []);
 
-  // Die Liste wird alle paar Sekunden neu geladen. Neu verteilt wird nur,
-  // wenn sich wirklich etwas am Aufbau ändert.
+  // The list reloads every few seconds. The layout is only recalculated when
+  // the structure has really changed.
   const shape = JSON.stringify(
     net.nodes.map((n) => [n.id, n.name, n.tags, n.owner?.id, n.enabledRoutes]),
   );
@@ -80,7 +80,9 @@ export function AccessMap() {
   const spot = (id: string) => layout?.nodes.find((n) => n.node.id === id);
   const from = selected && spot(selected.id);
   const crowded = (layout?.slot ?? 0) < 56;
-  /** Durchmesser eines Geräts; auf kleinen Schirmen rückt alles zusammen. */
+  /**
+   * Diameter of a device; on small screens everything moves closer together.
+   */
   const dot = Math.min(44, Math.max(24, (layout?.slot ?? 88) * 0.5));
 
   return (
@@ -272,7 +274,7 @@ export function AccessMap() {
             onSelect={select}
           >
             <Button asChild variant="outline">
-              <Link href={`/geraete?geraet=${selected.id}`}>
+              <Link href={`/devices?device=${selected.id}`}>
                 {t("map.manage")}
               </Link>
             </Button>

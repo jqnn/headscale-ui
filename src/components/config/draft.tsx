@@ -21,18 +21,21 @@ type Draft = {
   state: ConfigState | undefined;
   error: string | null;
   generation: Generation;
-  /** Darf hier jemand etwas ändern? Nein bei Lesezugriff oder Konto ohne Rechte. */
+  /**
+   * May anyone change something here? Not with read access or an account
+   * without permissions.
+   */
   editable: boolean;
   isAdmin: boolean;
   changes: Changes;
-  /** Kennt die laufende Version diese Einstellung? */
+  /** Does the running version know this setting? */
   supports: (key: string) => boolean;
   get: <T>(key: string) => T;
   isSet: (key: string) => boolean;
   isChanged: (key: string) => boolean;
   set: (key: string, value: unknown) => void;
   setMany: (changes: Changes) => void;
-  /** Nimmt offene Änderungen an `prefix` und allem darunter zurück. */
+  /** Reverts pending changes to `prefix` and everything below it. */
   reset: (prefix: string) => void;
   problem: (key: string) => string | null;
   setServerProblems: (problems: Record<string, string>) => void;
@@ -51,8 +54,8 @@ const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * Sammelt Änderungen an der config.yaml über alle Seiten hinweg. Jede
- * Übernahme startet Headscale neu, deshalb gehen sie gemeinsam raus.
+ * Collects changes to config.yaml across all pages. Every time they are applied
+ * Headscale restarts, so they go out together.
  */
 export function DraftProvider({
   isAdmin,

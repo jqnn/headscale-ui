@@ -320,7 +320,8 @@ function Entries({
                 <Pencil />
               </Button>
               {e.remove && (
-                // Gesperrte Knöpfe zeigen keinen Hinweis, deshalb hängt er am Rahmen.
+                // Disabled buttons do not show a tooltip, so it is attached to
+                // the wrapper.
                 <span title={e.blocked || undefined}>
                   <Button
                     variant="ghost"

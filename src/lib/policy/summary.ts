@@ -5,8 +5,8 @@ import { portsText } from "./describe";
 import type { ReachChange } from "./evaluate";
 
 /**
- * Fasst Änderungen nach Person und Tag zusammen: "Geräte von Mira erreichen
- * pc-theo nicht mehr" statt einer Zeile je Gerätepaar.
+ * Groups changes by person and tag: "Mira's devices can no longer reach
+ * pc-theo" instead of one line per pair of devices.
  */
 export function summarize(
   changes: ReachChange[],
@@ -41,7 +41,7 @@ export function summarize(
     buckets.set(key, bucket);
   }
 
-  /** Ein Gerät beim Namen, mehrere über ihre Person oder ihren Tag. */
+  /** One device by its name, several by their person or tag. */
   const name = (
     names: Set<string>,
     start: boolean,
@@ -52,7 +52,7 @@ export function summarize(
     const group = groupOf(first);
     if (!group) return first;
     const all = group.nodes.length === names.size;
-    // Innerhalb derselben Gruppe erreicht jedes Gerät nur die anderen.
+    // Within the same group, each device only reaches the others.
     const inner = group.nodes.some((n) => other.has(n.name));
     if (all && inner && !start) return t("policy.eachOther");
     return t("policy.groupOf", {
@@ -90,7 +90,7 @@ export function summarize(
     .map(({ text, gained }) => ({ text, gained }));
 }
 
-/** Kommt etwas dazu, ohne dass etwas wegfällt? */
+/** Is something added without anything being removed? */
 function widens(before: string, after: string): boolean {
   if (!after) return false;
   if (after === "*") return true;

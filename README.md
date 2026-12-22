@@ -6,7 +6,7 @@
 
 A self-hosted web interface for [Headscale](https://headscale.net), the open source implementation of the Tailscale control server. Administrators manage devices, users, access rules, DNS, single sign-on, and every other setting in `config.yaml` from the browser. Configuration changes are shown as a diff first, validated, and rolled back automatically if Headscale does not start with them.
 
-![Device list with the details of one device open](docs/screenshots/geraete.png)
+![Device list with the details of one device open](docs/screenshots/devices.png)
 
 > [!NOTE]
 > The interface is available in English and German. It follows the language settings of the browser and falls back to English.
@@ -37,7 +37,7 @@ A self-hosted web interface for [Headscale](https://headscale.net), the open sou
 | **Server**         | HTTPS, relays (DERP), address ranges, database, and logging, plus the full `config.yaml` as text.                                                                                               |
 | **Governance**     | Administrator and read-only roles, an audit log, and a configuration history with diffs and restore.                                                                                            |
 
-![Network map showing what one device can reach](docs/screenshots/karte.png)
+![Network map showing what one device can reach](docs/screenshots/map.png)
 
 ### How configuration changes are applied
 

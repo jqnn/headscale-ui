@@ -5,22 +5,22 @@ import { env } from "~/env";
 import { db } from "~/server/db";
 import { decrypt, encrypt } from "~/server/secrets";
 
-/** Werte, die die Oberfläche sich selbst merkt. */
+/** Values that the interface remembers itself. */
 export type Settings = {
   "headscale.url": string;
   "headscale.apiKey": string;
-  /** Zuletzt gesehene API-Generation. */
+  /** Last API generation seen. */
   "headscale.generation": Generation;
-  /** Anmeldung an dieser Oberfläche über den Identity Provider. */
+  /** Sign-in to this interface through the identity provider. */
   sso: {
     enabled: boolean;
-    /** true: Zugangsdaten aus der Headscale-Konfiguration verwenden. */
+    /** true: use the credentials from the Headscale configuration. */
     useHeadscale: boolean;
     issuer?: string;
     clientId?: string;
     clientSecret?: string;
   };
-  /** Gespeichert, aber Headscale läuft noch mit dem alten Stand. */
+  /** Saved, but Headscale is still running with the old state. */
   "config.restartPending": boolean;
 };
 
@@ -43,7 +43,9 @@ export async function setSetting<K extends keyof Settings>(
   });
 }
 
-/** Umgebungsvariablen gehen vor, damit Deployments reproduzierbar bleiben. */
+/**
+ * Environment variables take precedence, so that deployments stay reproducible.
+ */
 export async function getConnection() {
   const url = env.HEADSCALE_URL ?? (await getSetting("headscale.url"));
   const apiKey =

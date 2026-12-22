@@ -2,9 +2,10 @@ import type { Messages } from "~/i18n";
 import type { Generation } from "~/lib/headscale-types";
 
 /**
- * Jede Einstellung der config.yaml. `key` ist der Name ab 0.30. Hieß sie in
- * 0.29 anders, steht das in `v29`; `null` heißt: gibt es dort nicht. Die Texte
- * dazu stehen je Sprache in `src/i18n/messages` unter `options`.
+ * Every setting in config.yaml. `key` is the name from 0.30 on. If it had a
+ * different name in 0.29, that is in `v29`; `null` means it does not exist
+ * there. The texts are kept per language in `src/i18n/messages` under
+ * `options`.
  */
 export type OptionType =
   | "bool"
@@ -28,33 +29,33 @@ export type Option = {
   section: SectionId;
   group: OptionGroup | null;
   default?: unknown;
-  /** Voreinstellung in 0.29, falls anders. */
+  /** Default in 0.29, if different. */
   default29?: unknown;
   v29?: string | null;
   v30?: string | null;
-  /** In 0.29 bedeutet der Wert das Gegenteil. */
+  /** In 0.29 the value means the opposite. */
   inverted29?: boolean;
   options?: string[];
   placeholder?: string;
-  /** Liste: Prüfung je Eintrag. */
+  /** List: check for each entry. */
   item?: "ip-or-url" | "cidr" | "url" | "email" | "domain" | "text";
-  /** Warnung, die vor dem Übernehmen gezeigt wird: Text unter `risks`. */
+  /** Warning shown before applying: text under `risks`. */
   risk?: keyof Messages["risks"];
-  /** Wird erst unter "Selten gebraucht" gezeigt. */
+  /** Only shown under "Rarely used". */
   rare?: boolean;
 };
 
 export type OptionGroup = keyof Messages["optionGroups"];
 
 export type SectionId =
-  "dns" | "anmeldung" | "server" | "adressen" | "relays" | "geraete" | "system";
+  "dns" | "oidc" | "server" | "addresses" | "relays" | "devices" | "system";
 
-/** Seiten, die nur aus dem Katalog bestehen. */
+/** Pages that consist only of the catalog. */
 export const SECTIONS = [
   "server",
-  "adressen",
+  "addresses",
   "relays",
-  "geraete",
+  "devices",
   "system",
 ] as const;
 export type Section = (typeof SECTIONS)[number];
@@ -165,12 +166,12 @@ export const OPTIONS: Option[] = [
     rare: true,
   },
 
-  // --- Anmeldung (OIDC) ----------------------------------------------------
+  // --- Sign-in (OIDC) ------------------------------------------------------
   {
     key: "oidc.issuer",
     type: "url",
     default: "",
-    section: "anmeldung",
+    section: "oidc",
     group: "connection",
     placeholder: "https://login.example.com",
   },
@@ -178,14 +179,14 @@ export const OPTIONS: Option[] = [
     key: "oidc.client_id",
     type: "text",
     default: "",
-    section: "anmeldung",
+    section: "oidc",
     group: "connection",
   },
   {
     key: "oidc.client_secret",
     type: "secret",
     default: "",
-    section: "anmeldung",
+    section: "oidc",
     group: "connection",
   },
   {
@@ -194,7 +195,7 @@ export const OPTIONS: Option[] = [
     default: "",
     v29: "oidc.client_secret_path",
     v30: null,
-    section: "anmeldung",
+    section: "oidc",
     group: "connection",
     rare: true,
   },
@@ -203,7 +204,7 @@ export const OPTIONS: Option[] = [
     type: "list",
     item: "domain",
     default: [],
-    section: "anmeldung",
+    section: "oidc",
     group: "who",
     placeholder: "example.com",
   },
@@ -213,7 +214,7 @@ export const OPTIONS: Option[] = [
     type: "list",
     item: "email",
     default: [],
-    section: "anmeldung",
+    section: "oidc",
     group: "who",
     placeholder: "name@example.com",
   },
@@ -222,7 +223,7 @@ export const OPTIONS: Option[] = [
     type: "list",
     item: "text",
     default: [],
-    section: "anmeldung",
+    section: "oidc",
     group: "who",
     placeholder: "headscale",
   },
@@ -231,14 +232,14 @@ export const OPTIONS: Option[] = [
     v29: "oidc.email_verified_required",
     type: "bool",
     default: true,
-    section: "anmeldung",
+    section: "oidc",
     group: "who",
   },
   {
     key: "oidc.pkce.enabled",
     type: "bool",
     default: false,
-    section: "anmeldung",
+    section: "oidc",
     group: "security",
   },
   {
@@ -246,14 +247,14 @@ export const OPTIONS: Option[] = [
     v29: "oidc.only_start_if_oidc_is_available",
     type: "bool",
     default: true,
-    section: "anmeldung",
+    section: "oidc",
     group: "security",
   },
   {
     key: "oidc.use_expiry_from_token",
     type: "bool",
     default: false,
-    section: "anmeldung",
+    section: "oidc",
     group: "security",
   },
   {
@@ -261,7 +262,7 @@ export const OPTIONS: Option[] = [
     type: "select",
     default: "S256",
     options: ["S256", "plain"],
-    section: "anmeldung",
+    section: "oidc",
     group: "security",
     rare: true,
   },
@@ -270,7 +271,7 @@ export const OPTIONS: Option[] = [
     type: "list",
     item: "text",
     default: ["openid", "profile", "email"],
-    section: "anmeldung",
+    section: "oidc",
     group: "security",
     rare: true,
   },
@@ -278,12 +279,12 @@ export const OPTIONS: Option[] = [
     key: "oidc.extra_params",
     type: "map",
     default: {},
-    section: "anmeldung",
+    section: "oidc",
     group: "security",
     rare: true,
   },
 
-  // --- Server und HTTPS --------------------------------------------------
+  // --- Server and HTTPS --------------------------------------------------
   {
     key: "server_url",
     type: "url",
@@ -458,13 +459,13 @@ export const OPTIONS: Option[] = [
     rare: true,
   },
 
-  // --- Adressbereiche ----------------------------------------------------
+  // --- Address ranges ----------------------------------------------------
   {
     key: "prefixes.v4",
     type: "cidr",
     default: "100.64.0.0/10",
     default29: "",
-    section: "adressen",
+    section: "addresses",
     group: null,
     placeholder: "100.64.0.0/10",
     risk: "prefix",
@@ -474,7 +475,7 @@ export const OPTIONS: Option[] = [
     type: "cidr",
     default: "fd7a:115c:a1e0::/48",
     default29: "",
-    section: "adressen",
+    section: "addresses",
     group: null,
     placeholder: "fd7a:115c:a1e0::/48",
     risk: "prefix",
@@ -484,7 +485,7 @@ export const OPTIONS: Option[] = [
     type: "select",
     default: "sequential",
     options: ["sequential", "random"],
-    section: "adressen",
+    section: "addresses",
     group: null,
   },
 
@@ -600,13 +601,13 @@ export const OPTIONS: Option[] = [
     rare: true,
   },
 
-  // --- Geräteverhalten ---------------------------------------------------
+  // --- Device behavior ---------------------------------------------------
   {
     key: "node.device_approval",
     v29: null,
     type: "bool",
     default: false,
-    section: "geraete",
+    section: "devices",
     group: "joining",
   },
   {
@@ -614,7 +615,7 @@ export const OPTIONS: Option[] = [
     type: "duration",
     default: "0s",
     default29: "0",
-    section: "geraete",
+    section: "devices",
     group: "joining",
     placeholder: "180d",
   },
@@ -623,28 +624,28 @@ export const OPTIONS: Option[] = [
     type: "duration",
     default: "30m",
     default29: "120s",
-    section: "geraete",
+    section: "devices",
     group: "joining",
   },
   {
     key: "taildrop.enabled",
     type: "bool",
     default: true,
-    section: "geraete",
+    section: "devices",
     group: "features",
   },
   {
     key: "auto_update.enabled",
     type: "bool",
     default: false,
-    section: "geraete",
+    section: "devices",
     group: "features",
   },
   {
     key: "logtail.enabled",
     type: "bool",
     default: false,
-    section: "geraete",
+    section: "devices",
     group: "features",
   },
   {
@@ -652,14 +653,14 @@ export const OPTIONS: Option[] = [
     v29: null,
     type: "bool",
     default: true,
-    section: "geraete",
+    section: "devices",
     group: "features",
   },
   {
     key: "node.routes.ha.probe_interval",
     type: "duration",
     default: "10s",
-    section: "geraete",
+    section: "devices",
     group: "failover",
     rare: true,
   },
@@ -667,7 +668,7 @@ export const OPTIONS: Option[] = [
     key: "node.routes.ha.probe_timeout",
     type: "duration",
     default: "5s",
-    section: "geraete",
+    section: "devices",
     group: "failover",
     rare: true,
   },
@@ -959,7 +960,7 @@ export const OPTION: Record<string, Option> = Object.fromEntries(
   OPTIONS.map((o) => [o.key, o]),
 );
 
-/** Pfad in der Datei, oder null, wenn die Version die Einstellung nicht kennt. */
+/** Path in the file, or null if the version does not know the setting. */
 export function pathOf(option: Option, generation: Generation): string | null {
   const special = generation === "0.29" ? option.v29 : option.v30;
   return special === undefined ? option.key : special;

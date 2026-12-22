@@ -4,7 +4,7 @@ import { authIdFrom, joinCommand } from "./join";
 
 describe("authIdFrom", () => {
   const id = "hskey-authreq-AbC_123-xyzxyzxyzxyz";
-  it("findet den Schlüssel in Link, Befehl und roh", () => {
+  it("finds the key in a link, a command and on its own", () => {
     expect(authIdFrom(`https://hs.example.com/register/${id}`)).toBe(id);
     expect(
       authIdFrom(`headscale auth register --auth-id ${id} --user mira`),
@@ -14,7 +14,7 @@ describe("authIdFrom", () => {
       authIdFrom("https://hs.example.com/register/abcdefghijklmnopqrstuvwx"),
     ).toBe("abcdefghijklmnopqrstuvwx");
   });
-  it("erfindet nichts", () => {
+  it("does not make anything up", () => {
     expect(authIdFrom("laptop-mira")).toBeNull();
     expect(authIdFrom("https://hs.example.com/")).toBeNull();
   });
@@ -29,12 +29,12 @@ describe("joinCommand", () => {
     ssh: false,
     acceptRoutes: false,
   };
-  it("lässt Unnötiges weg", () => {
+  it("leaves out what is unnecessary", () => {
     expect(joinCommand(base, "https://hs.test", "k")).toBe(
       "sudo tailscale up --login-server=https://hs.test --auth-key=k",
     );
   });
-  it("bietet SSH unter Windows nicht an", () => {
+  it("does not offer SSH on Windows", () => {
     expect(
       joinCommand(
         {

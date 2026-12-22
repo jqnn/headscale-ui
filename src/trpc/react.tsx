@@ -49,8 +49,8 @@ export function TRPCReactProvider(props: { children: React.ReactNode }) {
             process.env.NODE_ENV === "development" ||
             (op.direction === "down" && op.result instanceof Error),
         }),
-        // Kein Streaming-Link: Der verschickt die Kopfzeilen sofort, und dann
-        // ließe sich beim Anmelden kein Cookie mehr setzen.
+        // No streaming link: it sends the headers immediately, and then no
+        // cookie could be set when signing in.
         httpBatchLink({
           transformer: SuperJSON,
           url: getBaseUrl() + "/api/trpc",

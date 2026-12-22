@@ -6,29 +6,32 @@ export const env = createEnv({
     NODE_ENV: z
       .enum(["development", "test", "production"])
       .default("development"),
-    /** SQLite-Datei der Oberfläche, z. B. file:/data/ui.db */
+    /** SQLite file of the interface, e.g. file:/data/ui.db */
     DATABASE_URL: z.string().min(1),
-    /** Ablage für Schlüsseldatei und Einrichtungscode. */
+    /** Location of the key file and the setup code. */
     DATA_DIR: z.string().default("./data"),
-    /** Öffentliche Adresse dieser Oberfläche. Nötig hinter einem Proxy für OIDC. */
+    /** Public address of this interface. Needed behind a proxy for OIDC. */
     APP_URL: z.string().url().optional(),
 
-    /** Adresse, unter der die Oberfläche Headscale erreicht. */
+    /** Address at which the interface reaches Headscale. */
     HEADSCALE_URL: z.string().url().optional(),
     HEADSCALE_API_KEY: z.string().optional(),
-    /** config.yaml aus Sicht dieser Oberfläche. */
+    /** config.yaml as seen by this interface. */
     HEADSCALE_CONFIG_PATH: z.string().default("/etc/headscale/config.yaml"),
-    /** config.yaml aus Sicht von Headscale, falls der Pfad dort anders ist. */
+    /** config.yaml as seen by Headscale, if the path differs there. */
     HEADSCALE_CONFIG_PATH_IN_HEADSCALE: z.string().optional(),
 
-    /** Wie Headscale neu gestartet wird. */
+    /** How Headscale is restarted. */
     HEADSCALE_CONTROL: z.enum(["docker", "command", "none"]).default("none"),
     HEADSCALE_CONTAINER: z.string().default("headscale"),
     DOCKER_SOCKET: z.string().default("/var/run/docker.sock"),
     HEADSCALE_RESTART_COMMAND: z.string().optional(),
-    /** Gibt die letzten Zeilen des Protokolls aus, damit Startfehler erklärt werden. */
+    /**
+     * Prints the last lines of the log, so that startup errors can be
+     * explained.
+     */
     HEADSCALE_LOG_COMMAND: z.string().optional(),
-    /** Pfad zum headscale-Programm, um Änderungen vorab prüfen zu lassen. */
+    /** Path to the headscale binary, to have changes validated in advance. */
     HEADSCALE_BINARY: z.string().optional(),
   },
   client: {},

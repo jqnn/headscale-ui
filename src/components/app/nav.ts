@@ -1,12 +1,12 @@
 import { Globe, Laptop, Settings2, ShieldCheck, Users } from "lucide-react";
 
 export const NAV = [
-  { href: "/geraete", label: "nav.devices", icon: Laptop },
-  { href: "/personen", label: "nav.people", icon: Users },
-  { href: "/zugriff", label: "nav.access", icon: ShieldCheck },
+  { href: "/devices", label: "nav.devices", icon: Laptop },
+  { href: "/people", label: "nav.people", icon: Users },
+  { href: "/access", label: "nav.access", icon: ShieldCheck },
   { href: "/dns", label: "nav.dns", short: "nav.dnsShort", icon: Globe },
   {
-    href: "/einstellungen",
+    href: "/settings",
     label: "nav.settings",
     short: "nav.more",
     icon: Settings2,
@@ -15,52 +15,52 @@ export const NAV = [
 
 export const SETTINGS_PAGES = [
   {
-    href: "/einstellungen/anmeldung",
+    href: "/settings/oidc",
     label: "nav.oidc",
     hint: "nav.hints.oidc",
   },
   {
-    href: "/einstellungen/schluessel",
+    href: "/settings/keys",
     label: "nav.keys",
     hint: "nav.hints.keys",
   },
   {
-    href: "/einstellungen/geraete",
+    href: "/settings/devices",
     label: "nav.deviceSettings",
     hint: "nav.hints.deviceSettings",
   },
   {
-    href: "/einstellungen/server",
+    href: "/settings/server",
     label: "nav.server",
     hint: "nav.hints.server",
   },
   {
-    href: "/einstellungen/relays",
+    href: "/settings/relays",
     label: "nav.relays",
     hint: "nav.hints.relays",
   },
   {
-    href: "/einstellungen/adressen",
+    href: "/settings/addresses",
     label: "nav.addresses",
     hint: "nav.hints.addresses",
   },
   {
-    href: "/einstellungen/system",
+    href: "/settings/system",
     label: "nav.system",
     hint: "nav.hints.system",
   },
   {
-    href: "/einstellungen/datei",
+    href: "/settings/file",
     label: "nav.file",
     hint: "nav.hints.file",
   },
   {
-    href: "/einstellungen/zugang",
+    href: "/settings/accounts",
     label: "nav.accounts",
     hint: "nav.hints.accounts",
   },
   {
-    href: "/einstellungen/verlauf",
+    href: "/settings/history",
     label: "nav.history",
     hint: "nav.hints.history",
   },

@@ -13,7 +13,7 @@ export type { HeadscaleClient } from "./client";
 
 export function generationOf(version: string): Generation {
   const match = /^v?(\d+)\.(\d+)/.exec(version);
-  // Selbst gebaute Versionen heißen "dev" und entsprechen dem neuesten Stand.
+  // Self-built versions are called "dev" and correspond to the latest state.
   if (!match) return "0.30";
   const [major, minor] = [Number(match[1]), Number(match[2])];
   return major === 0 && minor < 30 ? "0.29" : "0.30";
@@ -49,7 +49,7 @@ export async function connect(
 
 let cached: { id: string; at: number; client: HeadscaleClient } | undefined;
 
-/** Merkt sich die Version kurz, damit nicht jede Abfrage sie neu holt. */
+/** Remembers the version briefly, so that not every query fetches it again. */
 export async function headscale(): Promise<HeadscaleClient> {
   const connection = await getConnection();
   if (!connection)

@@ -36,39 +36,39 @@ export function SettingsOverview() {
       title: t("settings.network"),
       items: [
         [
-          "/einstellungen/anmeldung",
+          "/settings/oidc",
           t("nav.oidc"),
           issuer
             ? t("settings.oidcOn", { issuer: host(issuer) })
             : t("settings.oidcOff"),
         ],
         [
-          "/einstellungen/geraete",
+          "/settings/devices",
           t("nav.deviceSettings"),
           /^0[a-z]*$/.test(expiry)
             ? t("settings.noExpiry")
             : t("settings.expiry", { expiry }),
         ],
-        ["/einstellungen/schluessel", t("nav.keys"), t("settings.keysText")],
+        ["/settings/keys", t("nav.keys"), t("settings.keysText")],
       ],
     },
     {
       title: "Headscale",
       items: [
         [
-          "/einstellungen/server",
+          "/settings/server",
           t("nav.server"),
           host(get("server_url")) || t("settings.serverText"),
         ],
         [
-          "/einstellungen/relays",
+          "/settings/relays",
           t("nav.relays"),
           get("derp.server.enabled")
             ? t("settings.relayOwn")
             : t("settings.relayOthers"),
         ],
         [
-          "/einstellungen/adressen",
+          "/settings/addresses",
           t("nav.addresses"),
           listing(
             [plain(get("prefixes.v4")), plain(get("prefixes.v6"))].filter(
@@ -77,14 +77,14 @@ export function SettingsOverview() {
           ) || t("settings.addressesText"),
         ],
         [
-          "/einstellungen/system",
+          "/settings/system",
           t("nav.system"),
           status?.online
             ? t("system.running", { version: status.version.replace(/^v/, "") })
             : t("settings.systemText"),
         ],
         [
-          "/einstellungen/datei",
+          "/settings/file",
           t("nav.file"),
           problems
             ? t("settings.fileErrors", { n: problems })
@@ -96,17 +96,17 @@ export function SettingsOverview() {
       title: t("keys.thisUi"),
       items: [
         [
-          "/einstellungen/zugang",
+          "/settings/accounts",
           t("accounts.title"),
           status?.online && status.keyExpiry
             ? t("settings.accountsKey", { date: date(status.keyExpiry) })
             : t("settings.accountsText"),
         ],
-        ["/einstellungen/verlauf", t("nav.history"), t("settings.historyText")],
+        ["/settings/history", t("nav.history"), t("settings.historyText")],
       ],
     },
   ];
-  const adminOnly = ["schluessel", "datei", "verlauf"];
+  const adminOnly = ["keys", "file", "history"];
 
   return (
     <Page>

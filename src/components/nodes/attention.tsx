@@ -36,7 +36,7 @@ function readHidden(): string[] {
   }
 }
 
-/** Der Server kennt nicht, was in diesem Browser ausgeblendet ist. */
+/** The server does not know what is hidden in this browser. */
 const useInBrowser = () =>
   useSyncExternalStore(
     () => () => undefined,
@@ -44,7 +44,7 @@ const useInBrowser = () =>
     () => false,
   );
 
-/** Alles, was gerade eine Entscheidung braucht. Sonst unsichtbar. */
+/** Everything that needs a decision right now. Invisible otherwise. */
 export function Attention({ nodes }: { nodes: HsNode[] }) {
   const { t, listing, ago } = useI18n();
   const { isAdmin } = useDraft();
@@ -154,7 +154,7 @@ export function Attention({ nodes }: { nodes: HsNode[] }) {
   const shown = items.filter((i) => !hidden.includes(i.id));
   if (!shown.length) return null;
   const hide = (id: string) => {
-    // Nur merken, was es noch gibt, sonst wächst die Liste ewig.
+    // Only remember what still exists, otherwise the list grows forever.
     const next = [...hidden.filter((h) => items.some((i) => i.id === h)), id];
     setHidden(next);
     localStorage.setItem(STORE, JSON.stringify(next));

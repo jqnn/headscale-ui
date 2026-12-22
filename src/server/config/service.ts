@@ -51,7 +51,7 @@ import { getConnection, getSetting, setSetting } from "~/server/settings";
 
 export type Edit =
   | { kind: "changes"; changes: Changes }
-  /** Ganze Datei aus der Textansicht, Geheimnisse verdeckt. */
+  /** Entire file from the text view, secrets masked. */
   | { kind: "text"; text: string };
 
 const hash = (text: string) =>
@@ -78,14 +78,14 @@ export async function configAccess(): Promise<ConfigAccess> {
 const readConfig = () => readFile(env.HEADSCALE_CONFIG_PATH, "utf8");
 
 /**
- * Merkt sich die zuletzt gesehene Version. Läuft Headscale gerade nicht, muss
- * die Konfiguration trotzdem lesbar und reparierbar bleiben. Gerade nach dem
- * Update auf 0.30 startet es mit der alten Datei nicht; dann verraten das
- * Programm oder sein Protokoll die neue Version.
+ * Remembers the last version seen. If Headscale is not running, the
+ * configuration must still be readable and repairable. Right after the update
+ * to 0.30 it does not start with the old file; the binary or its log then
+ * reveals the new version.
  */
 async function detectGeneration(): Promise<{
   generation: Generation;
-  /** Headscale läuft nicht, und nichts verrät, welche Version es ist. */
+  /** Headscale is not running, and nothing reveals which version it is. */
   unsure: boolean;
 }> {
   const known = (await getSetting("headscale.generation")) ?? "0.29";
@@ -96,7 +96,8 @@ async function detectGeneration(): Promise<{
     if (now !== known) await setSetting("headscale.generation", now);
     return { generation: now, unsure: false };
   } catch {
-    // Zurück auf 0.29 geht nicht, weil 0.30 die Datenbank umbaut.
+    // Going back to 0.29 is not possible, because 0.30 restructures the
+    // database.
     if (known === "0.30") return { generation: known, unsure: false };
     const seen = (await installedVersions()).map(generationOf);
     return {
@@ -113,8 +114,9 @@ const outdated = (text: string, generation: Generation) =>
   generation === "0.30" && needsUpgrade(text);
 
 /**
- * Der Stand, mit dem die Oberfläche arbeitet. Eine Datei von 0.29 gilt unter
- * 0.30 als schon umgestellt; die nächste Übernahme schreibt sie auch so.
+ * The state the interface works with. Under 0.30, a file from 0.29 is treated
+ * as already converted; the next time changes are applied, it is written that
+ * way too.
  */
 const modern = (text: string, generation: Generation) =>
   outdated(text, generation) ? upgrade(text).text : text;
@@ -171,8 +173,8 @@ export async function readState() {
     file: {
       ...file,
       /**
-       * needed: Headscale 0.30 startet mit dieser Datei nicht. maybe: Das
-       * könnte der Grund sein, warum es gerade nicht läuft.
+       * needed: Headscale 0.30 does not start with this file. maybe: this could
+       * be the reason why it is not running right now.
        */
       upgrade: outdated
         ? ("needed" as const)
@@ -276,8 +278,8 @@ function changedOptions(before: string, after: string, generation: Generation) {
 }
 
 /**
- * Unterschied ohne Geheimnisse. Ändert sich nur ein Geheimnis, wären beide
- * Seiten gleich; das wird deshalb eigens vermerkt.
+ * Diff without secrets. If only a secret changes, both sides would be the same,
+ * so this is noted separately.
  */
 function maskedDiff(before: string, after: string, { t }: I18n): string {
   if (before === after) return "";
@@ -300,16 +302,18 @@ function maskedDiff(before: string, after: string, { t }: I18n): string {
 
 export type ApplyResult =
   | { outcome: "applied" }
-  /** Gespeichert, aber der Neustart muss von Hand erfolgen. */
+  /** Saved, but the restart has to be done by hand. */
   | { outcome: "saved" }
   | { outcome: "invalid"; problems: ConfigProblem[] }
-  /** Headscale kam nicht hoch, der alte Stand läuft wieder. */
+  /** Headscale did not come up, the old state is running again. */
   | { outcome: "rolled_back"; reason: string }
-  /** `kept`: Die neue Datei bleibt stehen, weil die alte sicher nicht geht. */
+  /**
+   * `kept`: the new file stays, because the old one certainly does not work.
+   */
   | { outcome: "failed"; reason: string; kept?: boolean };
 
 let queue: Promise<unknown> = Promise.resolve();
-/** Nie zwei Änderungen gleichzeitig: Beide würden dieselbe Datei schreiben. */
+/** Never two changes at the same time: both would write the same file. */
 function exclusive<T>(work: () => Promise<T>): Promise<T> {
   const run = queue.then(work, work);
   queue = run.catch(() => undefined);
@@ -403,14 +407,17 @@ export async function revisionDiff(id: string): Promise<string> {
   );
 }
 
-/** Legt die Kandidatin neben die echte Datei, damit relative Pfade stimmen. */
+/**
+ * Places the candidate next to the real file, so that relative paths are
+ * correct.
+ */
 async function checkWithHeadscale(text: string, generation: Generation) {
   const name = `.headscale-ui-${randomUUID().slice(0, 8)}.yaml`;
   const file = join(dirname(env.HEADSCALE_CONFIG_PATH), name);
   try {
     const { mode, uid, gid } = await stat(env.HEADSCALE_CONFIG_PATH);
-    // Läuft Headscale unter einem anderen Benutzer, braucht er dieselben
-    // Leserechte wie bei der echten Datei.
+    // If Headscale runs as a different user, that user needs the same read
+    // permissions as for the real file.
     await writeFile(file, text, { mode: mode & 0o777, flag: "wx" });
     await chown(file, uid, gid).catch(() => undefined);
   } catch {
@@ -430,8 +437,8 @@ async function checkWithHeadscale(text: string, generation: Generation) {
 }
 
 /**
- * Ab 0.30 startet Headscale mit einem ungültigen eigenen Namen nicht, prüft die
- * Datei bei "check config" aber nicht mit. null: nichts zu beanstanden.
+ * From 0.30 on, Headscale does not start with an invalid custom name, but
+ * "check config" does not check that file. null: nothing to complain about.
  */
 async function recordsVerdict(text: string, generation: Generation) {
   if (generation === "0.29") return null;
@@ -448,7 +455,7 @@ async function recordsVerdict(text: string, generation: Generation) {
   };
 }
 
-/** Ein laufendes Headscale nicht anhalten, wenn es danach nicht mehr startet. */
+/** Do not stop a running Headscale if it would no longer start afterwards. */
 export async function restartBlocker(): Promise<string | null> {
   const connection = await getConnection();
   if (!connection) return null;
@@ -468,8 +475,8 @@ export async function restartBlocker(): Promise<string | null> {
 }
 
 /**
- * In dieselbe Datei schreiben statt umbenennen: Bei einzeln eingebundenen
- * Dateien (Docker) würde Umbenennen scheitern oder die Einbindung lösen.
+ * Write to the same file instead of renaming: with individually mounted files
+ * (Docker), renaming would fail or detach the mount.
  */
 const writeConfig = (text: string) =>
   writeFile(env.HEADSCALE_CONFIG_PATH, text, "utf8");
@@ -479,7 +486,7 @@ async function swap(
   after: string,
   summary: string,
   actor: string,
-  /** false: Mit dem alten Stand startet Headscale sicher auch nicht. */
+  /** false: Headscale certainly does not start with the old state either. */
   canRollBack: boolean,
 ): Promise<ApplyResult> {
   const control = controller();
@@ -509,7 +516,7 @@ async function swap(
     return finish({ outcome: "saved" });
   }
 
-  // Ein Dienst, der gerade abstürzt, lässt den Neustart-Befehl oft scheitern.
+  // A service that is currently crashing often makes the restart command fail.
   const problem = await restartAndWait({ lenient: !canRollBack });
   if (!problem) {
     await setSetting("config.restartPending", false);
@@ -536,12 +543,12 @@ async function swap(
   );
 }
 
-/** Woran der letzte Start gescheitert ist. null: nicht bekannt. */
+/** Why the last start failed. null: unknown. */
 export async function crashReason(): Promise<string | null> {
   const logs = await controller()
     .logs?.()
     .catch(() => "");
-  // Nach einem gelungenen Start zählt ein älterer Fehler nicht mehr.
+  // After a successful start, an older error no longer counts.
   const last = logs?.slice(Math.max(0, logs.lastIndexOf("starting headscale")));
   if (!last || !/^Error: /m.test(last)) return null;
   const reason = explain(last);
@@ -558,14 +565,14 @@ export async function crashReason(): Promise<string | null> {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * Startet neu und wartet auf ein stabiles Lebenszeichen. null: alles gut.
- * Mit `lenient` zählt nur das Lebenszeichen: Nach einem Absturz meldet der
- * Neustart-Befehl oft einen Fehler, obwohl der Dienst danach wiederkommt.
+ * Restarts and waits for a stable sign of life. null: all good. With `lenient`
+ * only the sign of life counts: after a crash, the restart command often
+ * reports an error even though the service then comes back.
  */
 export async function restartAndWait({ lenient = false } = {}): Promise<
   string | null
 > {
-  // Unter 60 Sekunden bleiben, sonst gibt ein vorgeschalteter Proxy auf.
+  // Stay below 60 seconds, otherwise a proxy in front gives up.
   const timeoutMs = 25_000;
   const { t } = await getI18n();
   const control = controller();
@@ -581,22 +588,23 @@ export async function restartAndWait({ lenient = false } = {}): Promise<
 
   const deadline = Date.now() + timeoutMs;
   let healthy = 0;
-  // Der alte Prozess kann noch kurz antworten, deshalb zählt erst eine Reihe
-  // guter Antworten.
+  // The old process may still respond briefly, so only a series of good
+  // responses counts.
   await sleep(1000);
   while (Date.now() < deadline) {
     try {
       await http(connection.url)("/health", { timeoutMs: 2000 });
       if (++healthy >= 4) return null;
     } catch (error) {
-      // So antwortet Headscale, wenn es selbst HTTPS spricht. Warten hilft nicht.
+      // This is how Headscale responds when it speaks HTTPS itself. Waiting
+      // does not help.
       if ((error as Error).message.includes("HTTP request to an HTTPS server"))
         return t("errors.nowHttps", { url: connection.url });
       healthy = 0;
     }
     await sleep(500);
   }
-  // Der Grund im Protokoll sagt mehr als ein gescheiterter Neustart-Befehl.
+  // The reason in the log says more than a failed restart command.
   const crash = await crashReason();
   if (crash) return crash;
   if (failure) return failure;
@@ -606,9 +614,9 @@ export async function restartAndWait({ lenient = false } = {}): Promise<
     : t("errors.notBack", { seconds: timeoutMs / 1000, url: connection.url });
 }
 
-// --- Eigene DNS-Namen in einer Datei (ohne Neustart) -----------------------
+// --- Custom DNS names in a file (without restart) --------------------------
 
-/** Übersetzt einen Pfad aus Sicht von Headscale in die Sicht der Oberfläche. */
+/** Translates a path as seen by Headscale into the interface's view. */
 export function localPath(path: string): string {
   const theirs = dirname(headscaleConfigPath());
   const absolute = isAbsolute(path) ? path : join(theirs, path);
@@ -625,7 +633,7 @@ type RecordsState =
       path: string;
       writable: boolean;
       records: DnsRecord[];
-      /** Felder, mit denen Headscale ab 0.30 nicht startet. */
+      /** Fields with which Headscale does not start from 0.30 on. */
       unknownFields: string[];
       error?: string;
     };
@@ -645,7 +653,7 @@ async function readRecords(values: Values): Promise<RecordsState> {
   });
   try {
     const content = await readFile(file, "utf8");
-    // JSON ist gültiges YAML, damit sind alle Formate von 0.30 abgedeckt.
+    // JSON is valid YAML, so this covers all formats of 0.30.
     const parsed = parseRecords(
       content.trim() ? parseDocument(content).toJS() : undefined,
     );
@@ -676,8 +684,8 @@ export const saveRecords = (records: DnsRecord[], actor: string) =>
     const state = await readRecords(values);
     if (state.store !== "file" || !state.writable)
       throw new Error(i18n.t("errors.recordsNotWritable"));
-    // Was schon drinsteht, darf bleiben. Sonst ließe sich von mehreren
-    // unbrauchbaren Einträgen keiner einzeln entfernen.
+    // What is already there may stay. Otherwise, with several unusable records,
+    // none could be removed individually.
     const problem = newRecords(state.records, records)
       .map((record) => checkRecord(record, i18n))
       .find(Boolean);
@@ -689,7 +697,7 @@ export const saveRecords = (records: DnsRecord[], actor: string) =>
     await audit(actor, "dns.records", undefined, String(records.length));
   });
 
-/** Legt die Datei an und liefert die Änderungen, die sie einschalten. */
+/** Creates the file and returns the changes that enable it. */
 export async function prepareRecordsFile(): Promise<Changes> {
   const generation = await currentGeneration();
   const values = readValues(await readConfig(), generation);

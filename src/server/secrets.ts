@@ -27,7 +27,7 @@ function key(): Buffer {
   mkdirSync(env.DATA_DIR, { recursive: true, mode: 0o700 });
   if (!existsSync(keyFile())) {
     try {
-      // "wx": Startet die Oberfläche doppelt, gewinnt genau eine Datei.
+      // "wx": if the interface starts twice, exactly one file wins.
       writeFileSync(keyFile(), randomBytes(32).toString("base64"), {
         mode: 0o600,
         flag: "wx",
@@ -60,8 +60,8 @@ export function decrypt(sealed: string): string {
 }
 
 /**
- * Code für die Ersteinrichtung. Ohne ihn könnte jeder, der die frisch
- * gestartete Oberfläche zuerst findet, das Admin-Konto anlegen.
+ * Code for the initial setup. Without it, anyone who is first to find the
+ * freshly started interface could create the admin account.
  */
 export function setupCode(): string {
   mkdirSync(env.DATA_DIR, { recursive: true, mode: 0o700 });

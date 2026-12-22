@@ -20,7 +20,9 @@ export async function hashPassword(password: string): Promise<string> {
   return `scrypt$${salt.toString("base64")}$${key.toString("base64")}`;
 }
 
-/** Vergleicht auch ohne Konto, damit die Antwortzeit nichts verrät. */
+/**
+ * Compares even without an account, so that the response time reveals nothing.
+ */
 export async function verifyPassword(
   password: string,
   stored: string | null | undefined,

@@ -16,7 +16,7 @@ export type Target = { ports: string[]; rules: string[] } & (
   | { kind: "internet"; via: HsNode[] }
 );
 
-/** Was ein Eintrag wie "group:familie" oder "10.0.0.0/8" umfasst. */
+/** What an entry such as "group:familie" or "10.0.0.0/8" covers. */
 type Match = { nodes: Set<string>; prefixes: Prefix[] };
 
 function matchesUser(reference: string, user: HsUser): boolean {
@@ -104,7 +104,7 @@ function merge(matches: Match[]): Match {
   };
 }
 
-/** "tcp:443" aus grants wird zu "443/tcp". */
+/** "tcp:443" from grants becomes "443/tcp". */
 const portLabel = (entry: string) => {
   const [proto, port] = entry.includes(":") ? entry.split(":") : [null, entry];
   return proto ? `${port}/${proto}` : (port ?? "*");
@@ -272,8 +272,8 @@ function reachability(policy: Policy, net: Network): Reachability {
 }
 
 /**
- * Alles, was `fromId` laut Regeln erreichen darf. Ob ein Gerät gerade online
- * ist, spielt keine Rolle.
+ * Everything `fromId` may reach according to the rules. Whether a device is
+ * currently online does not matter.
  */
 export function reachFrom(
   policy: Policy,
@@ -309,12 +309,12 @@ export const targetName = (t: Target) =>
 export type ReachChange = {
   from: HsNode;
   to: string;
-  /** Ports, leer = kein Zugriff */
+  /** Ports, empty = no access */
   before: string;
   after: string;
 };
 
-/** Was sich für die Geräte ändert, wenn `after` statt `before` gilt. */
+/** What changes for the devices when `after` applies instead of `before`. */
 export function compareReach(
   before: Policy,
   after: Policy,

@@ -119,7 +119,7 @@ export function PeoplePage() {
                 </div>
                 {own.length > 0 ? (
                   <Link
-                    href={`/geraete?suche=${encodeURIComponent(user.name)}`}
+                    href={`/devices?search=${encodeURIComponent(user.name)}`}
                     className="hover:text-primary rounded-md text-right underline-offset-4 hover:underline"
                   >
                     {t("common.devices", { n: own.length })}
@@ -174,7 +174,7 @@ export function PeoplePage() {
           {t.rich("people.ssoHint", {
             link: (c) => (
               <Link
-                href="/einstellungen/anmeldung"
+                href="/settings/oidc"
                 className="text-foreground rounded underline underline-offset-3"
               >
                 {c}
@@ -326,7 +326,7 @@ function RemovePerson({
       onConfirm={async () => {
         if (!user) return;
         try {
-          // Headscale löscht nur Personen ohne Geräte.
+          // Headscale only deletes people without devices.
           for (const { id, name } of nodes)
             await removeNode.mutateAsync({ node: { id, name } });
           await remove.mutateAsync({ user: { id: user.id, name: user.name } });

@@ -7,7 +7,7 @@ import { useDraft } from "../config/draft";
 import { ConfigGate } from "../config/gate";
 import { OptionGroups } from "../config/option-field";
 
-export const BACK = { href: "/einstellungen", label: "nav.settings" } as const;
+export const BACK = { href: "/settings", label: "nav.settings" } as const;
 
 const RELAY_DETAILS = [
   "region_name",
@@ -21,7 +21,7 @@ const RELAY_DETAILS = [
   "add_region_to_map",
 ].map((key) => `derp.server.${key}`);
 
-/** Seite für einen Bereich der config.yaml, der keine eigene Führung braucht. */
+/** Page for a config.yaml section that needs no guidance of its own. */
 export function SectionPage({ section }: { section: Section }) {
   const { t } = useI18n();
   const draft = useDraft();

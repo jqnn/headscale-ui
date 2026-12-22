@@ -1,7 +1,7 @@
 /**
- * Einheitliches Modell für die Oberfläche. Die beiden API-Generationen von
- * Headscale (/api/v1 bis 0.29, /api/headscale/v0 ab 0.30) werden darauf
- * abgebildet, damit keine Seite wissen muss, mit welcher sie spricht.
+ * Uniform model for the interface. The two API generations of Headscale
+ * (/api/v1 up to 0.29, /api/headscale/v0 from 0.30 on) are mapped to it, so
+ * that no page has to know which one it is talking to.
  */
 export type Generation = "0.29" | "0.30";
 
@@ -17,13 +17,13 @@ export type HsNode = {
   created: string;
   expiry: string | null;
   expired: boolean;
-  /** null bei Geräten, die über Tags statt über eine Person laufen. */
+  /** null for devices that run through tags instead of a person. */
   owner: HsUserRef | null;
   tags: string[];
   advertisedRoutes: string[];
   enabledRoutes: string[];
   registerMethod: "authKey" | "cli" | "oidc" | "";
-  /** Nur ab 0.30 bekannt. */
+  /** Only known from 0.30 on. */
   os: string | null;
   clientVersion: string | null;
   updateAvailable: boolean;

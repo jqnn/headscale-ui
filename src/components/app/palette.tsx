@@ -22,7 +22,9 @@ import { NodeIcon } from "../nodes/node-icon";
 import { Avatar } from "./avatar";
 import { NAV, SETTINGS_PAGES } from "./nav";
 
-/** Jedes Wort muss so vorkommen. Treffer am Wortanfang stehen oben. */
+/**
+ * Every word must occur as typed. Matches at the start of a word come first.
+ */
 function match(value: string, search: string, keywords: string[] = []): number {
   const name = value.toLowerCase();
   const all = `${name} ${keywords.join(" ").toLowerCase()}`;
@@ -32,7 +34,7 @@ function match(value: string, search: string, keywords: string[] = []): number {
   return name.startsWith(first) ? 1 : name.includes(first) ? 0.7 : 0.4;
 }
 
-/** Suche über Geräte, Personen, Seiten und jede einzelne Einstellung. */
+/** Search across devices, people, pages and every single setting. */
 export function Palette({
   open,
   onOpenChange,
@@ -69,7 +71,7 @@ export function Palette({
                 key={n.id}
                 value={`${n.name} device-${n.id}`}
                 keywords={[...n.addresses, ...n.tags, n.owner?.name ?? ""]}
-                onSelect={() => go(`/geraete?geraet=${n.id}`)}
+                onSelect={() => go(`/devices?device=${n.id}`)}
               >
                 <NodeIcon node={n} />
                 {n.name}
@@ -82,7 +84,7 @@ export function Palette({
             ))}
             <CommandItem
               value={t("devices.add")}
-              onSelect={() => go("/geraete?neu=1")}
+              onSelect={() => go("/devices?new=1")}
             >
               <Plus />
               {t("devices.add")}
@@ -95,7 +97,7 @@ export function Palette({
                 value={`${personName(u)} person-${u.id}`}
                 keywords={[u.name, u.email]}
                 onSelect={() =>
-                  go(`/geraete?suche=${encodeURIComponent(u.name)}`)
+                  go(`/devices?search=${encodeURIComponent(u.name)}`)
                 }
               >
                 <Avatar
@@ -135,11 +137,7 @@ export function Palette({
                 key={o.key}
                 value={`${labelOf(o.key, i18n)} ${o.key}`}
                 onSelect={() =>
-                  go(
-                    o.section === "dns"
-                      ? "/dns"
-                      : `/einstellungen/${o.section}`,
-                  )
+                  go(o.section === "dns" ? "/dns" : `/settings/${o.section}`)
                 }
               >
                 <Settings2 />

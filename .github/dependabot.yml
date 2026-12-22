@@ -1,5 +1,5 @@
-# Wartet bei neuen Versionen eine Woche, damit manipulierte Pakete vorher
-# auffallen. Sicherheitsupdates kommen trotzdem sofort.
+# Waits a week before new versions, so that tampered packages are noticed
+# first. Security updates still arrive immediately.
 version: 2
 updates:
   - package-ecosystem: bun

@@ -3,12 +3,13 @@ import type { Translation } from "~/i18n";
 export default {
   errors: {
     notCidr: "{value} is not an address range.",
-    aus: "Sign-in with an identity provider is not set up.",
-    anbieter: "The identity provider did not confirm the sign-in. Try again.",
-    abgelaufen: "The sign-in took too long. Try again.",
-    unbestaetigt:
+    ssoDisabled: "Sign-in with an identity provider is not set up.",
+    ssoRejected:
+      "The identity provider did not confirm the sign-in. Try again.",
+    ssoExpired: "The sign-in took too long. Try again.",
+    emailUnverified:
       "Your email address is not verified with the identity provider.",
-    unbekannt:
+    noAccount:
       "There is no account here for your email address. Ask an admin to create one.",
     personGone: "This person no longer exists.",
     configConflict:
@@ -1267,7 +1268,7 @@ export default {
       title: "Server and HTTPS",
       text: "The address where Headscale can be reached and how connections are protected.",
     },
-    adressen: {
+    addresses: {
       title: "Address ranges",
       text: "The ranges from which new devices get their addresses.",
     },
@@ -1275,7 +1276,7 @@ export default {
       title: "Relays",
       text: "Relays (DERP) pass data along when two devices cannot reach each other directly.",
     },
-    geraete: {
+    devices: {
       title: "Device behavior",
       text: "What applies to all devices once they are in the network.",
     },

@@ -4,8 +4,8 @@ const attempts = new Map<string, { count: number; until: number }>();
 const WINDOW = 10 * 60_000;
 
 /**
- * Bremst das Durchprobieren von Passwörtern. Gezählt wird je Konto statt je
- * Adresse, weil die Adresse hinter einem Proxy fälschbar wäre.
+ * Slows down password guessing. Counted per account instead of per address,
+ * because the address could be forged behind a proxy.
  */
 export function limited(key: string, max = 10): boolean {
   const entry = attempts.get(key);

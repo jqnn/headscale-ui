@@ -192,7 +192,7 @@ function OwnNames() {
   const [editing, setEditing] = useState<OwnName | "new" | null>(null);
 
   const store = draft.state?.file?.records;
-  // Die Umstellung auf eine Datei ist vorgemerkt, aber noch nicht übernommen.
+  // The switch to a file is queued but has not been applied yet.
   const moving = draft.isChanged("dns.extra_records_path");
   const file = store?.store === "file" ? store : null;
   const config = draft.get<unknown>("dns.extra_records");

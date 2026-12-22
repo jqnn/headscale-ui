@@ -7,7 +7,7 @@ import {
   type ParseError,
 } from "jsonc-parser";
 
-/** Zugriffsregeln in HuJSON (JSON mit Kommentaren und Endkommas). */
+/** Access rules in HuJSON (JSON with comments and trailing commas). */
 export type AclRule = {
   action?: string;
   proto?: string;
@@ -43,7 +43,7 @@ export type Policy = {
   [key: string]: unknown;
 };
 
-/** `code` steht in den Texten unter `policyErrors.syntax`. */
+/** `code` is listed in the texts under `policyErrors.syntax`. */
 export type PolicyError = { code: SyntaxCode; line: number; column: number };
 
 const CODES = [
@@ -99,7 +99,7 @@ export const strings = (v: unknown): string[] =>
 
 export type Destination = { target: string; ports: string };
 
-/** Trennt "tag:server:22,443" in Ziel und Ports. */
+/** Splits "tag:server:22,443" into destination and ports. */
 export function splitDst(dst: string): Destination {
   const at = dst.lastIndexOf(":");
   if (at < 0) return { target: dst, ports: "*" };
@@ -113,14 +113,14 @@ export function joinDst({ target, ports }: Destination): string {
 }
 
 export type Rule = {
-  /** z. B. "acls/0" */
+  /** e.g. "acls/0" */
   id: string;
   kind: "acls" | "grants";
   index: number;
   src: string[];
   dst: Destination[];
   proto?: string;
-  /** false: enthält Angaben, die nur in der Textansicht bearbeitbar sind. */
+  /** false: contains details that can only be edited in the text view. */
   simple: boolean;
 };
 
@@ -183,7 +183,7 @@ export function insertAt(text: string, path: JSONPath, value: unknown): string {
 
 export type RuleInput = { src: string[]; dst: Destination[] };
 
-/** Ändert die Regel `id`, oder hängt eine neue an (`id` = null). */
+/** Changes the rule `id`, or appends a new one (`id` = null). */
 export function updateRule(
   text: string,
   id: string | null,
@@ -194,8 +194,8 @@ export function updateRule(
 
   if (kind === "grants") {
     const index = Number(indexText);
-    // Ein grant hat eine Portliste für alle Ziele. Unterschiedliche Ports
-    // werden deshalb zu mehreren grants.
+    // A grant has one list of ports for all destinations. Different ports
+    // therefore become several grants.
     const byPorts = new Map<string, string[]>();
     for (const { target, ports } of input.dst) {
       const key = ports.trim() || "*";
@@ -230,15 +230,15 @@ export function updateRule(
   return insertAt(text, ["acls", policy.acls.length], rule);
 }
 
-/** Ersetzt "mira@" überall, wo es als ganzer Eintrag oder vor Ports steht. */
+/** Replaces "mira@" wherever it is a whole entry or comes before ports. */
 export function renameSelector(text: string, from: string, to: string): string {
   const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return text.replace(new RegExp(`"${escaped}(?=[":])`, "g"), () => `"${to}`);
 }
 
 /**
- * Headscale lehnt Regeln mit Tags ab, die nicht unter tagOwners stehen. Das
- * trifft auch Tags, die ein Gerät längst trägt. Verwendete werden ergänzt.
+ * Headscale rejects rules with tags that are not listed under tagOwners. This
+ * also affects tags that a device has long been carrying. Used ones are added.
  */
 export function defineTags(text: string, tags: string[]): string {
   const { policy } = parsePolicy(text);
@@ -248,7 +248,7 @@ export function defineTags(text: string, tags: string[]): string {
     .reduce((next, tag) => setAt(next, ["tagOwners", tag], []), text);
 }
 
-/** Kommt der Eintrag außerhalb seiner eigenen Definition vor? */
+/** Does the entry occur outside its own definition? */
 export function isUsed(policy: Policy, name: string): boolean {
   const { groups, tagOwners, hosts: _, ...rest } = policy;
   const lists = [

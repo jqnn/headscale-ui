@@ -63,7 +63,7 @@ export function PageHeader({
   );
 }
 
-/** Abschnitt mit Trennlinie; Überschrift links, Aktion rechts. */
+/** Section with a divider; heading on the left, action on the right. */
 export function Section({
   title,
   description,
@@ -101,7 +101,7 @@ export function Section({
   );
 }
 
-/** Leerer Zustand, der sagt, was man als Nächstes tun kann. */
+/** Empty state that says what can be done next. */
 export function Empty({
   title,
   children,

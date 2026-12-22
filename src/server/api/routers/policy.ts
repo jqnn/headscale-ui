@@ -22,7 +22,7 @@ export const policyRouter = createTRPCRouter({
   get: protectedProcedure.query(async () => {
     const client = await headscale();
     const [policy, state] = await Promise.all([client.policy(), readState()]);
-    // Bis 0.29 verrät nur die config.yaml, wo die Regeln liegen.
+    // Up to 0.29, only config.yaml reveals where the rules are stored.
     const mode =
       policy.mode !== "unknown"
         ? policy.mode
@@ -32,8 +32,8 @@ export const policyRouter = createTRPCRouter({
       text: policy.text,
       updated: policy.updated,
       mode,
-      // Ohne eigenen Neustart ginge die Übernahme der Regeln verloren, und das
-      // Netz stünde danach offen.
+      // Without a restart of our own, the transferred rules would be lost and
+      // the network would be open afterwards.
       canSwitch:
         mode === "file" &&
         state.access.state === "ok" &&
@@ -90,7 +90,7 @@ export const policyRouter = createTRPCRouter({
       await audit(ctx.viewer.username, "policy.save");
     }),
 
-  /** Stellt von der Datei auf die Datenbank um und nimmt die Regeln mit. */
+  /** Switches from the file to the database and takes the rules along. */
   moveToDatabase: adminProcedure.mutation(async ({ ctx }) => {
     const [{ text: current }, state] = await Promise.all([
       (await headscale()).policy(),
@@ -111,11 +111,11 @@ export const policyRouter = createTRPCRouter({
     if (result.outcome !== "applied") return result;
     try {
       const client = await headscale();
-      // In der Datenbank können noch alte Regeln liegen.
+      // The database may still contain old rules.
       if (current.trim() || (await client.policy()).text.trim())
         await client.setPolicy(current.trim() ? current : "{}");
     } catch (error) {
-      // Ohne Regeln wäre alles offen, deshalb zurück zur Datei.
+      // Without rules everything would be open, so go back to the file.
       await switchTo("file");
       throw error;
     }

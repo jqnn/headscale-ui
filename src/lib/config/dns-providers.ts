@@ -1,8 +1,8 @@
 import type { MessageKey } from "~/i18n";
 
 /**
- * Anbieter, über die Headscale ab 0.30 Prüfeinträge für Zertifikate anlegt.
- * Namen und Pflichtangaben stammen aus "headscale check config".
+ * Providers through which Headscale creates validation records for certificates
+ * from 0.30 on. Names and required fields come from "headscale check config".
  */
 export type DnsProviderField = {
   key: string;
@@ -126,7 +126,7 @@ export const DNS_PROVIDERS: DnsProvider[] = [
   },
 ];
 
-/** Darf angezeigt werden. Alles Unbekannte gilt als geheim. */
+/** May be displayed. Everything unknown is considered secret. */
 export const PUBLIC_FIELDS = new Set([
   "name",
   ...DNS_PROVIDERS.flatMap((p) =>
@@ -134,7 +134,7 @@ export const PUBLIC_FIELDS = new Set([
   ),
 ]);
 
-/** Beschriftung der ersten Pflichtangabe, die fehlt. */
+/** Label of the first required field that is missing. */
 export function missingField(value: unknown): MessageKey | null {
   const given = (value ?? {}) as Record<string, unknown>;
   const provider = DNS_PROVIDERS.find((p) => p.name === given.name);

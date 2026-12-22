@@ -39,9 +39,9 @@ export function Devices() {
   const { isAdmin } = useDraft();
   const query = api.nodes.list.useQuery(undefined, { refetchInterval: 5000 });
   const nodes = query.data;
-  const [selectedId, select] = useParam("geraet");
-  const [adding, setAdding] = useParam("neu");
-  const [initial] = useParam("suche");
+  const [selectedId, select] = useParam("device");
+  const [adding, setAdding] = useParam("new");
+  const [initial] = useParam("search");
   const [search, setSearch] = useState(initial ?? "");
   const deferred = useDeferredValue(search);
   const wide = useMedia("(min-width: 80rem)");

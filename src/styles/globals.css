@@ -151,7 +151,7 @@
   }
 }
 
-/* Lange Gerätelisten: Der Browser zeichnet nur, was zu sehen ist. */
+/* Long device lists: the browser only renders what is visible. */
 @utility lazy-row {
   content-visibility: auto;
   contain-intrinsic-size: auto 44px;

@@ -5,7 +5,7 @@ import { getI18n } from "~/i18n/server";
 export class HeadscaleError extends Error {
   constructor(
     message: string,
-    /** 0: nicht erreichbar */
+    /** 0: unreachable */
     readonly status: number,
     readonly code?: string,
     readonly details?: Record<string, unknown>,
@@ -97,7 +97,7 @@ export function http(baseUrl: string, apiKey?: string): Http {
   };
 }
 
-/** v1 schreibt "nicht gesetzt" mal als null, mal als Jahr 1. */
+/** v1 writes "not set" sometimes as null, sometimes as year 1. */
 export function time(value: string | null | undefined): string | null {
   if (!value) return null;
   const date = new Date(value);

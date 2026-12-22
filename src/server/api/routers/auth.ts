@@ -85,7 +85,7 @@ export const authRouter = createTRPCRouter({
       await audit(account.username, "account.password", account.username);
     }),
 
-  // --- Konten der Oberfläche -----------------------------------------------
+  // --- Accounts of the interface -------------------------------------------
   accounts: adminProcedure.query(async ({ ctx }) => {
     const accounts = await ctx.db.account.findMany({
       orderBy: { createdAt: "asc" },
@@ -188,7 +188,7 @@ export const authRouter = createTRPCRouter({
       await audit(ctx.viewer.username, "account.delete", account.username);
     }),
 
-  // --- Anmeldung über den Identity Provider --------------------------------
+  // --- Sign-in through the identity provider -------------------------------
   sso: adminProcedure.query(async () => {
     const sso = await getSetting("sso");
     return {

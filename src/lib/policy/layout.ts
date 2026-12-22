@@ -17,14 +17,14 @@ export type MapNode = Spot & {
   group: string;
   kind: "person" | "tag";
 };
-/** Was hinter einem Gerät liegt: ein freigegebenes Netz oder das Internet. */
+/** What lies behind a device: a shared network or the internet. */
 export type MapEdge = Spot & { id: string; label: string; via: HsNode[] };
 export type MapLayout = {
   groups: MapGroup[];
   nodes: MapNode[];
   edges: MapEdge[];
   height: number;
-  /** Breite, die ein Gerät samt Namen einnehmen darf. */
+  /** Width that a device including its name may take up. */
   slot: number;
   edgeSlot: number;
 };
@@ -33,8 +33,8 @@ const SPACE = 54;
 const TITLE = 26;
 
 /**
- * Verteilt Geräte auf Kreise je Person und Tag. Netze und Internet stehen am
- * Rand: rechts, wenn Platz ist, sonst unten.
+ * Arranges devices in circles per person and tag. Networks and the internet are
+ * at the edge: on the right if there is room, otherwise at the bottom.
  */
 export function layoutMap(
   nodes: HsNode[],
@@ -73,7 +73,7 @@ export function layoutMap(
     }),
   );
 
-  // Der Platz für den Namen der Gruppe kommt nach dem Packen dazu.
+  // The space for the group's name is added after packing.
   const inner = root.r + TITLE;
   const room = narrow ? width : width - margin;
   const scale = Math.min(1.15, room / (2 * inner));
