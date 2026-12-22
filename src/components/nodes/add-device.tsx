@@ -34,7 +34,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import type { HsNode } from "~/lib/headscale-types";
+import type { HsNode, HsUser } from "~/lib/headscale-types";
 import { isCidr, isExitRoute } from "~/lib/ip";
 import { offersExit, personName } from "~/lib/nodes";
 import { joinCommand, type JoinOptions } from "~/lib/join";
@@ -43,6 +43,7 @@ import { ChoiceCards } from "../app/choice";
 import { CodeLine } from "../app/copy-button";
 import { FormRow } from "../app/form-dialog";
 import { Notice } from "../app/page";
+import { useCan } from "../app/viewer";
 import { TagPicker } from "../policy/tag-picker";
 import { useTags } from "../policy/use-policy";
 
@@ -59,15 +60,19 @@ const EMPTY: JoinOptions = {
 };
 
 export function AddDevice({
+  self,
   existing,
   onClose,
   onShow,
 }: {
+  /** Only for the own person: then there is no owner to choose. */
+  self?: HsUser;
   existing: HsNode[];
   onClose: () => void;
   onShow: (id: string) => void;
 }) {
   const { t } = useI18n();
+  const can = useCan();
   const [kind, setKind] = useState<Kind>("computer");
   const [step, setStep] = useState<"form" | "command" | "manual">("form");
   const [owner, setOwner] = useState<string>();
@@ -87,8 +92,9 @@ export function AddDevice({
   const createKey = api.keys.createJoin.useMutation();
   const url = status?.publicUrl ?? "";
 
-  const nobody = owner === NOBODY || (owner === undefined && kind === "server");
-  const person = nobody ? undefined : (owner ?? users?.[0]?.id);
+  const nobody =
+    !self && (owner === NOBODY || (owner === undefined && kind === "server"));
+  const person = nobody ? undefined : (self?.id ?? owner ?? users?.[0]?.id);
   const needsPerson = !nobody && users?.length === 0;
   const routes = routesText.split(/[\s,;]+/).filter(Boolean);
   const badRoute = routes.find((r) => !isCidr(r));
@@ -147,7 +153,7 @@ export function AddDevice({
           <DialogTitle>{t("devices.add")}</DialogTitle>
           <DialogDescription>
             {step === "form"
-              ? t("addDevice.stepWhat")
+              ? t(self ? "addDevice.stepWhatSelf" : "addDevice.stepWhat")
               : step === "command"
                 ? t("addDevice.stepCommand")
                 : t("addDevice.stepApp")}
@@ -180,7 +186,7 @@ export function AddDevice({
               ]}
             />
 
-            {needsPerson ? (
+            {self ? null : needsPerson ? (
               <FormRow
                 label={t("addDevice.owner")}
                 htmlFor="new-person"
@@ -249,29 +255,33 @@ export function AddDevice({
                       }
                     />
                   </FormRow>
-                  <FormRow
-                    label={t("addDevice.share")}
-                    htmlFor="routes"
-                    help={
-                      badRoute
-                        ? t("errors.notCidr", { value: badRoute })
-                        : t("addDevice.shareHelp")
-                    }
-                  >
-                    <Input
-                      id="routes"
-                      placeholder="192.168.178.0/24"
-                      aria-invalid={badRoute !== undefined}
-                      value={routesText}
-                      onChange={(e) => setRoutesText(e.target.value)}
-                    />
-                  </FormRow>
-                  <Tick
-                    label={t("addDevice.exitNode")}
-                    help={t("addDevice.exitNodeHelp")}
-                    checked={options.exitNode}
-                    onChange={(exitNode) => set({ exitNode })}
-                  />
+                  {can("routes") && (
+                    <>
+                      <FormRow
+                        label={t("addDevice.share")}
+                        htmlFor="routes"
+                        help={
+                          badRoute
+                            ? t("errors.notCidr", { value: badRoute })
+                            : t("addDevice.shareHelp")
+                        }
+                      >
+                        <Input
+                          id="routes"
+                          placeholder="192.168.178.0/24"
+                          aria-invalid={badRoute !== undefined}
+                          value={routesText}
+                          onChange={(e) => setRoutesText(e.target.value)}
+                        />
+                      </FormRow>
+                      <Tick
+                        label={t("addDevice.exitNode")}
+                        help={t("addDevice.exitNodeHelp")}
+                        checked={options.exitNode}
+                        onChange={(exitNode) => set({ exitNode })}
+                      />
+                    </>
+                  )}
                   <Tick
                     label={t("addDevice.acceptRoutes")}
                     checked={options.acceptRoutes}
@@ -334,7 +344,7 @@ export function AddDevice({
             url={url}
             existing={existing}
             person={person}
-            onPerson={setOwner}
+            onPerson={self ? null : setOwner}
             onClose={onClose}
             onShow={onShow}
           />
@@ -458,6 +468,8 @@ function CommandStep({
 function useArrival(existing: HsNode[], options: JoinOptions | null) {
   const [known] = useState(() => new Set(existing.map((n) => n.id)));
   const utils = api.useUtils();
+  const can = useCan();
+  const mayApprove = can("devices");
   const nodes = api.nodes.list.useQuery(undefined, {
     refetchInterval: 2000,
   }).data;
@@ -479,7 +491,7 @@ function useArrival(existing: HsNode[], options: JoinOptions | null) {
   useEffect(() => {
     if (!node || !options) return;
     const target = { id: node.id, name: node.name };
-    if (!node.approved && !done.current.approved) {
+    if (mayApprove && !node.approved && !done.current.approved) {
       done.current.approved = true;
       approve.mutate(
         { node: target },
@@ -502,7 +514,7 @@ function useArrival(existing: HsNode[], options: JoinOptions | null) {
         { onSuccess: () => utils.nodes.list.invalidate() },
       );
     }
-  }, [node, options, wanted, approve, setRoutes, utils]);
+  }, [node, options, wanted, mayApprove, approve, setRoutes, utils]);
   return node;
 }
 
@@ -550,6 +562,7 @@ function Arrived({
         </span>
         {t("addDevice.arrived", { name: node.name })}
       </p>
+      {!node.approved && <p>{t("device.pendingText")}</p>}
       <DialogFooter>
         <Button variant="outline" onClick={() => onShow(node.id)}>
           {t("addDevice.showDevice")}
@@ -573,7 +586,7 @@ function Manual({
   url: string;
   existing: HsNode[];
   person: string | undefined;
-  onPerson: (id: string) => void;
+  onPerson: ((id: string) => void) | null;
   onClose: () => void;
   onShow: (id: string) => void;
 }) {
@@ -633,7 +646,7 @@ function Manual({
           onChange={(e) => setRequest(e.target.value)}
         />
       </FormRow>
-      {!phone && (
+      {!phone && onPerson && (
         <FormRow label={t("addDevice.owner")} htmlFor="manual-owner">
           <Select value={person ?? ""} onValueChange={onPerson}>
             <SelectTrigger id="manual-owner" className="w-full">

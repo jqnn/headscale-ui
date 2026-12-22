@@ -1,11 +1,11 @@
 import type { Messages } from "~/i18n";
-import type { Generation } from "~/lib/headscale-types";
+import { atLeast, type Generation } from "~/lib/headscale-types";
 
 /**
- * Every setting in config.yaml. `key` is the name from 0.30 on. If it had a
- * different name in 0.29, that is in `v29`; `null` means it does not exist
- * there. The texts are kept per language in `src/i18n/messages` under
- * `options`.
+ * Every setting of config.yaml. `key` is the name from 0.30 on. If it had a
+ * different name up to 0.29, that is in `v29`; `null` means it does not exist
+ * there. `since` and `until` limit what came after 0.27 or was dropped before
+ * 0.30. The texts are in `src/i18n/messages` under `options`, per language.
  */
 export type OptionType =
   | "bool"
@@ -29,11 +29,16 @@ export type Option = {
   section: SectionId;
   group: OptionGroup | null;
   default?: unknown;
-  /** Default in 0.29, if different. */
+  /** Default up to 0.29, if different. */
   default29?: unknown;
+  /** First and last version that knows it. */
+  since?: Generation;
+  until?: Generation;
+  /** Name up to 0.28, if different from 0.29. */
+  v28?: string;
   v29?: string | null;
   v30?: string | null;
-  /** In 0.29 the value means the opposite. */
+  /** Up to 0.29 the value means the opposite. */
   inverted29?: boolean;
   options?: string[];
   placeholder?: string;
@@ -229,6 +234,7 @@ export const OPTIONS: Option[] = [
   },
   {
     key: "oidc.require_verified_email",
+    since: "0.28",
     v29: "oidc.email_verified_required",
     type: "bool",
     default: true,
@@ -305,6 +311,7 @@ export const OPTIONS: Option[] = [
   },
   {
     key: "trusted_proxies",
+    since: "0.29",
     type: "list",
     item: "cidr",
     default: [],
@@ -612,6 +619,7 @@ export const OPTIONS: Option[] = [
   },
   {
     key: "node.expiry",
+    since: "0.29",
     type: "duration",
     default: "0s",
     default29: "0",
@@ -621,6 +629,7 @@ export const OPTIONS: Option[] = [
   },
   {
     key: "node.ephemeral.inactivity_timeout",
+    v28: "ephemeral_node_inactivity_timeout",
     type: "duration",
     default: "30m",
     default29: "120s",
@@ -628,7 +637,25 @@ export const OPTIONS: Option[] = [
     group: "joining",
   },
   {
+    key: "oidc.expiry",
+    until: "0.28",
+    type: "duration",
+    default: "180d",
+    section: "devices",
+    group: "joining",
+    placeholder: "180d",
+  },
+  {
+    key: "randomize_client_port",
+    until: "0.28",
+    type: "bool",
+    default: false,
+    section: "devices",
+    group: "features",
+  },
+  {
     key: "taildrop.enabled",
+    since: "0.28",
     type: "bool",
     default: true,
     section: "devices",
@@ -636,6 +663,7 @@ export const OPTIONS: Option[] = [
   },
   {
     key: "auto_update.enabled",
+    since: "0.29",
     type: "bool",
     default: false,
     section: "devices",
@@ -658,6 +686,7 @@ export const OPTIONS: Option[] = [
   },
   {
     key: "node.routes.ha.probe_interval",
+    since: "0.29",
     type: "duration",
     default: "10s",
     section: "devices",
@@ -666,6 +695,7 @@ export const OPTIONS: Option[] = [
   },
   {
     key: "node.routes.ha.probe_timeout",
+    since: "0.29",
     type: "duration",
     default: "5s",
     section: "devices",
@@ -931,7 +961,17 @@ export const OPTIONS: Option[] = [
     rare: true,
   },
   {
+    key: "tuning.register_cache_cleanup",
+    until: "0.28",
+    type: "duration",
+    default: "20m",
+    section: "system",
+    group: "tuning",
+    rare: true,
+  },
+  {
     key: "tuning.register_cache_max_entries",
+    since: "0.29",
     type: "number",
     default: 1024,
     section: "system",
@@ -940,6 +980,7 @@ export const OPTIONS: Option[] = [
   },
   {
     key: "tuning.node_store_batch_size",
+    since: "0.28",
     type: "number",
     default: 100,
     section: "system",
@@ -948,6 +989,7 @@ export const OPTIONS: Option[] = [
   },
   {
     key: "tuning.node_store_batch_timeout",
+    since: "0.28",
     type: "duration",
     default: "500ms",
     section: "system",
@@ -962,12 +1004,15 @@ export const OPTION: Record<string, Option> = Object.fromEntries(
 
 /** Path in the file, or null if the version does not know the setting. */
 export function pathOf(option: Option, generation: Generation): string | null {
-  const special = generation === "0.29" ? option.v29 : option.v30;
+  if (option.since && !atLeast(generation, option.since)) return null;
+  if (option.until && !atLeast(option.until, generation)) return null;
+  if (option.v28 && !atLeast(generation, "0.29")) return option.v28;
+  const special = generation === "0.30" ? option.v30 : option.v29;
   return special === undefined ? option.key : special;
 }
 
 export function defaultOf(option: Option, generation: Generation): unknown {
-  return generation === "0.29" && option.default29 !== undefined
+  return generation !== "0.30" && option.default29 !== undefined
     ? option.default29
     : option.default;
 }

@@ -4,13 +4,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { access, chown, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
-import { createTwoFilesPatch } from "diff";
 import { parseDocument } from "yaml";
 
 import type { I18n } from "~/i18n";
 import { getI18n } from "~/i18n/server";
 import { writeSummary } from "~/lib/audit-text";
-import type { Generation } from "~/lib/headscale-types";
+import { atLeast, type Generation } from "~/lib/headscale-types";
 import { env } from "~/env";
 import { OPTION, type Option } from "~/lib/config/catalog";
 import {
@@ -27,6 +26,7 @@ import {
   type ConfigProblem,
   type Values,
 } from "~/lib/config/document";
+import { patchOf } from "~/lib/diff";
 import { newRecords, parseRecords, type DnsRecord } from "~/lib/config/records";
 import { needsUpgrade, upgrade } from "~/lib/config/upgrade";
 import { audit } from "~/server/audit";
@@ -96,12 +96,11 @@ async function detectGeneration(): Promise<{
     if (now !== known) await setSetting("headscale.generation", now);
     return { generation: now, unsure: false };
   } catch {
-    // Going back to 0.29 is not possible, because 0.30 restructures the
-    // database.
+    // There is no way back, because newer versions rebuild the database.
     if (known === "0.30") return { generation: known, unsure: false };
     const seen = (await installedVersions()).map(generationOf);
     return {
-      generation: seen.includes("0.30") ? "0.30" : known,
+      generation: seen.reduce((a, b) => (atLeast(b, a) ? b : a), known),
       unsure: seen.length === 0,
     };
   }
@@ -111,15 +110,14 @@ export const currentGeneration = async () =>
   (await detectGeneration()).generation;
 
 const outdated = (text: string, generation: Generation) =>
-  generation === "0.30" && needsUpgrade(text);
+  needsUpgrade(text, generation);
 
 /**
- * The state the interface works with. Under 0.30, a file from 0.29 is treated
- * as already converted; the next time changes are applied, it is written that
- * way too.
+ * The state the interface works with. The file of an older version is treated
+ * as already converted; applying changes then writes it that way, too.
  */
 const modern = (text: string, generation: Generation) =>
-  outdated(text, generation) ? upgrade(text).text : text;
+  outdated(text, generation) ? upgrade(text, generation).text : text;
 
 function analyze(raw: string, generation: Generation, i18n: I18n) {
   const text = modern(raw, generation);
@@ -173,7 +171,7 @@ export async function readState() {
     file: {
       ...file,
       /**
-       * needed: Headscale 0.30 does not start with this file. maybe: this could
+       * needed: Headscale does not start with this file. maybe: This could
        * be the reason why it is not running right now.
        */
       upgrade: outdated
@@ -194,9 +192,9 @@ function build(raw: string, generation: Generation, edit: Edit): string {
     : applyChanges(text, generation, edit.changes);
 }
 
-const summarize = (edit: Edit, upgraded: boolean) =>
+const summarize = (edit: Edit, upgraded: Generation | undefined) =>
   writeSummary({
-    upgraded: upgraded || undefined,
+    upgraded,
     ...(edit.kind === "text"
       ? { manual: true }
       : { changes: Object.keys(edit.changes) }),
@@ -205,10 +203,15 @@ const summarize = (edit: Edit, upgraded: boolean) =>
 const reasonOf = (error: unknown, { t }: I18n) =>
   error instanceof ConfigError ? error.explain(t) : (error as Error).message;
 
-function upgradeNotes(text: string, { t, listing }: I18n): string[] {
-  const { ignored } = upgrade(text);
+function upgradeNotes(
+  text: string,
+  generation: Generation,
+  { t, listing }: I18n,
+): string[] {
+  const { ignored, randomPort } = upgrade(text, generation);
   return [
-    t("errors.upgradeDatabase"),
+    t("errors.upgradeDatabase", { version: generation }),
+    ...(randomPort ? [t("errors.upgradeRandomPort")] : []),
     ...(ignored.length
       ? [
           t("errors.upgradeIgnored", {
@@ -258,7 +261,9 @@ export async function preview(edit: Edit): Promise<Preview> {
     diff: maskedDiff(before, after, i18n),
     problems,
     risks: [
-      ...(outdated(before, generation) ? upgradeNotes(before, i18n) : []),
+      ...(outdated(before, generation)
+        ? upgradeNotes(before, generation, i18n)
+        : []),
       ...new Set(
         changed.flatMap((o) => (o.risk ? i18n.t(`risks.${o.risk}`) : [])),
       ),
@@ -285,18 +290,7 @@ function maskedDiff(before: string, after: string, { t }: I18n): string {
   if (before === after) return "";
   const safe = (text: string) =>
     parseDocument(text).errors.length ? text : redact(text);
-  const patch = createTwoFilesPatch(
-    "config.yaml",
-    "config.yaml",
-    safe(before),
-    safe(after),
-    undefined,
-    undefined,
-    { context: 2 },
-  )
-    .split("\n")
-    .slice(4)
-    .join("\n");
+  const patch = patchOf(safe(before), safe(after));
   return patch.trim() ? patch : ` ${t("errors.secretReplaced")}`;
 }
 
@@ -364,7 +358,13 @@ export const apply = (
       };
 
     const upgraded = outdated(before, generation);
-    return swap(before, after, summarize(edit, upgraded), actor, !upgraded);
+    return swap(
+      before,
+      after,
+      summarize(edit, upgraded ? generation : undefined),
+      actor,
+      !upgraded,
+    );
   });
 
 export const restoreRevision = (id: string, actor: string) =>
@@ -441,7 +441,7 @@ async function checkWithHeadscale(text: string, generation: Generation) {
  * "check config" does not check that file. null: nothing to complain about.
  */
 async function recordsVerdict(text: string, generation: Generation) {
-  if (generation === "0.29") return null;
+  if (generation !== "0.30") return null;
   const path = readValues(text, generation)["dns.extra_records_path"]?.value;
   if (typeof path !== "string" || !path) return null;
   const verdict = await checkRecordsFile(
@@ -460,8 +460,9 @@ export async function restartBlocker(): Promise<string | null> {
   const connection = await getConnection();
   if (!connection) return null;
   const text = await readConfig().catch(() => "");
-  if (outdated(text, await currentGeneration()))
-    return (await getI18n()).t("errors.convertFirst");
+  const generation = await currentGeneration();
+  if (outdated(text, generation))
+    return (await getI18n()).t("errors.convertFirst", { version: generation });
   try {
     await http(connection.url)("/health", { timeoutMs: 2000 });
     const verdict = await recordsVerdict(
@@ -553,7 +554,7 @@ export async function crashReason(): Promise<string | null> {
   if (!last || !/^Error: /m.test(last)) return null;
   const reason = explain(last);
   if (!reason.includes("parsing policy: ")) return reason;
-  if ((await currentGeneration()) === "0.29") return reason;
+  if ((await currentGeneration()) !== "0.30") return reason;
   const values = readValues(await readConfig().catch(() => ""), "0.30");
   if (values["policy.mode"]?.value !== "database") return reason;
   const i18n = await getI18n();
@@ -572,10 +573,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function restartAndWait({ lenient = false } = {}): Promise<
   string | null
 > {
-  // Stay below 60 seconds, otherwise a proxy in front gives up.
-  const timeoutMs = 25_000;
   const { t } = await getI18n();
   const control = controller();
+  const timeoutMs = control.patienceMs;
   let failure: string | null = null;
   try {
     await control.restart();
@@ -626,6 +626,10 @@ export function localPath(path: string): string {
     : join(dirname(env.HEADSCALE_CONFIG_PATH), inside);
 }
 
+/** If the file is elsewhere for the interface, the environment has the path. */
+const recordsFile = (path: string) =>
+  env.HEADSCALE_DNS_RECORDS_PATH ?? localPath(path);
+
 type RecordsState =
   | { store: "config" }
   | {
@@ -641,7 +645,7 @@ type RecordsState =
 async function readRecords(values: Values): Promise<RecordsState> {
   const path = values["dns.extra_records_path"]?.value;
   if (typeof path !== "string" || !path) return { store: "config" };
-  const file = localPath(path);
+  const file = recordsFile(path);
   const { t } = await getI18n();
   const unusable = (error: string): RecordsState => ({
     store: "file",
@@ -659,7 +663,7 @@ async function readRecords(values: Values): Promise<RecordsState> {
     );
     if (!parsed) return unusable(t("errors.recordsNoList", { file }));
     const writable = await access(file, constants.W_OK).then(
-      () => path.endsWith(".json"),
+      () => file.endsWith(".json"),
       () => false,
     );
     return {
@@ -691,7 +695,7 @@ export const saveRecords = (records: DnsRecord[], actor: string) =>
       .find(Boolean);
     if (problem) throw new Error(problem);
     await writeFile(
-      localPath(state.path),
+      recordsFile(state.path),
       JSON.stringify(records, null, 2) + "\n",
     );
     await audit(actor, "dns.records", undefined, String(records.length));
@@ -699,6 +703,9 @@ export const saveRecords = (records: DnsRecord[], actor: string) =>
 
 /** Creates the file and returns the changes that enable it. */
 export async function prepareRecordsFile(): Promise<Changes> {
+  // Only whoever mounted this file knows where Headscale sees it.
+  if (env.HEADSCALE_DNS_RECORDS_PATH)
+    throw new Error((await getI18n()).t("errors.recordsPathByHand"));
   const generation = await currentGeneration();
   const values = readValues(await readConfig(), generation);
   const current = values["dns.extra_records"]?.value;

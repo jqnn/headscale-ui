@@ -6,14 +6,6 @@ import { useState } from "react";
 import { useI18n, type I18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
 import {
   Select,
@@ -22,35 +14,27 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import { Skeleton } from "~/components/ui/skeleton";
-import { Switch } from "~/components/ui/switch";
 import { inDays } from "~/lib/format";
-import { personName, tagName } from "~/lib/nodes";
 import { api } from "~/trpc/react";
-import { Confirm } from "../app/confirm";
-import { CodeLine } from "../app/copy-button";
 import { FormDialog, FormRow } from "../app/form-dialog";
-import { Notice, Page, PageHeader, Section } from "../app/page";
-import { useDraft } from "../config/draft";
+import { Page, PageHeader, Section } from "../app/page";
+import { useCan } from "../app/viewer";
 import { TagPicker } from "../policy/tag-picker";
 import { useTags } from "../policy/use-policy";
+import { JoinKeys } from "./join-keys";
+import {
+  Duration,
+  Rows,
+  SecretDialog,
+  validDays,
+  type Secret,
+} from "./key-parts";
 import { BACK } from "./section-page";
-
-type Secret = {
-  title: string;
-  text: string;
-  values: { label: string; value: string }[];
-};
-type Row = {
-  id: string;
-  title: string;
-  text: string;
-  revoke?: { title: string; text: string; run: () => Promise<unknown> };
-};
 
 export function KeysPage() {
   const { t } = useI18n();
-  const { isAdmin, generation } = useDraft();
+  const can = useCan();
+  const generation = api.status.get.useQuery().data?.generation;
   return (
     <Page>
       <PageHeader
@@ -58,255 +42,18 @@ export function KeysPage() {
         title={t("nav.keys")}
         description={t("keys.text")}
       />
-      {isAdmin ? (
+      {(can("keys") || can("audit")) && <JoinKeys />}
+      {can("audit") && (
         <>
-          <JoinKeys />
-          <ApiKeys />
-          {generation !== "0.29" && <OAuthClients />}
+          <ApiKeys editable={can("admin")} />
+          {generation === "0.30" && <OAuthClients editable={can("admin")} />}
         </>
-      ) : (
-        <Notice>{t("keys.adminOnly")}</Notice>
       )}
     </Page>
   );
 }
 
-const STATE = {
-  used: "keys.used",
-  expired: "keys.expired",
-  revoked: "keys.revoked",
-} as const;
-
-function JoinKeys() {
-  const { t, listing, date } = useI18n();
-  const utils = api.useUtils();
-  const query = api.keys.join.useQuery();
-  const revoke = api.keys.revokeJoin.useMutation({
-    onSuccess: () => utils.keys.join.invalidate(),
-  });
-  const [adding, setAdding] = useState(false);
-  const [secret, setSecret] = useState<Secret | null>(null);
-  const [all, setAll] = useState(false);
-  const keys = query.data ?? [];
-  const valid = keys.filter((k) => k.state === "valid");
-  const old = keys.length - valid.length;
-
-  return (
-    <Section
-      title={t("keys.join")}
-      description={t("keys.joinText")}
-      action={
-        <Button variant="outline" onClick={() => setAdding(true)}>
-          <Plus />
-          {t("keys.create")}
-        </Button>
-      }
-    >
-      <Rows
-        loading={query.isPending}
-        error={query.error?.message}
-        empty={t("keys.none")}
-        rows={(all ? keys : valid).map((k) => {
-          const kind = [
-            k.reusable ? t("keys.reusable") : t("keys.once"),
-            k.ephemeral && t("keys.forEphemeral"),
-          ]
-            .filter(Boolean)
-            .join(", ");
-          const open = k.state === "valid";
-          return {
-            id: k.id,
-            title:
-              k.description ||
-              (k.tags.length
-                ? t("keys.forTags", { tags: listing(k.tags.map(tagName)) })
-                : t("keys.forPerson", {
-                    name: k.user ? personName(k.user) : t("keys.noOne"),
-                  })),
-            text: open
-              ? `${kind}. ${k.expiry ? t("keys.validUntil", { date: date(k.expiry) }) : t("keys.neverExpires")}. ${t("keys.startsWith", { prefix: k.prefix })}`
-              : [
-                  t(STATE[k.state as keyof typeof STATE]),
-                  k.created && t("keys.createdOn", { date: date(k.created) }),
-                ]
-                  .filter(Boolean)
-                  .join(", "),
-            revoke: open
-              ? {
-                  title: t("keys.joinRevokeAsk"),
-                  text: t("keys.joinRevokeText"),
-                  run: () => revoke.mutateAsync({ id: k.id }),
-                }
-              : undefined,
-          };
-        })}
-      />
-      {old > 0 && (
-        <Button
-          variant="ghost"
-          className="mt-2 -ml-3.5"
-          onClick={() => setAll(!all)}
-        >
-          {all ? t("keys.onlyValid") : t("keys.showInvalid", { n: old })}
-        </Button>
-      )}
-      {adding && (
-        <CreateJoinKey
-          onClose={() => setAdding(false)}
-          onCreated={(value) => {
-            void utils.keys.join.invalidate();
-            setSecret({
-              title: t("keys.joinOne"),
-              text: t("keys.copyNow"),
-              values: [{ label: t("keys.one"), value }],
-            });
-          }}
-        />
-      )}
-      <SecretDialog secret={secret} onClose={() => setSecret(null)} />
-    </Section>
-  );
-}
-
-/** Days for which a key is valid. */
-const DURATIONS = [
-  { days: 1, label: "keys.oneDay" },
-  { days: 7, label: "keys.oneWeek" },
-  { days: 30 },
-  { days: 90 },
-  { days: 365, label: "keys.oneYear" },
-] as const;
-
-function Duration({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <FormRow label={t("keys.validFor")} htmlFor="key-duration">
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger id="key-duration" className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {DURATIONS.map((d) => (
-            <SelectItem key={d.days} value={String(d.days)}>
-              {"label" in d ? t(d.label) : t("keys.days", { n: d.days })}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </FormRow>
-  );
-}
-
-const NOBODY = "-";
-
-function CreateJoinKey({
-  onClose,
-  onCreated,
-}: {
-  onClose: () => void;
-  onCreated: (key: string) => void;
-}) {
-  const { t } = useI18n();
-  const users = api.users.list.useQuery().data;
-  const { ensure } = useTags();
-  const { generation } = useDraft();
-  const create = api.keys.createJoin.useMutation();
-  const [owner, setOwner] = useState<string>();
-  const [tags, setTags] = useState<string[]>([]);
-  const [reusable, setReusable] = useState(false);
-  const [ephemeral, setEphemeral] = useState(false);
-  const [days, setDays] = useState("30");
-  const [description, setDescription] = useState("");
-  const person = owner ?? users?.[0]?.id ?? NOBODY;
-  const nobody = person === NOBODY;
-  return (
-    <FormDialog
-      open
-      onOpenChange={onClose}
-      title={t("keys.createJoin")}
-      submit={t("keys.createVerb")}
-      disabled={nobody && !tags.length}
-      onSubmit={async () => {
-        if (nobody) await ensure(tags);
-        const { key } = await create.mutateAsync({
-          userId: nobody ? undefined : person,
-          tags: nobody ? tags : [],
-          reusable,
-          ephemeral,
-          expiry: inDays(Number(days)),
-          description: description || undefined,
-        });
-        onCreated(key);
-      }}
-    >
-      <FormRow label={t("keys.joinOwner")} htmlFor="key-owner">
-        <Select value={person} onValueChange={setOwner}>
-          <SelectTrigger id="key-owner" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {users?.map((u) => (
-              <SelectItem key={u.id} value={u.id}>
-                {personName(u)}
-              </SelectItem>
-            ))}
-            <SelectItem value={NOBODY}>{t("keys.joinNobody")}</SelectItem>
-          </SelectContent>
-        </Select>
-      </FormRow>
-      {nobody && (
-        <FormRow label={t("common.tag")}>
-          <TagPicker value={tags} onChange={setTags} />
-        </FormRow>
-      )}
-      <Duration value={days} onChange={setDays} />
-      {generation !== "0.29" && (
-        <FormRow label={t("keys.note")} htmlFor="key-note">
-          <Input
-            id="key-note"
-            placeholder={t("keys.notePlaceholder")}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </FormRow>
-      )}
-      <div className="flex items-start justify-between gap-6">
-        <label htmlFor="key-reusable">
-          {t("keys.manyDevices")}
-          <span className="text-muted-foreground block text-sm">
-            {t("keys.manyDevicesText")}
-          </span>
-        </label>
-        <Switch
-          id="key-reusable"
-          checked={reusable}
-          onCheckedChange={setReusable}
-        />
-      </div>
-      <div className="flex items-start justify-between gap-6">
-        <label htmlFor="key-ephemeral">
-          {t("keys.ephemeral")}
-          <span className="text-muted-foreground block text-sm">
-            {t("keys.ephemeralText")}
-          </span>
-        </label>
-        <Switch
-          id="key-ephemeral"
-          checked={ephemeral}
-          onCheckedChange={setEphemeral}
-        />
-      </div>
-    </FormDialog>
-  );
-}
-
-function ApiKeys() {
+function ApiKeys({ editable }: { editable: boolean }) {
   const { t, date, ago } = useI18n();
   const utils = api.useUtils();
   const query = api.keys.api.useQuery();
@@ -323,10 +70,12 @@ function ApiKeys() {
       title={t("keys.api")}
       description={t("keys.apiText")}
       action={
-        <Button variant="outline" onClick={() => setAdding(true)}>
-          <Plus />
-          {t("keys.create")}
-        </Button>
+        editable && (
+          <Button variant="outline" onClick={() => setAdding(true)}>
+            <Plus />
+            {t("keys.create")}
+          </Button>
+        )
       }
     >
       <Rows
@@ -346,13 +95,14 @@ function ApiKeys() {
           ]
             .filter(Boolean)
             .join(", "),
-          revoke: k.ours
-            ? undefined
-            : {
-                title: t("keys.apiRevokeAsk"),
-                text: t("keys.apiRevokeText"),
-                run: () => revoke.mutateAsync({ id: k.id, prefix: k.prefix }),
-              },
+          revoke:
+            k.ours || !editable
+              ? undefined
+              : {
+                  title: t("keys.apiRevokeAsk"),
+                  text: t("keys.apiRevokeText"),
+                  run: () => revoke.mutateAsync({ id: k.id, prefix: k.prefix }),
+                },
         }))}
       />
       {adding && (
@@ -362,6 +112,7 @@ function ApiKeys() {
           title={t("keys.createApi")}
           description={t("keys.createApiText")}
           submit={t("keys.createVerb")}
+          disabled={!validDays(days)}
           onSubmit={async () => {
             const { key } = await create.mutateAsync({
               expiry: inDays(Number(days)),
@@ -402,7 +153,7 @@ const scopeText = (scope: string, { t }: I18n) => {
   return read ? t("keys.scopes.read", { scope: label }) : label;
 };
 
-function OAuthClients() {
+function OAuthClients({ editable }: { editable: boolean }) {
   const i18n = useI18n();
   const { t, listing } = i18n;
   const utils = api.useUtils();
@@ -428,18 +179,20 @@ function OAuthClients() {
       title={t("keys.oauth")}
       description={t("keys.oauthText")}
       action={
-        <Button
-          variant="outline"
-          onClick={() => {
-            setDescription("");
-            setScopes({});
-            setTags([]);
-            setAdding(true);
-          }}
-        >
-          <Plus />
-          {t("keys.createClient")}
-        </Button>
+        editable && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              setDescription("");
+              setScopes({});
+              setTags([]);
+              setAdding(true);
+            }}
+          >
+            <Plus />
+            {t("keys.createClient")}
+          </Button>
+        )
       }
     >
       <Rows
@@ -454,11 +207,13 @@ function OAuthClients() {
             text: t("keys.may", {
               scopes: listing(c.scopes.map((s) => scopeText(s, i18n))),
             }),
-            revoke: {
-              title: t("keys.oauthRemoveAsk"),
-              text: t("keys.oauthRemoveText"),
-              run: () => remove.mutateAsync({ id: c.id }),
-            },
+            revoke: editable
+              ? {
+                  title: t("keys.oauthRemoveAsk"),
+                  text: t("keys.oauthRemoveText"),
+                  run: () => remove.mutateAsync({ id: c.id }),
+                }
+              : undefined,
           }))}
       />
       {adding && (
@@ -553,89 +308,5 @@ function OAuthClients() {
       )}
       <SecretDialog secret={secret} onClose={() => setSecret(null)} />
     </Section>
-  );
-}
-
-function Rows({
-  rows,
-  loading,
-  error,
-  empty,
-}: {
-  rows: Row[];
-  loading: boolean;
-  error?: string;
-  empty: string;
-}) {
-  const { t } = useI18n();
-  const [asking, setAsking] = useState<Row | null>(null);
-  if (error) return <Notice tone="error">{error}</Notice>;
-  if (loading) return <Skeleton className="h-14" />;
-  if (!rows.length) return <p className="text-muted-foreground">{empty}</p>;
-  return (
-    <>
-      <ul className="divide-y border-y">
-        {rows.map((row) => (
-          <li key={row.id} className="flex min-h-16 items-center gap-4 py-2.5">
-            <div className="min-w-0 flex-1">
-              <p className="font-medium break-words">{row.title}</p>
-              <p className="text-muted-foreground text-sm break-words">
-                {row.text}
-              </p>
-            </div>
-            {row.revoke && (
-              <Button variant="outline" onClick={() => setAsking(row)}>
-                {t("keys.revoke")}
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
-      <Confirm
-        open={asking !== null}
-        onOpenChange={() => setAsking(null)}
-        title={asking?.revoke?.title ?? ""}
-        confirm={t("keys.revoke")}
-        destructive
-        onConfirm={async () => asking?.revoke?.run()}
-      >
-        {asking?.revoke?.text}
-      </Confirm>
-    </>
-  );
-}
-
-function SecretDialog({
-  secret,
-  onClose,
-}: {
-  secret: Secret | null;
-  onClose: () => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <Dialog open={secret !== null} onOpenChange={(open) => !open && onClose()}>
-      {/* A click outside should not make the key disappear. */}
-      <DialogContent onInteractOutside={(e) => e.preventDefault()}>
-        <DialogHeader>
-          <DialogTitle>{secret?.title}</DialogTitle>
-          <DialogDescription>{secret?.text}</DialogDescription>
-        </DialogHeader>
-        {secret?.values.map((v) => (
-          <div key={v.label} className="space-y-1.5">
-            {secret.values.length > 1 && (
-              <p className="font-medium">{v.label}</p>
-            )}
-            <CodeLine
-              text={v.value}
-              label={t("common.copyItem", { name: v.label })}
-            />
-          </div>
-        ))}
-        <DialogFooter>
-          <Button onClick={onClose}>{t("common.done")}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

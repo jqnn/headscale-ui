@@ -9,22 +9,20 @@ export default {
     ssoExpired: "The sign-in took too long. Try again.",
     emailUnverified:
       "Your email address is not verified with the identity provider.",
-    noAccount:
-      "There is no account here for your email address. Ask an admin to create one.",
+    noAccount: "There is no account for you here. Ask an admin to create one.",
     personGone: "This person no longer exists.",
     configConflict:
       "The config.yaml has been changed elsewhere in the meantime. Reload the page and try again.",
     policyRejectedFix:
       "They are in the database. Stop Headscale and fix them on the server:",
     signIn: "Please sign in.",
-    viewOnly: "Your account may only view, not change anything.",
     email: "This is not an email address.",
     tooManyTries: "Too many attempts. Wait 10 minutes.",
     badLogin: "Username or password is wrong.",
     badCurrentPassword: "The current password is wrong.",
     passwordOrEmail: "The account needs a password or an email address.",
     accountTaken: "The username or email address is already taken.",
-    ownRole: "You cannot remove your own admin rights.",
+    ownRole: "You cannot change your own role.",
     emailTaken: "This email address already belongs to another account.",
     ownAccount: "You cannot remove your own account.",
     noHeadscaleSso: "No identity provider is set up in Headscale yet.",
@@ -64,14 +62,14 @@ export default {
       "The provider calls itself {issuer}. Enter exactly this address.",
     providerSilent: "Nothing responds at {issuer}.",
     upgradeDatabase:
-      "Headscale 0.30 converts the database on its first start. After that, there is no way back to 0.29. Back up the database first if you have not done so yet.",
+      "Headscale {version} converts the database on its first start. After that you cannot go back to the old version. Back up the database first if you have not done so.",
     upgradeIgnored:
       "Headscale does not know {names}. {n, plural, one {It} other {They}} had no effect before either and will be dropped.",
     secretReplaced: "A secret is being replaced.",
     badRecord:
       "Headscale would no longer start because one of your own names is not valid. Under “Names & DNS” you can see which one.",
     convertFirst:
-      "Convert the config.yaml to Headscale 0.30 first. It does not start with the old file.",
+      "Convert the config.yaml to Headscale {version} first. It does not start with the old file.",
     oldFailsToo:
       "The old config.yaml is back, but Headscale does not start with it either: {reason}",
     policyRejected: "Headscale rejects the stored access rules:",
@@ -88,8 +86,8 @@ export default {
     noRestart: "Nothing is set up for restarting.",
     dockerTimeout: "Docker does not respond in time.",
     dockerAccess:
-      "No access to {socketPath}. The user of this UI needs permissions for the Docker socket.",
-    dockerSocket: "The Docker socket {socketPath} cannot be reached.",
+      "No access to {socketPath}. The user running the interface needs permission for the Docker socket.",
+    dockerSocket: "Docker cannot be reached at {socketPath}.",
     dockerContainer: "Docker does not know a container named {container}.",
     notConnected: "Headscale is not connected yet.",
     noAnswer: "Headscale does not respond at {url}.",
@@ -102,6 +100,28 @@ export default {
     updateRejectedWhy: "The device rejects the update: {reason}",
     updateRejected: "The device rejects the update.",
     needs30: "This only works from Headscale 0.30.",
+    keyNeedsPerson:
+      "Up to version 0.27, every key needs a person. Add one first.",
+    noPolicyCheck:
+      "This version of Headscale only checks rules when you save them. It rejects invalid ones.",
+    upgradeRandomPort:
+      'Random WireGuard ports are turned on and now belong in the access rules. Add "randomizeClientPort": true there if you want to keep them.',
+    notAllowed: "Your account does not have permission to do that.",
+    providerShared:
+      "Accounts of this interface also sign in through this provider, so only an admin can change it.",
+    personTaken: "This person already belongs to the account {name}.",
+    noEndSession:
+      "The provider does not name a sign-out address. Enter it under “Addresses by hand” or turn off signing out.",
+    ssoDenied:
+      "Headscale does not let you into the network, so you cannot sign in here either. Ask an admin.",
+    dockerForbidden:
+      "The Docker proxy {address} refuses this call. It must at least allow restarting containers.",
+    dockerLabel:
+      "{n, plural, =0 {No container has} other {# containers have}} the label {label}. It must be exactly one.",
+    noProcess:
+      "No running Headscale is visible to the interface. Both must run in the same pod, with shareProcessNamespace: true.",
+    recordsPathByHand:
+      "HEADSCALE_DNS_RECORDS_PATH is set, but dns.extra_records_path is missing from config.yaml. Enter the path at which Headscale sees the same file.",
   },
   common: {
     cancel: "Cancel",
@@ -219,19 +239,21 @@ export default {
     otherProvider:
       "You change the details for {name} <link>in the config.yaml</link>.",
     upgradeView: "View conversion",
-    upgradeTitle: "The config.yaml does not fit Headscale 0.30 yet",
+    upgradeTitle: "The config.yaml does not fit Headscale {version} yet",
     upgradeText:
-      "Headscale does not start with it because many settings now have different names. The conversion keeps your values and comments.",
+      "Headscale does not start with it because settings were renamed or removed. The conversion keeps your values and comments.",
     upgradeReadonly:
       "Headscale does not start with it. This UI needs write access to the file to convert it.",
     upgradeViewer:
       "Headscale does not start with it. An admin can convert it here.",
     upgradeFirst: "You have to change something first:",
     editText: "Edit as text",
-    upgradeYes: "Yes, to 0.30",
+    upgradeYes: "Yes, to {version}",
     upgradeQuestion: "Did you just update Headscale?",
     upgradeQuestionText:
-      "From version 0.30 it only starts again once the config.yaml is converted.",
+      "New versions often do not start until the config.yaml has been converted.",
+    moveUp: "Move {name} up",
+    moveDown: "Move {name} down",
   },
   device: {
     online: "Online",
@@ -280,6 +302,23 @@ export default {
     tagsWarning:
       "With a tag, the device no longer belongs to anyone personally, for example because it is a server for everyone. Rules for a person then no longer apply. The only way back is to sign the device in again.",
     tagRequired: "At least one tag has to stay.",
+    id: "ID",
+    hostname: "Name reported by the device",
+    joined: "Joined",
+    lastSeen: "Last online",
+    now: "Now",
+    validUntil: "Sign-in valid until",
+    forever: "Forever",
+    joinedBy: "Joined via",
+    methods: {
+      authKey: "Join key",
+      cli: "Manual registration",
+      oidc: "Identity provider",
+      unknown: "Unknown",
+    },
+    nodeKey: "Node key",
+    machineKey: "Machine key",
+    technical: "Technical details",
   },
   devices: {
     headline:
@@ -299,6 +338,33 @@ export default {
     updateBadge: "Update",
     neverOnline: "never online",
     loading: "Loading devices",
+    filterPerson: "Person",
+    filterStatus: "Status",
+    filterRoutes: "Sharing",
+    filterButton: "Filter",
+    any: "Any",
+    noMatchFilter: "No device matches this filter",
+    noVersion: "Version unknown",
+    sort: "Sort",
+    sortGroups: "By person and tag",
+    sorts: {
+      name: "Name",
+      ip: "IP address",
+      version: "Oldest version first",
+      seen: "Last online",
+    },
+    statuses: {
+      online: "Online",
+      offline: "Offline",
+      expired: "Signed out",
+      pending: "Waiting for approval",
+      update: "Update available",
+    },
+    routeKinds: {
+      exit: "Exit node",
+      subnet: "Shares a network",
+      waiting: "Sharing not allowed yet",
+    },
   },
   groups: {
     ownersToo: "It may also be assigned by: {names}.",
@@ -388,6 +454,15 @@ export default {
     special: "With special details that you edit in the text",
     sentence: "<src></src> may access <dst></dst>",
     onlyProto: ", {proto} only",
+    proto: "Protocol",
+    protoAny: "All common ones",
+    protoNoPorts: "{proto} has no ports, so there are no services to choose.",
+    via: "Only through devices with this tag",
+    viaHelp:
+      "Decides which exit node or which device sharing a network is used. If you choose none, Tailscale picks one.",
+    viaBad:
+      "This only works for the internet and shared networks, not for “{target}”.",
+    onlyVia: ", through {tags}",
   },
   policyText: {
     sampleComment: 'People end with @, for example "mira@"',
@@ -399,11 +474,12 @@ export default {
     saved: "Rules saved.",
     check: "Check",
     undo: "Undo",
+    reviewTitle: "Save the rules?",
   },
   accounts: {
     ssoUseShared: "Use the same provider as Headscale",
     title: "Access to this UI",
-    text: "Who may open this UI. This has nothing to do with the people in the network.",
+    text: "Who can open this interface, and what they can do in it.",
     passwordChanged: "Password changed. Other devices are now signed out.",
     yourPassword: "Your password",
     noPassword:
@@ -416,15 +492,13 @@ export default {
     accounts: "Accounts",
     add: "Create account",
     you: "(you)",
-    mayEdit: "May change everything",
-    mayView: "May only view",
     lastLogin: "last signed in {when}",
     neverLoggedIn: "never signed in",
     removeAsk: "Remove account {name}?",
     removeText:
       "The account is signed out immediately. Devices and people in the network stay.",
     changeAccount: "Change account {name}",
-    role: "Permissions",
+    role: "Role",
     keepPassword: "Leave empty to keep the current one.",
     passwordHelp:
       "At least 10 characters. Can stay empty if the account only signs in with the identity provider.",
@@ -453,6 +527,46 @@ export default {
     changeConnection: "Change connection",
     apiKey: "API key",
     apiKeyHelp: "Leave empty and this UI creates one itself.",
+    isPerson: "belongs to {name}",
+    person: "Person on the network",
+    personHelp:
+      "The account manages this person’s devices. If the email address matches, they are linked automatically.",
+    handOver: "Make owner",
+    handOverAsk: "Make {name} the owner?",
+    handOverText:
+      "You become an admin. Only the new owner can give it back to you.",
+    gravatar: "Profile pictures from Gravatar",
+    gravatarText:
+      "For everyone whose identity provider sends no picture. Your browser asks gravatar.com and sends a checksum of the email address.",
+    ssoTextAuto:
+      "Anyone without an account gets one with the role {role} when they first sign in.",
+    keepSecret:
+      "Leave empty to keep the current one. With file:/path it is read from a file.",
+    secretHelp: "With file:/path it is read from a file.",
+    autoCreate: "Create accounts automatically",
+    autoCreateShared: "For everyone Headscale lets into the network.",
+    autoCreateOwn: "For everyone who can sign in with this provider.",
+    defaultRole: "Role for new accounts",
+    roleClaim: "Take the role from the provider (optional)",
+    roleClaimHelp:
+      "Name of the claim that holds the role: admin, network, it, auditor, viewer or member. A list works too. The role is set again at every sign-in.",
+    signOutToo: "Sign out of the provider too",
+    signOutTooHelp: "Signing out here also ends the session at the provider.",
+    scope: "Scopes (optional)",
+    scopeHelp: "Separated by spaces. Must include openid.",
+    params: "Extra parameters (optional)",
+    paramsHelp:
+      "Sent to the provider’s sign-in page, for example prompt with select_account.",
+    endpoints: "Endpoints by hand (optional)",
+    endpointsHelp:
+      "Only needed if the provider does not announce them correctly.",
+    endpoint: {
+      authorization: "Sign-in (authorization)",
+      token: "Token",
+      userinfo: "User information (userinfo)",
+      jwks: "Keys (JWKS)",
+      endSession: "Sign-out (end session)",
+    },
   },
   keys: {
     noOne: "nobody",
@@ -475,7 +589,6 @@ export default {
     },
     may: "May: {scopes}",
     text: "Every key is only shown in full once, when it is created.",
-    adminOnly: "Only accounts with admin rights see keys.",
     used: "Used",
     expired: "Expired",
     revoked: "Revoked",
@@ -538,6 +651,18 @@ export default {
     newDeviceTags: "Tags for new devices",
     newDeviceTagsHelp: "Devices added by this client get one of these tags.",
     revoke: "Revoke",
+    allPeople: "Everyone",
+    withTag: "With a tag",
+    kind: "Kind",
+    allKinds: "All kinds",
+    kinds: {
+      once: "Single use",
+      reusable: "Reusable",
+      ephemeral: "Ephemeral devices",
+    },
+    custom: "Another period",
+    customDays: "Days",
+    customHelp: "In days, from 1 to {max, number}.",
   },
   system: {
     restart: "Restart",
@@ -565,8 +690,6 @@ export default {
     mainNav: "Main navigation",
     shortcut: "Ctrl K",
     accountOf: "Account {username}",
-    adminAccount: "Admin account",
-    viewerAccount: "View-only account",
     accountPassword: "Account and password",
     themeSystem: "Same as device",
     themeLight: "Light",
@@ -722,6 +845,7 @@ export default {
     appSsoHelp:
       "If you sign in with an identity provider, leave this empty. The device then appears on its own.",
     choosePerson: "Choose a person",
+    stepWhatSelf: "What kind of device is it?",
   },
   attention: {
     wantsIn: "<name></name> wants to join the network",
@@ -768,6 +892,10 @@ export default {
       "{names} {n, plural, one {loses} other {lose}} access immediately and {n, plural, one {has} other {have}} to be added again.",
     removeTextEmpty:
       "This person has no devices. Their join keys are removed too.",
+    changeGroups: "Change groups",
+    groupsOf: "Groups of {name}",
+    newGroup: "New group, for example family",
+    lastSeen: "last online {when}",
   },
   access: {
     description: "Who may reach what in your network.",
@@ -841,6 +969,12 @@ export default {
     checkText:
       "Regularly asks for a new sign-in with your identity provider. Without one, you confirm on the server with headscale auth approve.",
     removed: "SSH rule removed.",
+    period: "How often?",
+    periodHelp: "For example 90m or 36h. At least 1m, at most 168h.",
+    periodAlways: "for every connection",
+    periodDays: "{n, plural, one {once a day} other {every # days}}",
+    periodHours: "{n, plural, one {every hour} other {every # hours}}",
+    periodMinutes: "{n, plural, one {every minute} other {every # minutes}}",
   },
   tags: {
     new: "New tag",
@@ -1026,6 +1160,10 @@ export default {
         help: "openid has to be included.",
       },
       extra_params: { label: "Additional parameters" },
+      expiry: {
+        label: "Sign-in through the provider is valid for",
+        help: "After that, the device has to sign in again. 0 means it never expires.",
+      },
     },
     server_url: {
       label: "Public address",
@@ -1261,6 +1399,11 @@ export default {
       register_cache_max_entries: { label: "Joins open at the same time" },
       node_store_batch_size: { label: "Device changes per step" },
       node_store_batch_timeout: { label: "Wait at most" },
+      register_cache_cleanup: { label: "Clean up pending sign-ins" },
+    },
+    randomize_client_port: {
+      label: "Random port for WireGuard",
+      help: "Helps with some firewalls that have trouble with the fixed port 41641.",
     },
   },
   sections: {
@@ -1477,6 +1620,7 @@ export default {
       new: "{from} {n, plural, one {reaches} other {reach}} {to} via {ports}",
       newAll: "{from} {n, plural, one {reaches} other {reach}} {to}",
     },
+    allOf: "everything over {proto}",
   },
   audit: {
     login: "signed in",
@@ -1512,10 +1656,62 @@ export default {
     ssoOff: "turned off sign-in to this UI with the identity provider",
     userCreate: "created {target}",
     summary: {
-      upgraded: "Converted to Headscale 0.30",
+      upgraded: "Converted to Headscale {version}",
       manual: "config.yaml edited by hand",
       oidcRemoved: "Removed sign-in with identity provider",
       restored: "Restored the version before “{summary}”",
     },
+    accountJoin: "signed in for the first time through {how}",
+    accountOwner: "made {target} the owner",
+  },
+  start: {
+    title: "My devices",
+    greeting: "Hello {name}",
+    text: "Your devices on the network, and the keys that let new ones join.",
+    unlinked: "Your account is not linked to a person on the network yet",
+    unlinkedText:
+      "Ask an admin to link your account to your person. Your devices will then show up here.",
+    unlinkedAdmin:
+      "Under “Settings, Access”, choose the person for your account. Your devices will then show up here.",
+    emptyText: "Add your computer or your phone.",
+    signInAgain: "sign in again on {date}",
+  },
+  roles: {
+    owner: {
+      name: "Owner",
+      text: "Can do everything and can hand over ownership. There is exactly one.",
+    },
+    admin: { name: "Admin", text: "Can change everything except the owner." },
+    network: {
+      name: "Network",
+      text: "Manages access rules, DNS, address ranges, relays, tags and shared networks. Does not manage devices or people.",
+    },
+    it: {
+      name: "IT",
+      text: "Manages devices, people, accounts, keys and how devices sign in. Can only view access rules and DNS.",
+    },
+    auditor: {
+      name: "Auditor",
+      text: "Sees everything, including history, keys and accounts, and changes nothing.",
+    },
+    viewer: {
+      name: "Viewer",
+      text: "Sees devices, people, rules and settings, and changes nothing.",
+    },
+    member: {
+      name: "Member",
+      text: "Sees and manages only their own devices and keys.",
+    },
+  },
+  editor: {
+    find: "Find and replace",
+    format: "Format",
+    caseSensitive: "Match case",
+    matches: "{at, number} of {n, number}",
+    noMatch: "None",
+    previous: "Previous match",
+    next: "Next match",
+    replaceWith: "Replace with",
+    replaceAll: "Replace all",
   },
 } satisfies Translation;

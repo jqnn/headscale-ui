@@ -16,6 +16,8 @@ export const SERVICES = [
   { id: "dns", ports: "53" },
 ] as const;
 
+export const protoName = (proto: string) => proto.toUpperCase();
+
 export function portsText(
   ports: string | string[],
   { t, listing }: I18n,
@@ -32,6 +34,11 @@ export function portsText(
     names.push(t(`policy.services.${id}`));
     parts.forEach((p) => left.delete(p));
   }
+  for (const entry of left)
+    if (entry.startsWith("*/")) {
+      names.push(t("policy.allOf", { proto: protoName(entry.slice(2)) }));
+      left.delete(entry);
+    }
   const rest = [...left];
   if (rest.length)
     names.push(t("policy.ports", { n: rest.length, ports: rest.join(", ") }));

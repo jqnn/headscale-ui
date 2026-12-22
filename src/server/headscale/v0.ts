@@ -27,6 +27,8 @@ type V0Node = {
   id: string;
   name: string;
   hostname: string;
+  nodeKey: string;
+  machineKey: string;
   addresses: string[];
   connectedToControl: boolean;
   lastSeen: string | null;
@@ -97,6 +99,8 @@ export function v0Client(http: Http, version: string): HeadscaleClient {
         id: n.id,
         name: n.name,
         hostname: n.hostname,
+        nodeKey: n.nodeKey,
+        machineKey: n.machineKey,
         addresses: n.addresses,
         online: n.connectedToControl,
         lastSeen: time(n.lastSeen),
@@ -131,12 +135,31 @@ export function v0Client(http: Http, version: string): HeadscaleClient {
     async deleteNode(id) {
       await send("DELETE", `/nodes/${id}`);
     },
-    async registerNode(authId, user) {
+    async registerNode(authId, user, approve) {
+      // Headscale always approves devices added by hand right away. Whoever is
+      // not allowed to approve must not be able to bypass approval like this.
+      const mustWait =
+        !approve &&
+        (
+          await http<{ devicesApprovalOn: boolean }>(
+            "/api/v2/tailnet/-/settings",
+          )
+        ).devicesApprovalOn;
+      const approved = mustWait
+        ? (await all<V0Node>("/nodes", "nodes")).filter((n) => n.approved)
+        : [];
       const node = await send<V0Node>(
         "POST",
         `/auth-requests/${encodeURIComponent(authId)}/register`,
         { userId: user.id },
       );
+      if (mustWait && !approved.some((n) => n.id === node.id))
+        try {
+          await send("PUT", `/nodes/${node.id}/approval`, { approved: false });
+        } catch (error) {
+          await send("DELETE", `/nodes/${node.id}`);
+          throw error;
+        }
       return node.name;
     },
     async approveNode(id) {
@@ -219,8 +242,6 @@ export function v0Client(http: Http, version: string): HeadscaleClient {
       const { key } = await send<{ key: string }>("POST", "/auth-keys", {
         ...input,
         ...(tags?.length ? { tags } : { userId }),
-        // Whoever issues a key here has thereby approved the device.
-        preapproved: true,
       });
       return key;
     },

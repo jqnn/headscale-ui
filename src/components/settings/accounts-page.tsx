@@ -1,6 +1,6 @@
 "use client";
 
-import { MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
+import { Crown, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -22,22 +22,25 @@ import {
 } from "~/components/ui/select";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Switch } from "~/components/ui/switch";
-import { HIDDEN } from "~/lib/config/document";
+import { personName } from "~/lib/nodes";
+import { assignable, type Role } from "~/lib/roles";
 
 import { api, type RouterOutputs } from "~/trpc/react";
 import { Avatar } from "../app/avatar";
 import { Confirm } from "../app/confirm";
-import { CodeLine } from "../app/copy-button";
 import { FormDialog, FormRow } from "../app/form-dialog";
 import { Page, PageHeader, Section } from "../app/page";
-import { useDraft } from "../config/draft";
+import { useCan, useViewer } from "../app/viewer";
+import { OwnPassword } from "./own-password";
+import { RoleSelect } from "./role-select";
 import { BACK } from "./section-page";
+import { Sso } from "./sso";
 
 type Account = RouterOutputs["auth"]["accounts"][number];
 
 export function AccountsPage() {
   const { t } = useI18n();
-  const { isAdmin } = useDraft();
+  const can = useCan();
   return (
     <Page>
       <PageHeader
@@ -46,10 +49,11 @@ export function AccountsPage() {
         description={t("accounts.text")}
       />
       <OwnPassword />
-      {isAdmin && (
+      {(can("accounts") || can("audit")) && <Accounts />}
+      {can("admin") && (
         <>
-          <Accounts />
           <Sso />
+          <Pictures />
           <Connection />
         </>
       )}
@@ -57,109 +61,40 @@ export function AccountsPage() {
   );
 }
 
-function OwnPassword() {
-  const { t } = useI18n();
-  const me = api.auth.me.useQuery().data;
-  const utils = api.useUtils();
-  const change = api.auth.changePassword.useMutation({
-    onSuccess: () => {
-      toast.success(t("accounts.passwordChanged"));
-      return utils.auth.me.invalidate();
-    },
-  });
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ current: "", next: "" });
-  return (
-    <Section
-      title={t("accounts.yourPassword")}
-      description={
-        me && !me.hasPassword
-          ? t("accounts.noPassword")
-          : t("accounts.signedInAs", { name: me?.username ?? "" })
-      }
-      action={
-        <Button
-          variant="outline"
-          onClick={() => {
-            setForm({ current: "", next: "" });
-            setOpen(true);
-          }}
-        >
-          {me && !me.hasPassword
-            ? t("accounts.setPassword")
-            : t("accounts.changePassword")}
-        </Button>
-      }
-    >
-      <FormDialog
-        open={open}
-        onOpenChange={setOpen}
-        title={t("accounts.changePassword")}
-        submit={t("common.change")}
-        disabled={form.next.length < 10}
-        onSubmit={() => change.mutateAsync(form)}
-      >
-        {me?.hasPassword && (
-          <FormRow
-            label={t("accounts.currentPassword")}
-            htmlFor="current-password"
-          >
-            <Input
-              id="current-password"
-              type="password"
-              autoComplete="current-password"
-              value={form.current}
-              onChange={(e) => setForm({ ...form, current: e.target.value })}
-            />
-          </FormRow>
-        )}
-        <FormRow
-          label={t("accounts.newPassword")}
-          htmlFor="new-password"
-          help={t("common.passwordHint")}
-        >
-          <Input
-            id="new-password"
-            type="password"
-            autoComplete="new-password"
-            value={form.next}
-            onChange={(e) => setForm({ ...form, next: e.target.value })}
-          />
-        </FormRow>
-      </FormDialog>
-    </Section>
-  );
-}
-
 function Accounts() {
   const { t, ago } = useI18n();
   const utils = api.useUtils();
-  const me = api.auth.me.useQuery().data;
+  const me = useViewer();
+  const can = useCan();
   const query = api.auth.accounts.useQuery();
   const remove = api.auth.deleteAccount.useMutation({
     onSuccess: () => utils.auth.accounts.invalidate(),
   });
+  const handOver = api.auth.transferOwnership.useMutation();
   const [editing, setEditing] = useState<Account | "new" | null>(null);
   const [removing, setRemoving] = useState<Account | null>(null);
+  const [heir, setHeir] = useState<Account | null>(null);
   return (
     <Section
       title={t("accounts.accounts")}
       action={
-        <Button variant="outline" onClick={() => setEditing("new")}>
-          <Plus />
-          {t("accounts.add")}
-        </Button>
+        can("accounts") && (
+          <Button variant="outline" onClick={() => setEditing("new")}>
+            <Plus />
+            {t("accounts.add")}
+          </Button>
+        )
       }
     >
       {!query.data && <Skeleton className="h-14" />}
       <ul className="divide-y">
         {query.data?.map((a) => (
           <li key={a.id} className="flex items-center gap-4 py-3">
-            <Avatar name={a.username} />
+            <Avatar name={a.name ?? a.username} src={a.picture} />
             <div className="min-w-0 flex-1">
               <p className="font-medium">
                 {a.username}
-                {a.id === me?.id && (
+                {a.id === me.id && (
                   <span className="text-muted-foreground">
                     {" "}
                     {t("accounts.you")}
@@ -168,9 +103,9 @@ function Accounts() {
               </p>
               <p className="text-muted-foreground text-sm">
                 {[
-                  a.role === "admin"
-                    ? t("accounts.mayEdit")
-                    : t("accounts.mayView"),
+                  t(`roles.${a.role}.name`),
+                  a.person &&
+                    t("accounts.isPerson", { name: personName(a.person) }),
                   a.email,
                   a.lastLoginAt
                     ? t("accounts.lastLogin", { when: ago(a.lastLoginAt) })
@@ -180,39 +115,47 @@ function Accounts() {
                   .join(", ")}
               </p>
             </div>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t("common.editItem", { name: a.username })}
-                >
-                  <MoreHorizontal />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => setEditing(a)}>
-                  <Pencil />
-                  {t("common.change")}
-                </DropdownMenuItem>
-                {a.id !== me?.id && (
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onSelect={() => setRemoving(a)}
+            {can("accounts") && a.editable && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t("common.editItem", { name: a.username })}
                   >
-                    <Trash2 />
-                    {t("common.remove")}
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => setEditing(a)}>
+                    <Pencil />
+                    {t("common.change")}
                   </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                  {a.id !== me.id && can("owner") && (
+                    <DropdownMenuItem onSelect={() => setHeir(a)}>
+                      <Crown />
+                      {t("accounts.handOver")}
+                    </DropdownMenuItem>
+                  )}
+                  {a.id !== me.id && (
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onSelect={() => setRemoving(a)}
+                    >
+                      <Trash2 />
+                      {t("common.remove")}
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </li>
         ))}
       </ul>
       {editing && (
         <AccountDialog
           account={editing === "new" ? null : editing}
-          own={editing !== "new" && editing.id === me?.id}
+          own={editing !== "new" && editing.id === me.id}
           onClose={() => setEditing(null)}
         />
       )}
@@ -228,9 +171,26 @@ function Accounts() {
       >
         {t("accounts.removeText")}
       </Confirm>
+      <Confirm
+        open={heir !== null}
+        onOpenChange={() => setHeir(null)}
+        title={t("accounts.handOverAsk", { name: heir?.username ?? "" })}
+        confirm={t("accounts.handOver")}
+        destructive
+        onConfirm={async () => {
+          if (!heir) return;
+          await handOver.mutateAsync({ id: heir.id });
+          // The own role is now a different one, and it comes from the server.
+          window.location.reload();
+        }}
+      >
+        {t("accounts.handOverText")}
+      </Confirm>
     </Section>
   );
 }
+
+const NOBODY = "-";
 
 function AccountDialog({
   account,
@@ -242,21 +202,34 @@ function AccountDialog({
   onClose: () => void;
 }) {
   const { t } = useI18n();
+  const me = useViewer();
   const utils = api.useUtils();
-  const done = { onSuccess: () => utils.auth.accounts.invalidate() };
+  const users = api.users.list.useQuery().data ?? [];
+  const accounts = api.auth.accounts.useQuery().data ?? [];
+  const done = {
+    onSuccess: () =>
+      Promise.all([
+        utils.auth.accounts.invalidate(),
+        utils.users.own.invalidate(),
+      ]),
+  };
   const create = api.auth.createAccount.useMutation(done);
   const update = api.auth.updateAccount.useMutation(done);
   const [username, setUsername] = useState(account?.username ?? "");
   const [email, setEmail] = useState(account?.email ?? "");
-  const [role, setRole] = useState(
-    account?.role === "admin" ? "admin" : "viewer",
-  );
+  const [role, setRole] = useState<Role>(account?.role ?? "member");
+  const [person, setPerson] = useState(account?.person?.id ?? NOBODY);
   const [password, setPassword] = useState("");
   const data = {
     email: email.trim() || null,
-    role: role as "admin" | "viewer",
+    role,
     password: password || null,
   };
+  const taken = new Set(
+    accounts.flatMap((a) =>
+      a.id !== account?.id && a.person ? [a.person.id] : [],
+    ),
+  );
   return (
     <FormDialog
       open
@@ -274,7 +247,12 @@ function AccountDialog({
       }
       onSubmit={() =>
         account
-          ? update.mutateAsync({ id: account.id, ...data })
+          ? update.mutateAsync({
+              id: account.id,
+              ...data,
+              role: own ? null : role,
+              personId: person === NOBODY ? null : person,
+            })
           : create.mutateAsync({ username, ...data })
       }
     >
@@ -290,17 +268,20 @@ function AccountDialog({
           />
         </FormRow>
       )}
-      <FormRow label={t("accounts.role")} htmlFor="account-role">
-        <Select value={role} onValueChange={setRole} disabled={own}>
-          <SelectTrigger id="account-role" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="viewer">{t("accounts.mayView")}</SelectItem>
-            <SelectItem value="admin">{t("accounts.mayEdit")}</SelectItem>
-          </SelectContent>
-        </Select>
-      </FormRow>
+      {!own && (
+        <FormRow
+          label={t("accounts.role")}
+          htmlFor="account-role"
+          help={t(`roles.${role}.text`)}
+        >
+          <RoleSelect
+            id="account-role"
+            roles={assignable(me.role)}
+            value={role}
+            onChange={setRole}
+          />
+        </FormRow>
+      )}
       {!own && (
         <FormRow
           label={account ? t("accounts.newPassword") : t("common.password")}
@@ -330,162 +311,54 @@ function AccountDialog({
           onChange={(e) => setEmail(e.target.value)}
         />
       </FormRow>
+      {account && (
+        <FormRow
+          label={t("accounts.person")}
+          htmlFor="account-person"
+          help={t("accounts.personHelp")}
+        >
+          <Select value={person} onValueChange={setPerson}>
+            <SelectTrigger id="account-person" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NOBODY}>{t("common.nobody")}</SelectItem>
+              {users
+                .filter((u) => !taken.has(u.id))
+                .map((u) => (
+                  <SelectItem key={u.id} value={u.id}>
+                    {personName(u)}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+        </FormRow>
+      )}
     </FormDialog>
   );
 }
 
-function Sso() {
+/** For all pictures in the interface, therefore only for admins. */
+function Pictures() {
   const { t } = useI18n();
-  const query = api.auth.sso.useQuery();
   const utils = api.useUtils();
-  const save = api.auth.saveSso.useMutation({
-    onSuccess: () => utils.auth.sso.invalidate(),
+  const on = api.auth.gravatar.useQuery().data;
+  const save = api.auth.setGravatar.useMutation({
+    onSuccess: () => utils.invalidate(),
   });
-  const [open, setOpen] = useState(false);
-  const sso = query.data;
-  if (!sso) return <Section title={t("nav.oidc")} />;
-  const settings = {
-    useHeadscale: sso.useHeadscale,
-    issuer: sso.issuer,
-    clientId: sso.clientId,
-    clientSecret: sso.clientSecret,
-  };
   return (
     <Section
-      title={<label htmlFor="sso-on">{t("nav.oidc")}</label>}
-      description={t("accounts.ssoText")}
+      title={<label htmlFor="gravatar">{t("accounts.gravatar")}</label>}
+      description={t("accounts.gravatarText")}
       action={
         <Switch
-          id="sso-on"
-          checked={sso.enabled}
-          disabled={save.isPending}
-          onCheckedChange={(on) =>
-            on ? setOpen(true) : save.mutate({ ...settings, enabled: false })
-          }
+          id="gravatar"
+          checked={save.isPending ? save.variables : (on ?? false)}
+          disabled={on === undefined || save.isPending}
+          onCheckedChange={(next) => save.mutate(next)}
         />
       }
-    >
-      {sso.enabled && (
-        <div className="flex flex-wrap items-center gap-4">
-          <p className="flex-1">
-            {sso.ready
-              ? sso.useHeadscale
-                ? t("accounts.ssoShared")
-                : t("accounts.ssoOwn", { issuer: sso.issuer })
-              : t("accounts.ssoIncomplete")}
-          </p>
-          <Button variant="outline" onClick={() => setOpen(true)}>
-            {t("common.change")}
-          </Button>
-        </div>
-      )}
-      {open && (
-        <SsoDialog
-          initial={settings}
-          redirectUri={sso.redirectUri}
-          onClose={() => setOpen(false)}
-          onSave={(next) => save.mutateAsync({ ...next, enabled: true })}
-        />
-      )}
-    </Section>
-  );
-}
-
-type SsoSettings = {
-  useHeadscale: boolean;
-  issuer: string;
-  clientId: string;
-  clientSecret: string;
-};
-
-function SsoDialog({
-  initial,
-  redirectUri,
-  onClose,
-  onSave,
-}: {
-  initial: SsoSettings;
-  redirectUri: string;
-  onClose: () => void;
-  onSave: (next: SsoSettings) => Promise<unknown>;
-}) {
-  const { t } = useI18n();
-  const draft = useDraft();
-  const available =
-    !!draft.get<string>("oidc.issuer") && !draft.isChanged("oidc.issuer");
-  const [form, setForm] = useState({
-    ...initial,
-    useHeadscale: initial.useHeadscale && available,
-  });
-  return (
-    <FormDialog
-      open
-      onOpenChange={onClose}
-      title={t("nav.oidc")}
-      description={t("accounts.ssoRedirect")}
-      submit={t("accounts.enable")}
-      disabled={
-        !form.useHeadscale &&
-        !(form.issuer && form.clientId && form.clientSecret)
-      }
-      onSubmit={() => onSave(form)}
-    >
-      <CodeLine text={redirectUri} label={t("common.copyAddress")} />
-      <div className="flex items-start justify-between gap-6">
-        <label htmlFor="sso-shared">
-          {t("accounts.ssoUseShared")}
-          {!available && (
-            <span className="text-muted-foreground block text-sm">
-              {t("accounts.ssoNone")}
-            </span>
-          )}
-        </label>
-        <Switch
-          id="sso-shared"
-          checked={form.useHeadscale}
-          disabled={!available}
-          onCheckedChange={(useHeadscale) => setForm({ ...form, useHeadscale })}
-        />
-      </div>
-      {!form.useHeadscale && (
-        <>
-          <FormRow label={t("accounts.issuer")} htmlFor="sso-issuer">
-            <Input
-              id="sso-issuer"
-              type="url"
-              placeholder="https://login.example.com"
-              value={form.issuer}
-              onChange={(e) => setForm({ ...form, issuer: e.target.value })}
-            />
-          </FormRow>
-          <FormRow label={t("accounts.clientId")} htmlFor="sso-client">
-            <Input
-              id="sso-client"
-              value={form.clientId}
-              onChange={(e) => setForm({ ...form, clientId: e.target.value })}
-            />
-          </FormRow>
-          <FormRow
-            label={t("accounts.clientSecret")}
-            htmlFor="sso-secret"
-            help={initial.clientSecret ? t("accounts.keepPassword") : undefined}
-          >
-            <Input
-              id="sso-secret"
-              type="password"
-              autoComplete="new-password"
-              value={form.clientSecret === HIDDEN ? "" : form.clientSecret}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  clientSecret: e.target.value || initial.clientSecret,
-                })
-              }
-            />
-          </FormRow>
-        </>
-      )}
-    </FormDialog>
+    />
   );
 }
 

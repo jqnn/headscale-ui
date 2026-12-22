@@ -1,7 +1,10 @@
 import {
   applyEdits,
+  findNodeAtLocation,
+  format,
   modify,
   parse,
+  parseTree,
   printParseErrorCode,
   type JSONPath,
   type ParseError,
@@ -112,6 +115,18 @@ export function joinDst({ target, ports }: Destination): string {
   return `${isIpv6 ? `[${target}]` : target}:${ports.trim() || "*"}`;
 }
 
+/** Splits "tcp:443" from a grant; without a protocol, all apply. */
+const splitIp = (entry: string) => {
+  const at = entry.indexOf(":");
+  return at < 0
+    ? { proto: undefined, ports: entry }
+    : { proto: entry.slice(0, at), ports: entry.slice(at + 1) };
+};
+
+/** Only these have ports. For all others Headscale requires "*". */
+export const hasPorts = (proto: string | undefined) =>
+  !proto || ["tcp", "udp", "sctp", "6", "17", "132"].includes(proto);
+
 export type Rule = {
   /** e.g. "acls/0" */
   id: string;
@@ -120,6 +135,8 @@ export type Rule = {
   src: string[];
   dst: Destination[];
   proto?: string;
+  /** Tags of the devices the traffic must go through. */
+  via: string[];
   /** false: contains details that can only be edited in the text view. */
   simple: boolean;
 };
@@ -135,10 +152,12 @@ export function listRules(policy: Policy): Rule[] {
       src: strings(rule?.src),
       dst: strings(rule?.dst).map(splitDst),
       proto: rule?.proto,
+      via: [],
       simple: true,
     })),
     ...grants.map((rule, index): Rule => {
-      const ip = strings(rule?.ip);
+      const ip = strings(rule?.ip).map(splitIp);
+      const protos = new Set(ip.map((entry) => entry.proto));
       return {
         id: `grants/${index}`,
         kind: "grants",
@@ -146,14 +165,14 @@ export function listRules(policy: Policy): Rule[] {
         src: strings(rule?.src),
         dst: strings(rule?.dst).map((target) => ({
           target,
-          ports: ip.join(",") || "",
+          ports:
+            protos.size > 1
+              ? strings(rule?.ip).join(",")
+              : ip.map((entry) => entry.ports).join(","),
         })),
-        simple:
-          ip.length > 0 &&
-          ip.every((entry) => !entry.includes(":")) &&
-          !rule.app &&
-          !rule.via &&
-          !rule.srcPosture,
+        proto: protos.size === 1 ? ip[0]!.proto : undefined,
+        via: strings(rule?.via),
+        simple: protos.size === 1 && !rule.app && !rule.srcPosture,
       };
     }),
   ];
@@ -162,6 +181,10 @@ export function listRules(policy: Policy): Rule[] {
 const FORMAT = {
   formattingOptions: { insertSpaces: true, tabSize: 2, eol: "\n" },
 };
+/** Uniformly indented. Comments and trailing commas stay. */
+export const formatPolicy = (text: string) =>
+  applyEdits(text, format(text, undefined, FORMAT.formattingOptions));
+
 const orEmpty = (text: string) => (text.trim() ? text : "{}\n");
 
 export function setAt(text: string, path: JSONPath, value: unknown): string {
@@ -169,8 +192,30 @@ export function setAt(text: string, path: JSONPath, value: unknown): string {
   return applyEdits(source, modify(source, path, value, FORMAT));
 }
 
+/**
+ * By hand instead of with `modify`: that garbles the text when the last entry
+ * of a single-line list or a single one with a trailing comma is removed.
+ */
 export function removeAt(text: string, path: JSONPath): string {
-  return setAt(text, path, undefined);
+  const tree = parseTree(text, [], { allowTrailingComma: true });
+  const value = tree && findNodeAtLocation(tree, path);
+  if (!value) return text;
+  const item = value.parent?.type === "property" ? value.parent : value;
+  const siblings = item.parent?.children ?? [];
+  const index = siblings.indexOf(item);
+  const next = siblings[index + 1];
+  if (next) return text.slice(0, item.offset) + text.slice(next.offset);
+  const end = item.offset + item.length;
+  const previous = siblings[index - 1];
+  // A comment after it belongs to the removed entry, and a trailing comma
+  // has nothing left to separate without an entry before it.
+  const tail = previous
+    ? /^[ \t]*,?[ \t]*\/\/[^\n]*/.exec(text.slice(end))
+    : /^\s*,/.exec(text.slice(end));
+  return (
+    text.slice(0, previous ? previous.offset + previous.length : item.offset) +
+    text.slice(end + (tail?.[0].length ?? 0))
+  );
 }
 
 export function insertAt(text: string, path: JSONPath, value: unknown): string {
@@ -181,7 +226,18 @@ export function insertAt(text: string, path: JSONPath, value: unknown): string {
   );
 }
 
-export type RuleInput = { src: string[]; dst: Destination[] };
+export type RuleInput = {
+  src: string[];
+  dst: Destination[];
+  /** undefined: all protocols */
+  proto?: string;
+  via?: string[];
+};
+
+const without = <T extends object>(value: T | undefined, key: keyof T) => {
+  const { [key]: _, ...rest } = value ?? ({} as T);
+  return rest;
+};
 
 /** Changes the rule `id`, or appends a new one (`id` = null). */
 export function updateRule(
@@ -191,9 +247,13 @@ export function updateRule(
 ): string {
   const { policy } = parsePolicy(text);
   const [kind, indexText] = id?.split("/") ?? [];
+  const via = input.via?.length ? input.via : undefined;
 
-  if (kind === "grants") {
-    const index = Number(indexText);
+  // Only a grant can prescribe a way.
+  if (kind === "grants" || via) {
+    const grants = Array.isArray(policy.grants) ? policy.grants : [];
+    const replaces = kind === "grants";
+    const index = replaces ? Number(indexText) : grants.length;
     // A grant has one list of ports for all destinations. Different ports
     // therefore become several grants.
     const byPorts = new Map<string, string[]>();
@@ -202,16 +262,21 @@ export function updateRule(
       byPorts.set(key, [...(byPorts.get(key) ?? []), target]);
     }
     let next = text;
+    if (id && !replaces) next = removeAt(next, ["acls", Number(indexText)]);
+    if (!Array.isArray(policy.grants)) next = setAt(next, ["grants"], []);
     [...byPorts].forEach(([ports, dst], offset) => {
       const grant: GrantRule = {
         src: input.src,
         dst,
-        ip: ports.split(",").map((p) => p.trim()),
+        ip: ports
+          .split(",")
+          .map((p) => (input.proto ? `${input.proto}:${p.trim()}` : p.trim())),
+        ...(via ? { via } : {}),
       };
       next =
-        offset === 0
+        offset === 0 && replaces
           ? setAt(next, ["grants", index], {
-              ...policy.grants?.[index],
+              ...without(grants[index], "via"),
               ...grant,
             })
           : insertAt(next, ["grants", index + offset], grant);
@@ -221,7 +286,8 @@ export function updateRule(
 
   const rule: AclRule = {
     action: "accept",
-    ...(id ? policy.acls?.[Number(indexText)] : {}),
+    ...(id ? without(policy.acls?.[Number(indexText)], "proto") : {}),
+    ...(input.proto ? { proto: input.proto } : {}),
     src: input.src,
     dst: input.dst.map(joinDst),
   };

@@ -1,13 +1,15 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, mock } from "bun:test";
 
 void mock.module("~/env", () => ({ env: {} }));
 
-const { explain, versionInLog } = await import(".");
-const { demux, docker } = await import("./docker");
+const { apiKeyIn, explain, versionInLog } = await import(".");
+const { demux, docker, dockerAddress } = await import("./docker");
+const { findHeadscale } = await import("./kubernetes");
 
 const frame = (channel: number, text: string) => {
   const head = Buffer.alloc(8);
@@ -44,7 +46,16 @@ describe("docker", () => {
         calls.push(`${req.method} ${req.url} ${body}`.trim());
         const json = (status: number, value: unknown) =>
           res.writeHead(status).end(JSON.stringify(value));
-        if (!/headscale|e1/.exec(req.url!))
+        if (req.url!.startsWith("/containers/json"))
+          json(
+            200,
+            req.url!.includes("zwei")
+              ? [{ Id: "headscale-1" }, { Id: "headscale-2" }]
+              : req.url!.includes("keiner")
+                ? []
+                : [{ Id: "headscale-1" }],
+          );
+        else if (!/headscale|e1/.exec(req.url!))
           json(404, { message: "No such container" });
         else if (req.url!.includes("/restart")) res.writeHead(204).end();
         else if (req.url!.endsWith("/exec")) json(201, { Id: "e1" });
@@ -62,7 +73,8 @@ describe("docker", () => {
   });
 
   it("restarts, executes and reads the log", async () => {
-    const container = docker(socket, "headscale");
+    calls.length = 0;
+    const container = docker(socket, { name: "headscale" });
     await container.restart();
     expect(await container.exec(["headscale", "configtest"])).toEqual({
       code: 1,
@@ -72,13 +84,95 @@ describe("docker", () => {
     expect(calls[0]).toBe("POST /containers/headscale/restart?t=10");
     expect(calls[1]).toContain('"Cmd":["headscale","configtest"]');
   });
+  it("finds the container by a label if it is unique", async () => {
+    calls.length = 0;
+    await docker(socket, { label: "app=headscale" }).restart();
+    expect(decodeURIComponent(calls[0]!)).toBe(
+      'GET /containers/json?all=1&filters={"label":["app=headscale"]}',
+    );
+    expect(calls[1]).toBe("POST /containers/headscale-1/restart?t=10");
+    await expect(docker(socket, { label: "zwei" }).restart()).rejects.toThrow(
+      "2 Container",
+    );
+    await expect(docker(socket, { label: "keiner" }).restart()).rejects.toThrow(
+      "Kein Container",
+    );
+  });
+  it("also talks to Docker over the network", async () => {
+    const seen: string[] = [];
+    const proxy = createServer((req, res) => {
+      seen.push(`${req.method} ${req.url}`);
+      res.writeHead(req.url!.includes("/restart") ? 204 : 403).end();
+    });
+    await new Promise<void>((done) => proxy.listen(0, "127.0.0.1", done));
+    const { port } = proxy.address() as AddressInfo;
+    const container = docker(`tcp://127.0.0.1:${port}`, { name: "headscale" });
+    await container.restart();
+    expect(seen).toEqual(["POST /containers/headscale/restart?t=10"]);
+    await expect(container.logs()).rejects.toThrow("lehnt das ab");
+    proxy.close();
+  });
   it("explains what is missing", async () => {
-    await expect(docker(socket, "anders").restart()).rejects.toThrow(
+    await expect(docker(socket, { name: "anders" }).restart()).rejects.toThrow(
       "Docker kennt keinen Container namens anders.",
     );
     await expect(
-      docker(join(dir, "fehlt.sock"), "headscale").restart(),
+      docker(join(dir, "fehlt.sock"), { name: "headscale" }).restart(),
     ).rejects.toThrow("nicht erreichbar");
+  });
+});
+
+describe("dockerAddress", () => {
+  it.each([
+    ["/run/docker.sock", { socketPath: "/run/docker.sock" }],
+    ["unix:///run/docker.sock", { socketPath: "/run/docker.sock" }],
+    ["tcp://proxy", { host: "proxy", port: 2375, protocol: "http:", path: "" }],
+    [
+      "https://docker.example.com/v1/",
+      {
+        host: "docker.example.com",
+        port: 443,
+        protocol: "https:",
+        path: "/v1",
+      },
+    ],
+    [
+      "tcp://[::1]:99",
+      { host: "::1", port: "99", protocol: "http:", path: "" },
+    ],
+  ])("%s", (address, options) => {
+    expect(dockerAddress(address)).toEqual(options);
+  });
+});
+
+describe("findHeadscale", () => {
+  const proc = mkdtempSync(join(tmpdir(), "proc-"));
+  const start = (pid: string, ...args: string[]) => {
+    mkdirSync(join(proc, pid), { recursive: true });
+    writeFileSync(
+      join(proc, pid, "cmdline"),
+      args.map((a) => `${a}\0`).join(""),
+    );
+  };
+  afterAll(() => rmSync(proc, { recursive: true }));
+
+  it("only recognizes the running service", async () => {
+    mkdirSync(join(proc, "self"));
+    mkdirSync(join(proc, "3"));
+    start("7", "/usr/bin/headscale", "nodes", "list");
+    start("9", "sh", "-c", "headscale serve");
+    expect(await findHeadscale(proc)).toBeNull();
+    start("12", "/ko-app/headscale", "-c", "/etc/headscale/c.yaml", "serve");
+    expect(await findHeadscale(proc)).toBe(12);
+  });
+});
+
+describe("apiKeyIn", () => {
+  it("reads both notations", () => {
+    expect(apiKeyIn('"hskey-api-abc_DEF-123"\n')).toBe("hskey-api-abc_DEF-123");
+    const old = `aBcDeF1.${"x".repeat(43)}`;
+    expect(apiKeyIn(`2026-12-22 INF bereit\n"${old}"\n`)).toBe(old);
+    expect(apiKeyIn("Error: 127.0.0.1:50443 refused")).toBeNull();
   });
 });
 

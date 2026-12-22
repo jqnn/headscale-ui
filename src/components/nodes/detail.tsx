@@ -1,12 +1,17 @@
 "use client";
 
-import { X } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "~/components/ui/collapsible";
 import { Input } from "~/components/ui/input";
 import {
   Popover,
@@ -30,7 +35,7 @@ import { api } from "~/trpc/react";
 import { Confirm } from "../app/confirm";
 import { CodeLine, CopyButton } from "../app/copy-button";
 import { FormDialog, FormRow } from "../app/form-dialog";
-import { useDraft } from "../config/draft";
+import { useCan } from "../app/viewer";
 import { TagPicker } from "../policy/tag-picker";
 import { useNetwork, usePolicy, useTags } from "../policy/use-policy";
 
@@ -42,7 +47,13 @@ export function NodeDetail({
   onClose: () => void;
 }) {
   const { t, monthYear, listing, date, ago } = useI18n();
-  const { isAdmin } = useDraft();
+  const can = useCan();
+  const person = api.users.own.useQuery(undefined, {
+    enabled: !can("devices"),
+  }).data;
+  const mayManage =
+    can("devices") ||
+    (!!person && node.owner?.id === person.id && !node.tags.length);
   const utils = api.useUtils();
   const status = api.status.get.useQuery().data;
   const refresh = () => utils.nodes.list.invalidate();
@@ -118,7 +129,7 @@ export function NodeDetail({
       <div className="mt-5">
         {!node.approved && (
           <Row title={t("device.pending")} text={t("device.pendingText")}>
-            {isAdmin && (
+            {can("devices") && (
               <Button
                 disabled={approve.isPending}
                 onClick={() => approve.mutate({ node: target })}
@@ -160,7 +171,7 @@ export function NodeDetail({
               : t("device.tagged")
           }
           action={
-            isAdmin && (
+            can("routes") && (
               <Button variant="outline" onClick={() => setDialog("tags")}>
                 {node.tags.length ? t("common.change") : t("device.giveTag")}
               </Button>
@@ -178,7 +189,7 @@ export function NodeDetail({
           <Fact
             label={t("device.system")}
             action={
-              isAdmin &&
+              can("devices") &&
               node.updateAvailable && (
                 <Button
                   variant="outline"
@@ -219,7 +230,7 @@ export function NodeDetail({
             <Switch
               id={`route-${route}`}
               checked={enabled(route)}
-              disabled={!isAdmin || setRoutes.isPending}
+              disabled={!can("routes") || setRoutes.isPending}
               onCheckedChange={(on) => toggleRoute([route], on)}
             />
           </Row>
@@ -262,7 +273,7 @@ export function NodeDetail({
           <Switch
             id="exit"
             checked={exit && (enabled("0.0.0.0/0") || enabled("::/0"))}
-            disabled={!isAdmin || !exit || setRoutes.isPending}
+            disabled={!can("routes") || !exit || setRoutes.isPending}
             onCheckedChange={(on) =>
               toggleRoute(
                 on
@@ -289,7 +300,7 @@ export function NodeDetail({
             <Switch
               id="expiry"
               checked={neverExpires}
-              disabled={!isAdmin || node.expired || setExpiry.isPending}
+              disabled={!can("devices") || node.expired || setExpiry.isPending}
               onCheckedChange={(on) =>
                 setExpiry.mutate({
                   node: target,
@@ -301,8 +312,9 @@ export function NodeDetail({
         )}
 
         <Access node={node} />
+        <Technical node={node} />
 
-        {isAdmin && (
+        {mayManage && (
           <div className="flex flex-wrap gap-2 border-t pt-5">
             <Button variant="outline" onClick={() => setDialog("rename")}>
               {t("common.rename")}
@@ -352,6 +364,67 @@ export function NodeDetail({
         {t("device.removeText")}
       </Confirm>
     </div>
+  );
+}
+
+/** Rarely needed, but useful when looking for problems. */
+function Technical({ node }: { node: HsNode }) {
+  const { t, dateTime } = useI18n();
+  const facts: [string, string | null, boolean?][] = [
+    [t("device.id"), node.id],
+    [t("device.hostname"), node.hostname, true],
+    [t("device.joined"), dateTime(node.created)],
+    [
+      t("device.lastSeen"),
+      node.online
+        ? t("device.now")
+        : node.lastSeen
+          ? dateTime(node.lastSeen)
+          : t("device.neverOnline"),
+    ],
+    [
+      t("device.validUntil"),
+      node.expiry ? dateTime(node.expiry) : t("device.forever"),
+    ],
+    [
+      t("device.joinedBy"),
+      node.registerMethod
+        ? t(`device.methods.${node.registerMethod}`)
+        : t("device.methods.unknown"),
+    ],
+    [t("device.nodeKey"), node.nodeKey, true],
+    [t("device.machineKey"), node.machineKey, true],
+  ];
+  return (
+    <Collapsible className="border-t py-4">
+      <CollapsibleTrigger className="group flex w-full items-center gap-1.5 rounded-md text-left font-medium">
+        {t("device.technical")}
+        <ChevronDown className="text-muted-foreground size-4 transition-transform group-data-open:rotate-180" />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <dl className="mt-3 space-y-3">
+          {facts.map(
+            ([label, value, copy]) =>
+              value && (
+                <div key={label} className="flex items-end gap-2">
+                  <div className="min-w-0 flex-1">
+                    <dt className="text-muted-foreground text-sm">{label}</dt>
+                    <dd className="break-all">{value}</dd>
+                  </div>
+                  {copy && (
+                    <CopyButton
+                      text={value}
+                      label={t("common.copyItem", { name: label })}
+                      size="icon-sm"
+                      variant="ghost"
+                    />
+                  )}
+                </div>
+              ),
+          )}
+        </dl>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -435,7 +508,7 @@ function Access({ node }: { node: HsNode }) {
   );
 }
 
-function RenameDialog({
+export function RenameDialog({
   node,
   domain,
   onClose,

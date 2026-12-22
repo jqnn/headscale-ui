@@ -13,6 +13,17 @@ const isTagged = (selector: string) =>
 const list = <T>(value: T[] | undefined): T[] =>
   Array.isArray(value) ? value.filter(Boolean) : [];
 
+/** A way can only be prescribed to the internet and to other networks. */
+export function allowsVia(policy: Policy, target: string): boolean {
+  if (target === "autogroup:internet") return true;
+  const prefix = parsePrefix(String(policy.hosts?.[target] ?? target));
+  return (
+    prefix !== null &&
+    (contains(VIA6, prefix) ||
+      !TAILSCALE.some((range) => contains(range, prefix)))
+  );
+}
+
 /**
  * Rules that 0.29 still accepts but that keep 0.30 from starting. After the
  * update they are no longer reachable through the API, hence the warning
@@ -32,16 +43,9 @@ export function rejectedBy30(policy: Policy, { t }: I18n): string[] {
     for (const entry of strings(ip).filter((e) => e.includes(",")))
       found.push(t("outdatedRules.grantPorts", { entry }));
     if (!strings(via).length) continue;
-    for (const target of strings(dst)) {
-      if (target === "autogroup:internet") continue;
-      const prefix = parsePrefix(String(policy.hosts?.[target] ?? target));
-      const inside =
-        prefix &&
-        TAILSCALE.some((range) => contains(range, prefix)) &&
-        !contains(VIA6, prefix);
-      if (!prefix || inside)
+    for (const target of strings(dst))
+      if (!allowsVia(policy, target))
         found.push(t("outdatedRules.grantVia", { target }));
-    }
   }
 
   for (const [kind, lists] of [

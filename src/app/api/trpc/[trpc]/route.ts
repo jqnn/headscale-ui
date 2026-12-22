@@ -4,6 +4,7 @@ import { type NextRequest } from "next/server";
 import { env } from "~/env";
 import { appRouter } from "~/server/api/root";
 import { createTRPCContext } from "~/server/api/trpc";
+import { log } from "~/server/log";
 
 /** Other sites must not trigger anything on behalf of the signed-in browser. */
 function isForeign(req: NextRequest): boolean {
@@ -19,19 +20,18 @@ const handler = (req: NextRequest) => {
   if (req.method === "POST" && isForeign(req))
     return new Response("Foreign origin", { status: 403 });
   return fetchRequestHandler({
-    endpoint: "/api/trpc",
+    // Depending on the Next version, the address contains the base path or not.
+    endpoint: new URL(req.url).pathname.replace(/(\/api\/trpc).*$/, "$1"),
     req,
     router: appRouter,
     createContext: () => createTRPCContext({ headers: req.headers }),
-    onError:
-      env.NODE_ENV === "development"
-        ? ({ path, error }) => {
-            console.error(`tRPC ${path ?? "?"}: ${error.message}`);
-          }
-        : ({ path, error }) => {
-            if (error.code === "INTERNAL_SERVER_ERROR")
-              console.error(`tRPC ${path ?? "?"}:`, error);
-          },
+    onError: ({ path, error }) => {
+      if (
+        error.code === "INTERNAL_SERVER_ERROR" ||
+        env.NODE_ENV === "development"
+      )
+        log.error("api", "request failed", { path, error });
+    },
   });
 };
 

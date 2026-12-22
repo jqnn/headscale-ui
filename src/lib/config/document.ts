@@ -73,7 +73,7 @@ export function readValues(text: string, generation: Generation): Values {
         ? (raw.toJS(doc) as unknown)
         : raw
       : defaultOf(option, generation);
-    if (set && generation === "0.29" && option.inverted29) value = !value;
+    if (set && generation !== "0.30" && option.inverted29) value = !value;
     values[option.key] = { value: hideDeep(path, value), set };
   }
   return values;
@@ -121,7 +121,7 @@ export function applyChanges(
     const value =
       input === null
         ? undefined
-        : generation === "0.29" && option.inverted29
+        : generation !== "0.30" && option.inverted29
           ? !input
           : restoreDeep(path, input, next);
     next = write(next, path.split("."), value);
@@ -570,9 +570,9 @@ export function validate(
     else if (host === baseDomain || host.endsWith(`.${baseDomain}`))
       add("dns.base_domain", t("checks.domainOverlap", { host }));
   }
-  // Only 0.29 refuses to start; 0.30 then leaves devices with their own DNS.
+  // Up to 0.29 it refuses to start, 0.30 leaves devices their own DNS.
   if (
-    generation === "0.29" &&
+    generation !== "0.30" &&
     get("dns.override_local_dns") &&
     !get<string[]>("dns.nameservers.global").length
   )
@@ -624,7 +624,7 @@ export function validate(
   if (key && !cert) add("tls.cert_path", t("checks.cert"));
   if (cert && get("tls.acme.hostname"))
     add("tls.acme.hostname", t("checks.certOrAcme"));
-  if (generation === "0.29" && get("tls.acme.challenge_type") === "DNS-01")
+  if (generation !== "0.30" && get("tls.acme.challenge_type") === "DNS-01")
     add("tls.acme.challenge_type", t("checks.dns01"));
 
   if (!get("prefixes.v4") && !get("prefixes.v6"))

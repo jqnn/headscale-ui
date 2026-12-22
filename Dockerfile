@@ -12,7 +12,13 @@ COPY package.json bun.lock ./
 COPY prisma ./prisma
 RUN bun install --frozen-lockfile
 COPY . .
-RUN STANDALONE=1 SKIP_ENV_VALIDATION=1 bun run build
+# The base path is a placeholder that server/start.mjs replaces on startup.
+RUN BASE_PATH=/__hsui_base__ STANDALONE=1 SKIP_ENV_VALIDATION=1 bun run build \
+  && mv .next/standalone /package \
+  && mv .next/static /package/.next/static \
+  && cp -r LICENSE server prisma /package/ \
+  && cd /package \
+  && node server/base-path.mjs
 # Only the database tool, without the other dependencies. The "overrides" apply
 # here too, otherwise vulnerabilities from old packages would come back.
 RUN mkdir /migrate \
@@ -31,13 +37,13 @@ ENV NODE_ENV=production \
   PORT=3000 \
   DATABASE_URL=file:/data/ui.db \
   DATA_DIR=/data
-COPY LICENSE ./
 COPY --from=build /migrate /migrate
-COPY --from=build /app/.next/standalone ./
-COPY --from=build /app/.next/static ./.next/static
-COPY --from=build /app/prisma ./prisma
+COPY --from=build /package ./
 VOLUME /data
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
-  CMD node -e "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
-CMD ["sh", "-c", "node /migrate/node_modules/prisma/build/index.js migrate deploy --schema prisma/schema.prisma && exec node server.js"]
+  CMD ["node", "server/health.mjs"]
+# Shown in /api/info. Comes last so that a new number does not rebuild anything.
+ARG VERSION=
+ENV HSUI_VERSION=$VERSION
+CMD ["node", "server/start.mjs"]

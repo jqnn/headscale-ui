@@ -6,6 +6,8 @@ import createNextIntlPlugin from "next-intl/plugin";
 const config = {
   // Self-contained package for the Docker image, see Dockerfile.
   output: process.env.STANDALONE ? "standalone" : undefined,
+  // In the Docker image this is a placeholder, see server/base-path.mjs.
+  basePath: process.env.BASE_PATH,
   poweredByHeader: false,
   // Prisma loads its database engine at runtime; Next does not find it on its
   // own.

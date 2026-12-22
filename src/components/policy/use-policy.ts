@@ -7,6 +7,7 @@ import { useI18n } from "~/i18n";
 import type { HsNode, HsUser } from "~/lib/headscale-types";
 import { defineTags, parsePolicy, setAt } from "~/lib/policy/model";
 import { api } from "~/trpc/react";
+import { useCan } from "../app/viewer";
 
 const NO_NODES: HsNode[] = [];
 const NO_USERS: HsUser[] = [];
@@ -20,7 +21,8 @@ export function useNetwork() {
 export function usePolicy() {
   const { t } = useI18n();
   const utils = api.useUtils();
-  const query = api.policy.get.useQuery();
+  const can = useCan();
+  const query = api.policy.get.useQuery(undefined, { enabled: can("read") });
   const saving = api.policy.save.useMutation();
   const text = query.data?.text ?? "";
   const save = async (next: string) => {
@@ -37,6 +39,7 @@ export function usePolicy() {
     error: parsed.error,
     /** Rules in a file can only be read by Headscale itself, not written. */
     writable: query.data?.mode !== "file",
+    editable: query.data?.mode !== "file" && can("policy"),
     saving: saving.isPending,
     save,
     /** Saves and offers to undo it. */
@@ -60,15 +63,15 @@ export function usePolicy() {
 
 /** Known tags. Headscale only accepts tags that are defined in the rules. */
 export function useTags() {
-  const { policy, text, writable, save } = usePolicy();
+  const { policy, text, editable, save } = usePolicy();
   const { nodes } = useNetwork();
   const defined = Object.keys(policy.tagOwners ?? {});
   return {
     known: [...new Set([...defined, ...nodes.flatMap((n) => n.tags)])].sort(),
-    canCreate: writable,
+    canCreate: editable,
     ensure: async (tags: string[]) => {
       const missing = tags.filter((t) => !defined.includes(t));
-      if (!missing.length) return;
+      if (!missing.length || !editable) return;
       let next = text;
       for (const tag of missing) next = setAt(next, ["tagOwners", tag], []);
       await save(next);

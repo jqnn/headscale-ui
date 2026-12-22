@@ -1,11 +1,16 @@
 "use client";
 
-import { ChevronsUpDown, Plus, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronsUpDown, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 
 import { useI18n } from "~/i18n";
 import { capital } from "~/lib/format";
 import { Button } from "~/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "~/components/ui/collapsible";
 import { Input } from "~/components/ui/input";
 import {
   Select,
@@ -14,17 +19,23 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import { SERVICES } from "~/lib/policy/describe";
+import { atLeast } from "~/lib/headscale-types";
+import { protoName, SERVICES } from "~/lib/policy/describe";
 import {
+  defineTags,
+  hasPorts,
   removeAt,
   updateRule,
   type Destination,
   type Rule,
 } from "~/lib/policy/model";
-import { FormDialog } from "../app/form-dialog";
+import { allowsVia } from "~/lib/policy/upgrade";
+import { api } from "~/trpc/react";
+import { FormDialog, FormRow } from "../app/form-dialog";
 import { Effect } from "./effect";
 import { SelectorIcon, SelectorPicker, useSelectorText } from "./selector";
 import { SelectorList } from "./selector-list";
+import { TagPicker } from "./tag-picker";
 import { usePolicy } from "./use-policy";
 
 const PORTS = /^(\*|\d{1,5}(-\d{1,5})?(\s*,\s*\d{1,5}(-\d{1,5})?)*)$/;
@@ -37,19 +48,36 @@ export function RuleEditor({
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const { text, commit } = usePolicy();
+  const { policy, text, commit } = usePolicy();
+  const generation = api.status.get.useQuery().data?.generation;
   const [src, setSrc] = useState(rule?.src ?? []);
   const [dst, setDst] = useState<Destination[]>(
     rule?.dst.length ? rule.dst : [{ target: "", ports: "*" }],
   );
+  const [proto, setProto] = useState(rule?.proto ?? ANY);
+  const [via, setVia] = useState(rule?.via ?? []);
   const filled = dst.filter((d) => d.target);
+  const noPorts = proto !== ANY && !hasPorts(proto);
+  const badVia = via.length
+    ? filled.find((d) => !allowsVia(policy, d.target))
+    : undefined;
   const valid =
     src.length > 0 &&
     filled.length > 0 &&
-    filled.every((d) => PORTS.test(d.ports.trim()));
+    !badVia &&
+    filled.every((d) => noPorts || PORTS.test(d.ports.trim()));
   const next = valid
-    ? updateRule(text, rule?.id ?? null, { src, dst: filled })
+    ? defineTags(
+        updateRule(text, rule?.id ?? null, {
+          src,
+          dst: noPorts ? filled.map((d) => ({ ...d, ports: "*" })) : filled,
+          proto: proto === ANY ? undefined : proto,
+          via,
+        }),
+        via,
+      )
     : text;
+  const words = useSelectorText("dst");
   const setRow = (index: number, patch: Partial<Destination>) =>
     setDst(dst.map((d, i) => (i === index ? { ...d, ...patch } : d)));
 
@@ -83,6 +111,7 @@ export function RuleEditor({
               key={index}
               row={row}
               chosen={dst.map((d) => d.target)}
+              ports={!noPorts}
               onChange={(patch) => setRow(index, patch)}
               onRemove={
                 dst.length > 1
@@ -101,6 +130,55 @@ export function RuleEditor({
           {t("rules.addTarget")}
         </Button>
       </div>
+      <Collapsible defaultOpen={proto !== ANY || via.length > 0}>
+        <CollapsibleTrigger className="group flex items-center gap-1.5 rounded-md font-medium">
+          {t("addDevice.more")}
+          <ChevronDown className="text-muted-foreground size-4 transition-transform group-data-open:rotate-180" />
+        </CollapsibleTrigger>
+        <CollapsibleContent className="space-y-4 pt-3">
+          <FormRow
+            label={t("rules.proto")}
+            htmlFor="rule-proto"
+            help={
+              noPorts
+                ? t("rules.protoNoPorts", { proto: protoName(proto) })
+                : undefined
+            }
+          >
+            <Select value={proto} onValueChange={setProto}>
+              <SelectTrigger id="rule-proto" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ANY}>{t("rules.protoAny")}</SelectItem>
+                {[
+                  ...new Set([...PROTOS, ...(rule?.proto ? [rule.proto] : [])]),
+                ].map((p) => (
+                  <SelectItem key={p} value={p}>
+                    {protoName(p)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FormRow>
+          {generation && atLeast(generation, "0.29") && (
+            <FormRow
+              label={t("rules.via")}
+              help={
+                badVia ? (
+                  <span className="text-destructive">
+                    {t("rules.viaBad", { target: words(badVia.target) })}
+                  </span>
+                ) : (
+                  t("rules.viaHelp")
+                )
+              }
+            >
+              <TagPicker value={via} onChange={setVia} />
+            </FormRow>
+          )}
+        </CollapsibleContent>
+      </Collapsible>
       {valid && next !== text && <Effect next={next} />}
       {rule && (
         <Button
@@ -123,15 +201,20 @@ export function RuleEditor({
 }
 
 const CUSTOM = "-";
+const ANY = "-";
+const PROTOS = ["tcp", "udp", "icmp", "sctp"];
 
 function DestinationRow({
   row,
   chosen,
+  ports,
   onChange,
   onRemove,
 }: {
   row: Destination;
   chosen: string[];
+  /** false: the protocol has none. */
+  ports: boolean;
   onChange: (patch: Partial<Destination>) => void;
   onRemove?: () => void;
 }) {
@@ -165,27 +248,29 @@ function DestinationRow({
           <ChevronsUpDown className="text-muted-foreground ml-auto" />
         </Button>
       </SelectorPicker>
-      <Select
-        value={custom ? CUSTOM : row.ports}
-        onValueChange={(value) => {
-          setCustom(value === CUSTOM);
-          onChange({ ports: value === CUSTOM ? "" : value });
-        }}
-      >
-        <SelectTrigger aria-label={t("rules.services")} className="w-44">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="*">{t("rules.allServices")}</SelectItem>
-          {SERVICES.map((s) => (
-            <SelectItem key={s.ports} value={s.ports}>
-              {capital(t(`policy.services.${s.id}`))}
-            </SelectItem>
-          ))}
-          <SelectItem value={CUSTOM}>{t("rules.ownPorts")}</SelectItem>
-        </SelectContent>
-      </Select>
-      {custom && (
+      {ports && (
+        <Select
+          value={custom ? CUSTOM : row.ports}
+          onValueChange={(value) => {
+            setCustom(value === CUSTOM);
+            onChange({ ports: value === CUSTOM ? "" : value });
+          }}
+        >
+          <SelectTrigger aria-label={t("rules.services")} className="w-44">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="*">{t("rules.allServices")}</SelectItem>
+            {SERVICES.map((s) => (
+              <SelectItem key={s.ports} value={s.ports}>
+                {capital(t(`policy.services.${s.id}`))}
+              </SelectItem>
+            ))}
+            <SelectItem value={CUSTOM}>{t("rules.ownPorts")}</SelectItem>
+          </SelectContent>
+        </Select>
+      )}
+      {ports && custom && (
         <Input
           aria-label={t("rules.ports")}
           placeholder="8080, 9000-9010"

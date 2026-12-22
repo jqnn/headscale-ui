@@ -2,16 +2,28 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 import type { MessageKey } from "~/i18n";
+import type { HsAuthKey, HsUserRef } from "~/lib/headscale-types";
 import { isCidr } from "~/lib/ip";
+import { roleCan } from "~/lib/roles";
 import { authIdFrom } from "~/lib/join";
 import { distinguish, personName } from "~/lib/nodes";
 import {
   adminProcedure,
   createTRPCRouter,
+  procedureFor,
   protectedProcedure,
 } from "~/server/api/trpc";
 import { audit } from "~/server/audit";
+import {
+  forbidden,
+  linkPerson,
+  ownNodes,
+  requireNode,
+  requirePerson,
+} from "~/server/auth/person";
+import type { Viewer } from "~/server/auth/session";
 import { forgetConnection, headscale } from "~/server/headscale";
+import { pictures } from "~/server/pictures";
 import { getConnection, setSetting } from "~/server/settings";
 import { env } from "~/env";
 import { isOurs } from "~/lib/api-key";
@@ -37,10 +49,22 @@ const userName = z
   .min(1, "errors.nameMissing" satisfies MessageKey)
   .regex(/^[a-zA-Z][a-zA-Z0-9._@-]*$/, "errors.userName" satisfies MessageKey);
 
+const devices = procedureFor("devices");
+const routes = procedureFor("routes");
+const people = procedureFor("people");
+
+/** Without the permission for everyone, it only works for the own person. */
+async function requireSelf(viewer: Viewer, userId?: string) {
+  if ((await requirePerson(viewer)).id !== userId) throw await forbidden();
+}
+
 export const nodesRouter = createTRPCRouter({
-  list: protectedProcedure.query(async () => {
+  /** Members only see their own devices. */
+  list: protectedProcedure.query(async ({ ctx }) => {
     const client = await headscale();
     const nodes = await client.nodes();
+    if (!roleCan(ctx.viewer.role, "read"))
+      return ownNodes(nodes, await linkPerson(ctx.viewer.id));
     const owners = new Map(
       nodes.flatMap((n) => (n.owner ? [[n.owner.id, n.owner]] : [])),
     );
@@ -58,9 +82,10 @@ export const nodesRouter = createTRPCRouter({
     });
   }),
 
-  rename: adminProcedure
+  rename: protectedProcedure
     .input(z.object({ node: target, name: nodeName }))
     .mutation(async ({ input, ctx }) => {
+      await requireNode(ctx.viewer, input.node.id);
       await (await headscale()).renameNode(input.node.id, input.name);
       await audit(
         ctx.viewer.username,
@@ -70,7 +95,7 @@ export const nodesRouter = createTRPCRouter({
       );
     }),
 
-  setTags: adminProcedure
+  setTags: routes
     .input(z.object({ node: target, tags: z.array(tag) }))
     .mutation(async ({ input, ctx }) => {
       await (await headscale()).setTags(input.node.id, input.tags);
@@ -82,7 +107,7 @@ export const nodesRouter = createTRPCRouter({
       );
     }),
 
-  setRoutes: adminProcedure
+  setRoutes: routes
     .input(
       z.object({
         node: target,
@@ -101,7 +126,7 @@ export const nodesRouter = createTRPCRouter({
       );
     }),
 
-  setExpiry: adminProcedure
+  setExpiry: protectedProcedure
     .input(
       z.object({
         node: target,
@@ -109,6 +134,10 @@ export const nodesRouter = createTRPCRouter({
       }),
     )
     .mutation(async ({ input, ctx }) => {
+      // Anyone may sign out their own. How long a device stays valid is decided
+      // by whoever manages devices.
+      if (input.expiry === "now") await requireNode(ctx.viewer, input.node.id);
+      else if (!roleCan(ctx.viewer.role, "devices")) throw await forbidden();
       await (await headscale()).setExpiry(input.node.id, input.expiry);
       await audit(
         ctx.viewer.username,
@@ -118,14 +147,14 @@ export const nodesRouter = createTRPCRouter({
       );
     }),
 
-  approve: adminProcedure
+  approve: devices
     .input(z.object({ node: target }))
     .mutation(async ({ input, ctx }) => {
       await (await headscale()).approveNode(input.node.id);
       await audit(ctx.viewer.username, "node.approve", input.node.name);
     }),
 
-  updateClient: adminProcedure
+  updateClient: devices
     .input(z.object({ node: target }))
     .mutation(async ({ input, ctx }) => {
       const started = await (await headscale()).updateNodeClient(input.node.id);
@@ -134,17 +163,20 @@ export const nodesRouter = createTRPCRouter({
       return { started };
     }),
 
-  delete: adminProcedure
+  delete: protectedProcedure
     .input(z.object({ node: target }))
     .mutation(async ({ input, ctx }) => {
+      await requireNode(ctx.viewer, input.node.id);
       await (await headscale()).deleteNode(input.node.id);
       await audit(ctx.viewer.username, "node.delete", input.node.name);
     }),
 
   /** Registers a device that is waiting for confirmation. */
-  register: adminProcedure
+  register: protectedProcedure
     .input(z.object({ request: z.string().trim(), userId: id }))
     .mutation(async ({ input, ctx }) => {
+      if (!roleCan(ctx.viewer.role, "devices"))
+        await requireSelf(ctx.viewer, input.userId);
       const authId = authIdFrom(input.request);
       if (!authId)
         throw new TRPCError({
@@ -158,18 +190,33 @@ export const nodesRouter = createTRPCRouter({
           code: "NOT_FOUND",
           message: ctx.i18n.t("errors.personGone"),
         });
-      const name = await client.registerNode(authId, user);
+      const name = await client.registerNode(
+        authId,
+        user,
+        roleCan(ctx.viewer.role, "devices"),
+      );
       await audit(ctx.viewer.username, "node.register", name, user.name);
       return { name };
     }),
 });
 
 export const usersRouter = createTRPCRouter({
-  list: protectedProcedure.query(async () =>
-    distinguish(await (await headscale()).users()),
-  ),
+  list: protectedProcedure.query(async ({ ctx }) => {
+    if (!roleCan(ctx.viewer.role, "read")) {
+      const person = await linkPerson(ctx.viewer.id);
+      return person ? [person] : [];
+    }
+    const picture = await pictures();
+    return distinguish(await (await headscale()).users()).map((u) => ({
+      ...u,
+      avatar: picture(u.avatar, u.email),
+    }));
+  }),
 
-  create: adminProcedure
+  /** The person that belongs to the own account. */
+  own: protectedProcedure.query(({ ctx }) => linkPerson(ctx.viewer.id)),
+
+  create: people
     .input(
       z.object({
         name: userName,
@@ -186,7 +233,7 @@ export const usersRouter = createTRPCRouter({
       await audit(ctx.viewer.username, "user.create", input.name);
     }),
 
-  rename: adminProcedure
+  rename: people
     .input(z.object({ user: target, name: userName }))
     .mutation(async ({ input, ctx }) => {
       await (await headscale()).renameUser(input.user.id, input.name);
@@ -198,18 +245,33 @@ export const usersRouter = createTRPCRouter({
       );
     }),
 
-  delete: adminProcedure
+  delete: people
     .input(z.object({ user: target }))
     .mutation(async ({ input, ctx }) => {
       await (await headscale()).deleteUser(input.user.id);
+      await ctx.db.account.updateMany({
+        where: { personId: input.user.id },
+        data: { personId: null, personCreated: null },
+      });
       await audit(ctx.viewer.username, "user.delete", input.user.name);
     }),
 });
 
-export const keysRouter = createTRPCRouter({
-  join: adminProcedure.query(async () => (await headscale()).authKeys()),
+const isOwnKey = (key: HsAuthKey, person: HsUserRef) =>
+  key.user?.id === person.id && key.tags.length === 0;
 
-  createJoin: adminProcedure
+export const keysRouter = createTRPCRouter({
+  /** All join keys, or only those for the own person. */
+  join: protectedProcedure.query(async ({ ctx }) => {
+    const all =
+      roleCan(ctx.viewer.role, "keys") || roleCan(ctx.viewer.role, "audit");
+    const person = all ? null : await linkPerson(ctx.viewer.id);
+    if (!all && !person) return [];
+    const keys = await (await headscale()).authKeys();
+    return all ? keys : keys.filter((k) => isOwnKey(k, person!));
+  }),
+
+  createJoin: protectedProcedure
     .input(
       z
         .object({
@@ -225,7 +287,18 @@ export const keysRouter = createTRPCRouter({
         }),
     )
     .mutation(async ({ input, ctx }) => {
-      const key = await (await headscale()).createAuthKey(input);
+      const { role } = ctx.viewer;
+      if (!roleCan(role, "keys")) {
+        if (input.tags.length) throw await forbidden();
+        await requireSelf(ctx.viewer, input.userId);
+      }
+      const key = await (
+        await headscale()
+      ).createAuthKey({
+        ...input,
+        // Whoever may approve devices has already done so with the key.
+        preapproved: roleCan(role, "devices"),
+      });
       await audit(
         ctx.viewer.username,
         "key.create",
@@ -235,14 +308,20 @@ export const keysRouter = createTRPCRouter({
       return { key };
     }),
 
-  revokeJoin: adminProcedure
+  revokeJoin: protectedProcedure
     .input(z.object({ id }))
     .mutation(async ({ input, ctx }) => {
-      await (await headscale()).revokeAuthKey(input.id);
+      const client = await headscale();
+      if (!roleCan(ctx.viewer.role, "keys")) {
+        const person = await requirePerson(ctx.viewer);
+        const key = (await client.authKeys()).find((k) => k.id === input.id);
+        if (!key || !isOwnKey(key, person)) throw await forbidden();
+      }
+      await client.revokeAuthKey(input.id);
       await audit(ctx.viewer.username, "key.revoke", "join", input.id);
     }),
 
-  api: adminProcedure.query(async () => {
+  api: procedureFor("admin", "audit").query(async () => {
     const [keys, connection] = await Promise.all([
       headscale().then((c) => c.apiKeys()),
       getConnection(),
@@ -303,7 +382,9 @@ export const keysRouter = createTRPCRouter({
     return { oldRevoked };
   }),
 
-  oauth: adminProcedure.query(async () => (await headscale()).oauthClients()),
+  oauth: procedureFor("admin", "audit").query(async () =>
+    (await headscale()).oauthClients(),
+  ),
 
   createOAuth: adminProcedure
     .input(

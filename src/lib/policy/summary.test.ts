@@ -17,6 +17,8 @@ const node = (
   id,
   name,
   hostname: name,
+  nodeKey: "nodekey:1",
+  machineKey: "mkey:1",
   addresses: [`100.64.0.${id}`],
   online: true,
   lastSeen: null,
@@ -85,6 +87,7 @@ describe("words", () => {
     );
     expect(portsText("80", de)).toBe("Port 80");
     expect(portsText("*", de)).toBe("alle Dienste");
+    expect(portsText(["*/icmp"], de)).toBe("alles über ICMP");
   });
 
   it("says who reaches a device", () => {

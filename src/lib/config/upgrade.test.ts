@@ -112,3 +112,50 @@ describe("upgrade", () => {
     });
   });
 });
+
+describe("from 0.28 to 0.29", () => {
+  const old = "oidc:\n  issuer: https://id.test\n  expiry: 90d # Quartal\n";
+  it("moves the expiry", () => {
+    expect(needsUpgrade(old, "0.28")).toBe(false);
+    expect(needsUpgrade(old, "0.29")).toBe(true);
+    const { text, randomPort } = upgrade(old, "0.29");
+    expect(parse(text)).toEqual({
+      oidc: { issuer: "https://id.test" },
+      node: { expiry: "90d" },
+    });
+    expect(randomPort).toBe(false);
+    expect(needsUpgrade(text, "0.29")).toBe(false);
+  });
+  it("keeps an expiry that is already set", () => {
+    expect(
+      parse(upgrade(`${old}node:\n  expiry: 30d\n`, "0.29").text),
+    ).toMatchObject({ node: { expiry: "30d" } });
+  });
+  it("reports random ports, which belong in the access rules", () => {
+    const { text, randomPort } = upgrade(
+      "randomize_client_port: true\n",
+      "0.29",
+    );
+    expect(randomPort).toBe(true);
+    expect(text).not.toContain("randomize_client_port");
+  });
+  it("also gets to 0.30 in one step", () => {
+    const { text } = upgrade(`${old}${REST}`);
+    expect(unknownKeys(text, "0.30")).toEqual([]);
+    expect(parse(text)).toMatchObject({ node: { expiry: "90d" } });
+    expect(needsUpgrade(text)).toBe(false);
+  });
+});
+
+describe("settings per version", () => {
+  it("knows the expiry under the name of the respective version", () => {
+    const text = "oidc:\n  expiry: 90d\nrandomize_client_port: true\n";
+    for (const generation of ["0.27", "0.28"] as const)
+      expect(unknownKeys(text, generation)).toEqual([]);
+    expect(unknownKeys(text, "0.29").sort()).toEqual([
+      "oidc.expiry",
+      "randomize_client_port",
+    ]);
+    expect(unknownKeys("node:\n  expiry: 90d\n", "0.28")).not.toEqual([]);
+  });
+});

@@ -13,14 +13,31 @@ import { useMedia } from "~/hooks/use-media";
 import { useParam } from "~/hooks/use-param";
 
 import type { HsNode } from "~/lib/headscale-types";
-import { groupNodes, isExitNode, searchNodes } from "~/lib/nodes";
+import {
+  filterNodes,
+  groupNodes,
+  isExitNode,
+  personName,
+  searchNodes,
+  SORTS,
+  sortNodes,
+  tagName,
+  type NodeSort,
+} from "~/lib/nodes";
 import { cn } from "~/lib/utils";
 import { api } from "~/trpc/react";
 import { Avatar } from "../app/avatar";
 import { Empty, Notice, Page, PageHeader } from "../app/page";
-import { useDraft } from "../config/draft";
+import { useCan } from "../app/viewer";
+import { useNetwork } from "../policy/use-policy";
 import { AddDevice } from "./add-device";
 import { Attention } from "./attention";
+import {
+  ActiveFilters,
+  FilterButton,
+  SortButton,
+  useNodeFilter,
+} from "./filter";
 import { NodeDetail } from "./detail";
 import { NodeIcon, OnlineDot } from "./node-icon";
 
@@ -36,7 +53,7 @@ function headline(nodes: HsNode[], { t }: I18n) {
 export function Devices() {
   const i18n = useI18n();
   const { t, ago } = i18n;
-  const { isAdmin } = useDraft();
+  const can = useCan();
   const query = api.nodes.list.useQuery(undefined, { refetchInterval: 5000 });
   const nodes = query.data;
   const [selectedId, select] = useParam("device");
@@ -46,13 +63,32 @@ export function Devices() {
   const deferred = useDeferredValue(search);
   const wide = useMedia("(min-width: 80rem)");
 
+  const [filter, setFilter] = useNodeFilter();
+  const [sorting, setSorting] = useParam("sort");
+  const { person, tag, status, routes } = filter;
   const found = useMemo(
-    () => searchNodes(nodes ?? [], deferred),
-    [nodes, deferred],
+    () =>
+      searchNodes(
+        filterNodes(nodes ?? [], { person, tag, status, routes }),
+        deferred,
+      ),
+    [nodes, deferred, person, tag, status, routes],
   );
+  const sort = SORTS.find((s) => s === sorting) ?? null;
   const groups = useMemo(() => groupNodes(found, i18n), [found, i18n]);
+  const flat = useMemo(
+    () => (sort ? sortNodes(found, sort, i18n) : []),
+    [found, sort, i18n],
+  );
+  const { users } = useNetwork();
   const selected = nodes?.find((n) => n.id === selectedId);
   const close = () => select(null);
+  const seen = (node: HsNode) =>
+    node.online
+      ? null
+      : node.lastSeen
+        ? ago(node.lastSeen)
+        : t("devices.neverOnline");
 
   return (
     <div className="flex">
@@ -61,7 +97,7 @@ export function Devices() {
           <PageHeader
             title={nodes ? headline(nodes, i18n) : t("nav.devices")}
             actions={
-              isAdmin && (
+              can("devices") && (
                 <Button onClick={() => setAdding("1")}>
                   <Plus />
                   {t("devices.add")}
@@ -74,16 +110,31 @@ export function Devices() {
           )}
           {!nodes && !query.error && <ListSkeleton />}
           {nodes && !adding && <Attention nodes={nodes} />}
-          {nodes && nodes.length > 7 && (
-            <div className="relative mb-6">
-              <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-              <Input
-                type="search"
-                aria-label={t("devices.filter")}
-                placeholder={t("devices.filterPlaceholder")}
-                className="pl-9"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
+          {nodes && nodes.length > 1 && (
+            <div className="mb-6 space-y-3">
+              <div className="flex gap-2">
+                <div className="relative min-w-0 flex-1">
+                  <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                  <Input
+                    type="search"
+                    aria-label={t("devices.filter")}
+                    placeholder={t("devices.filterPlaceholder")}
+                    className="pl-9"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
+                <FilterButton
+                  nodes={nodes}
+                  filter={filter}
+                  onChange={setFilter}
+                />
+                <SortButton value={sort} onChange={setSorting} />
+              </div>
+              <ActiveFilters
+                nodes={nodes}
+                filter={filter}
+                onChange={setFilter}
               />
             </div>
           )}
@@ -91,7 +142,7 @@ export function Devices() {
             <Empty
               title={t("devices.empty")}
               action={
-                isAdmin && (
+                can("devices") && (
                   <Button onClick={() => setAdding("1")}>
                     <Plus />
                     {t("devices.addFirst")}
@@ -104,19 +155,48 @@ export function Devices() {
           )}
           {nodes && nodes.length > 0 && found.length === 0 && (
             <Empty
-              title={t("devices.noMatch", { search: deferred })}
+              title={
+                deferred
+                  ? t("devices.noMatch", { search: deferred })
+                  : t("devices.noMatchFilter")
+              }
               action={
-                <Button variant="outline" onClick={() => setSearch("")}>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setSearch("");
+                    setFilter({});
+                  }}
+                >
                   {t("devices.showAll")}
                 </Button>
               }
             />
           )}
+          {sort && (
+            <ul>
+              {flat.map((node) => (
+                <li key={node.id} className="lazy-row -mx-3">
+                  <NodeRow
+                    node={node}
+                    sort={sort}
+                    active={node.id === selectedId}
+                    seen={seen(node)}
+                    onSelect={select}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="space-y-6">
-            {groups.map((group) => (
+            {(sort ? [] : groups).map((group) => (
               <section key={group.id} aria-label={group.title}>
                 <h2 className="mb-1 flex items-center gap-3 font-semibold">
-                  <Avatar name={group.title} kind={group.kind} />
+                  <Avatar
+                    name={group.title}
+                    kind={group.kind}
+                    src={users.find((u) => u.id === group.id)?.avatar}
+                  />
                   {group.title}
                 </h2>
                 <ul>
@@ -125,13 +205,7 @@ export function Devices() {
                       <NodeRow
                         node={node}
                         active={node.id === selectedId}
-                        seen={
-                          node.online
-                            ? null
-                            : node.lastSeen
-                              ? ago(node.lastSeen)
-                              : t("devices.neverOnline")
-                        }
+                        seen={seen(node)}
                         onSelect={select}
                       />
                     </li>
@@ -180,11 +254,14 @@ export function Devices() {
 /** Memoized so that with many devices only changed rows are rendered again. */
 const NodeRow = memo(function NodeRow({
   node,
+  sort,
   active,
   seen,
   onSelect,
 }: {
   node: HsNode;
+  /** Without groups, shows whose device it is and what the list is sorted by. */
+  sort?: NodeSort;
   active: boolean;
   /** When the device was last online, if it is offline right now. */
   seen: string | null;
@@ -233,6 +310,15 @@ const NodeRow = memo(function NodeRow({
           </Badge>
         )}
       </span>
+      {sort && (
+        <span className="text-muted-foreground w-32 truncate max-md:hidden">
+          {sort === "version"
+            ? (node.clientVersion ?? t("devices.noVersion"))
+            : node.tags.length
+              ? node.tags.map(tagName).join(", ")
+              : node.owner && personName(node.owner)}
+        </span>
+      )}
       <span className="text-muted-foreground w-28 max-sm:hidden">
         {node.addresses[0]}
       </span>

@@ -1,12 +1,15 @@
 "use client";
 
-import { Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { useId, useState } from "react";
 
 import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { checkItem } from "~/lib/config/document";
+
+const swap = (list: string[], a: number, b: number) =>
+  list.map((entry, i) => (i === a ? list[b]! : i === b ? list[a]! : entry));
 
 /** List with an input field. Pasting several values at once works too. */
 export function ListInput({
@@ -17,6 +20,7 @@ export function ListInput({
   disabled,
   label,
   describe,
+  sortable,
 }: {
   value: string[];
   onChange: (next: string[]) => void;
@@ -26,6 +30,8 @@ export function ListInput({
   label: string;
   /** Addition after an entry, e.g. the name of the DNS provider. */
   describe?: (entry: string) => string | undefined;
+  /** The order matters and can be changed. */
+  sortable?: boolean;
 }) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -47,14 +53,39 @@ export function ListInput({
     <div className="space-y-2">
       {value.length > 0 && (
         <ul className="divide-y border-y">
-          {value.map((entry) => (
+          {value.map((entry, index) => (
             <li key={entry} className="flex min-h-11 items-center gap-3">
               <span className="min-w-0 flex-1 break-all">{entry}</span>
               {describe?.(entry) && (
                 <span className="text-muted-foreground">{describe(entry)}</span>
               )}
+              {!disabled && sortable && value.length > 1 && (
+                <span className="flex">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("config.moveUp", { name: entry })}
+                    disabled={index === 0}
+                    onClick={() => onChange(swap(value, index, index - 1))}
+                  >
+                    <ArrowUp />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("config.moveDown", { name: entry })}
+                    disabled={index === value.length - 1}
+                    onClick={() => onChange(swap(value, index, index + 1))}
+                  >
+                    <ArrowDown />
+                  </Button>
+                </span>
+              )}
               {!disabled && (
                 <Button
+                  type="button"
                   variant="ghost"
                   size="icon-sm"
                   aria-label={t("common.removeItem", { name: entry })}

@@ -1,23 +1,16 @@
 import "server-only";
 
 import { getI18n } from "~/i18n/server";
-import type { Generation } from "~/lib/headscale-types";
+import { generationOf } from "~/lib/headscale-types";
 import { getConnection } from "~/server/settings";
 import type { HeadscaleClient } from "./client";
 import { HeadscaleError, http } from "./http";
 import { v0Client } from "./v0";
 import { v1Client } from "./v1";
 
+export { generationOf } from "~/lib/headscale-types";
 export { HeadscaleError } from "./http";
 export type { HeadscaleClient } from "./client";
-
-export function generationOf(version: string): Generation {
-  const match = /^v?(\d+)\.(\d+)/.exec(version);
-  // Self-built versions are called "dev" and correspond to the latest state.
-  if (!match) return "0.30";
-  const [major, minor] = [Number(match[1]), Number(match[2])];
-  return major === 0 && minor < 30 ? "0.29" : "0.30";
-}
 
 let asked: { url: string; at: number; version: Promise<string> } | undefined;
 
@@ -42,9 +35,9 @@ export async function connect(
 ): Promise<HeadscaleClient> {
   const version = await fetchVersion(url);
   const request = http(url, apiKey);
-  return generationOf(version) === "0.29"
-    ? v1Client(request, version)
-    : v0Client(request, version);
+  return generationOf(version) === "0.30"
+    ? v0Client(request, version)
+    : v1Client(request, version);
 }
 
 let cached: { id: string; at: number; client: HeadscaleClient } | undefined;

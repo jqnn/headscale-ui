@@ -8,20 +8,23 @@ import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import { labelOf } from "~/lib/config/text";
 import type { ConfigProblem } from "~/lib/config/document";
+import { atLeast } from "~/lib/headscale-types";
 import { api } from "~/trpc/react";
+import { useCan } from "../app/viewer";
 import { Notice } from "../app/page";
 import { useApply } from "./apply";
 import { useDraft } from "./draft";
 
 /**
- * After updating from 0.29: Headscale only starts once the file is converted.
+ * After an update: Headscale only starts once the file is converted.
  * Always stays mounted, so that an error during startup is still visible when
  * the notice itself is already gone.
  */
 export function UpgradeNotice({ needed }: { needed: boolean }) {
   const i18n = useI18n();
   const { t } = i18n;
-  const { editable, isAdmin } = useDraft();
+  const { editable, generation } = useDraft();
+  const can = useCan();
   const [problems, setProblems] = useState<ConfigProblem[]>([]);
   const { view, loading, busy, dialogs } = useApply({
     onDone: () => setProblems([]),
@@ -48,11 +51,13 @@ export function UpgradeNotice({ needed }: { needed: boolean }) {
           )
         }
       >
-        <p className="font-semibold">{t("config.upgradeTitle")}</p>
+        <p className="font-semibold">
+          {t("config.upgradeTitle", { version: generation })}
+        </p>
         <p className="text-sm">
           {editable
             ? t("config.upgradeText")
-            : isAdmin
+            : can("admin")
               ? t("config.upgradeReadonly")
               : t("config.upgradeViewer")}
         </p>
@@ -87,23 +92,32 @@ export function UpgradeNotice({ needed }: { needed: boolean }) {
 /** If the version cannot be determined, asking is the only option. */
 export function UpgradeQuestion() {
   const { t } = useI18n();
-  const { isAdmin } = useDraft();
+  const { generation } = useDraft();
+  const can = useCan();
   const utils = api.useUtils();
   const confirm = api.config.confirmUpgrade.useMutation({
     onSuccess: () => utils.invalidate(),
   });
-  if (!isAdmin) return null;
+  if (!can("admin")) return null;
+  const newer = (["0.29", "0.30"] as const).filter(
+    (version) => !atLeast(generation, version),
+  );
   return (
     <div className="mt-2">
       <Notice
         action={
-          <Button
-            variant="outline"
-            disabled={confirm.isPending}
-            onClick={() => confirm.mutate()}
-          >
-            {t("config.upgradeYes")}
-          </Button>
+          <div className="flex gap-2">
+            {newer.map((version) => (
+              <Button
+                key={version}
+                variant="outline"
+                disabled={confirm.isPending}
+                onClick={() => confirm.mutate({ version })}
+              >
+                {t("config.upgradeYes", { version })}
+              </Button>
+            ))}
+          </div>
         }
       >
         <p className="font-semibold">{t("config.upgradeQuestion")}</p>

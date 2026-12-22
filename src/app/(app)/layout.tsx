@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { Shell } from "~/components/app/shell";
+import { roleCan } from "~/lib/roles";
 import { getViewer, isSetUp } from "~/server/auth/session";
 import { getConnection } from "~/server/settings";
 import { api, HydrateClient } from "~/trpc/server";
@@ -15,6 +16,7 @@ export default async function AppLayout({
 }) {
   const viewer = await getViewer();
   if (!viewer) redirect((await isSetUp()) ? "/login" : "/setup");
+  if (!roleCan(viewer.role, "read")) redirect("/start");
   if (!(await getConnection())) redirect("/setup");
   // Pages arrive with their content instead of fetching it once the app has
   // loaded. If Headscale does not answer right away, we continue without it,

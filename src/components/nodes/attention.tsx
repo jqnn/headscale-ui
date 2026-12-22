@@ -15,14 +15,16 @@ import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import { daysUntil, inDays } from "~/lib/format";
 import type { HsNode } from "~/lib/headscale-types";
+import type { Capability } from "~/lib/roles";
 import { exitPending, pendingSubnets } from "~/lib/nodes";
 import { api } from "~/trpc/react";
-import { useDraft } from "../config/draft";
+import { useCan } from "../app/viewer";
 
 type Item = {
   id: string;
   icon: React.ReactNode;
   text: React.ReactNode;
+  needs?: Capability;
   action?: { label: string; run: () => Promise<unknown> };
 };
 
@@ -47,7 +49,7 @@ const useInBrowser = () =>
 /** Everything that needs a decision right now. Invisible otherwise. */
 export function Attention({ nodes }: { nodes: HsNode[] }) {
   const { t, listing, ago } = useI18n();
-  const { isAdmin } = useDraft();
+  const can = useCan();
   const utils = api.useUtils();
   const status = api.status.get.useQuery().data;
   const refresh = () => utils.nodes.list.invalidate();
@@ -69,6 +71,7 @@ export function Attention({ nodes }: { nodes: HsNode[] }) {
     if (!node.approved)
       items.push({
         id: `approve/${node.id}`,
+        needs: "devices",
         icon: <ShieldQuestion />,
         text: t.rich("attention.wantsIn", { name: () => name }),
         action: {
@@ -112,6 +115,7 @@ export function Attention({ nodes }: { nodes: HsNode[] }) {
     if (node.expiry && !node.tags.length && daysUntil(node.expiry) <= 14)
       items.push({
         id: `expiry/${node.id}/${node.expiry}`,
+        needs: "devices",
         icon: <ClockAlert />,
         text: node.expired
           ? t.rich("attention.expired", { name: () => name })
@@ -137,6 +141,7 @@ export function Attention({ nodes }: { nodes: HsNode[] }) {
     if (status.keyExpiry && daysUntil(status.keyExpiry) <= 21)
       items.push({
         id: `key/${status.keyExpiry}`,
+        needs: "admin",
         icon: <KeyRound />,
         text: t("attention.keyExpires", { when: ago(status.keyExpiry) }),
         action: status.keyFromEnv
@@ -173,7 +178,7 @@ export function Attention({ nodes }: { nodes: HsNode[] }) {
           <span className="text-primary [&_svg]:size-5">{item.icon}</span>
           <span className="min-w-0 flex-1 basis-52">{item.text}</span>
           <span className="flex items-center gap-1 max-sm:w-full max-sm:pl-9">
-            {isAdmin && item.action && (
+            {item.action && can(item.needs ?? "routes") && (
               <Button
                 variant="outline"
                 disabled={busy !== null}

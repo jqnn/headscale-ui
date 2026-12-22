@@ -60,7 +60,29 @@ describe("listRules", () => {
       ],
       simple: true,
     });
-    expect(rules[1]).toMatchObject({ id: "grants/0", simple: false });
+    expect(rules[1]).toMatchObject({
+      id: "grants/0",
+      via: ["tag:router"],
+      simple: true,
+    });
+    const special = parsePolicy(
+      `{"grants":[
+        {"src":["a@"],"dst":["tag:x"],"ip":["tcp:22","udp:53"]},
+        {"src":["a@"],"dst":["tag:x"],"ip":["*"],"srcPosture":["posture:x"]},
+        {"src":["a@"],"dst":["tag:x"],"app":{"example.com/cap/x":[]}},
+        {"src":["a@"],"dst":["tag:x"],"ip":["tcp:22","tcp:443"]}
+      ]}`,
+    ).policy;
+    expect(listRules(special).map((r) => r.simple)).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
+    expect(listRules(special)[3]).toMatchObject({
+      proto: "tcp",
+      dst: [{ target: "tag:x", ports: "22,443" }],
+    });
   });
 });
 
@@ -91,6 +113,7 @@ describe("changes to the text", () => {
     const next = updateRule(withProto, "acls/0", {
       src: ["c@"],
       dst: [{ target: "b@", ports: "2" }],
+      proto: "tcp",
     });
     expect(parsePolicy(next).policy.acls).toEqual([
       { action: "accept", proto: "tcp", src: ["c@"], dst: ["b@:2"] },
@@ -108,8 +131,82 @@ describe("changes to the text", () => {
     ]);
   });
 
+  it("set and remove the protocol", () => {
+    const rule = { src: ["a@"], dst: [{ target: "b@", ports: "53" }] };
+    const udp = updateRule("", null, { ...rule, proto: "udp" });
+    expect(parsePolicy(udp).policy.acls).toEqual([
+      { action: "accept", proto: "udp", src: ["a@"], dst: ["b@:53"] },
+    ]);
+    expect(parsePolicy(updateRule(udp, "acls/0", rule)).policy.acls).toEqual([
+      { action: "accept", src: ["a@"], dst: ["b@:53"] },
+    ]);
+  });
+
+  it("turn a rule with a prescribed way into a grant", () => {
+    const acls =
+      '{"acls":[{"action":"accept","src":["a@"],"dst":["10.0.0.0/8:*"]},{"action":"accept","src":["b@"],"dst":["*:*"]}]}';
+    const next = updateRule(acls, "acls/0", {
+      src: ["a@"],
+      dst: [
+        { target: "10.0.0.0/8", ports: "22" },
+        { target: "autogroup:internet", ports: "*" },
+      ],
+      proto: "tcp",
+      via: ["tag:router"],
+    });
+    expect(parsePolicy(next).policy).toEqual({
+      acls: [{ action: "accept", src: ["b@"], dst: ["*:*"] }],
+      grants: [
+        {
+          src: ["a@"],
+          dst: ["10.0.0.0/8"],
+          ip: ["tcp:22"],
+          via: ["tag:router"],
+        },
+        {
+          src: ["a@"],
+          dst: ["autogroup:internet"],
+          ip: ["tcp:*"],
+          via: ["tag:router"],
+        },
+      ],
+    });
+    // Without a way it stays a grant, just without via.
+    const back = updateRule(next, "grants/0", {
+      src: ["a@"],
+      dst: [{ target: "10.0.0.0/8", ports: "22" }],
+    });
+    expect(parsePolicy(back).policy.grants?.[0]).toEqual({
+      src: ["a@"],
+      dst: ["10.0.0.0/8"],
+      ip: ["22"],
+    });
+  });
+
   it("remove an entry", () => {
     expect(parsePolicy(removeAt(text, ["acls", 0])).policy.acls).toEqual([]);
+  });
+
+  it("leave valid text behind when removing", () => {
+    const list = '{"acls": [\n  {"a": 1}, // eins\n  {"b": 2}, // zwei\n],}';
+    expect(removeAt(list, ["acls", 1])).toBe('{"acls": [\n  {"a": 1}\n],}');
+    expect(removeAt(list, ["acls", 0])).toBe(
+      '{"acls": [\n  {"b": 2}, // zwei\n],}',
+    );
+    expect(removeAt('{"groups": {"group:x": ["a@"],},}', ["groups"])).toBe(
+      "{}",
+    );
+    expect(removeAt('{"a": [1,]}', ["a", 0])).toBe('{"a": []}');
+    expect(removeAt('{"a": 1}', ["b"])).toBe('{"a": 1}');
+  });
+
+  it("cleanly remove the last entry of a single-line list", () => {
+    const line = '{"acls": [{"src": ["a@"]}, {"src": ["b@"]}]}';
+    expect(removeAt(line, ["acls", 1])).toBe('{"acls": [{"src": ["a@"]}]}');
+    const names = '{\n  "groups": { "group:x": ["a@", "b@", "c@"] },\n}';
+    expect(removeAt(names, ["groups", "group:x", 2])).toBe(
+      '{\n  "groups": { "group:x": ["a@", "b@"] },\n}',
+    );
   });
 });
 

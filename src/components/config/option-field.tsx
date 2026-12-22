@@ -117,7 +117,7 @@ export function OptionField({ option }: { option: Option }) {
 
   const value = draft.get(key);
   const error = draft.problem(key);
-  const disabled = !draft.editable;
+  const disabled = !draft.mayEdit(option.section);
   const text = plain(value);
   /** From 0.30 on, a secret can refer to a file. */
   const file =
@@ -143,7 +143,7 @@ export function OptionField({ option }: { option: Option }) {
       const known = option.options ?? [];
       const items = (
         known.includes(text) || !text ? known : [...known, text]
-      ).filter((o) => o !== "DNS-01" || draft.generation !== "0.29");
+      ).filter((o) => o !== "DNS-01" || draft.generation === "0.30");
       control = (
         <Select
           value={text}

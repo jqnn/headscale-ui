@@ -9,14 +9,14 @@ import { Button } from "~/components/ui/button";
 import { api } from "~/trpc/react";
 import { Confirm } from "../app/confirm";
 import { Page, PageHeader } from "../app/page";
-import { useDraft } from "../config/draft";
+import { useCan } from "../app/viewer";
 import { ConfigGate } from "../config/gate";
 import { OptionGroups } from "../config/option-field";
 import { BACK } from "./section-page";
 
 export function SystemPage() {
   const { t } = useI18n();
-  const { isAdmin } = useDraft();
+  const can = useCan();
   const utils = api.useUtils();
   const status = api.status.get.useQuery().data;
   const [asking, setAsking] = useState(false);
@@ -64,7 +64,7 @@ export function SystemPage() {
               : status?.problem}
           </p>
         </div>
-        {isAdmin && status && (
+        {can("admin") && status && (
           <Button
             variant="outline"
             disabled={!status.canRestart || restart.isPending}
@@ -87,7 +87,7 @@ export function SystemPage() {
           </pre>
         </div>
       )}
-      {status && !status.canRestart && isAdmin && (
+      {status && !status.canRestart && can("admin") && (
         <p className="text-muted-foreground mb-6 text-sm">
           {t("system.noControl")}
         </p>

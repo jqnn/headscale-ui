@@ -19,7 +19,7 @@ export type Target = { ports: string[]; rules: string[] } & (
 /** What an entry such as "group:familie" or "10.0.0.0/8" covers. */
 type Match = { nodes: Set<string>; prefixes: Prefix[] };
 
-function matchesUser(reference: string, user: HsUser): boolean {
+export function matchesUser(reference: string, user: HsUser): boolean {
   if (reference.endsWith("@")) return user.name === reference.slice(0, -1);
   return (
     (user.email !== "" && user.email === reference) ||
@@ -114,6 +114,8 @@ type Rule = {
   id: string;
   from: Set<string>;
   allows: { target: string; ports: string[] }[];
+  /** Tags of the devices that must carry the traffic; empty = any. */
+  via: string[];
 };
 
 /** All rules that allow something, with the devices they apply to. */
@@ -127,13 +129,10 @@ function rulesOf(policy: Policy, resolve: Resolve): Rule[] {
         const list = ports.split(",").map((p) => p.trim());
         return {
           target,
-          ports:
-            rule.proto && ports !== "*"
-              ? list.map((p) => `${p}/${rule.proto}`)
-              : list,
+          ports: rule.proto ? list.map((p) => `${p}/${rule.proto}`) : list,
         };
       });
-      return [{ id: `acls/${i}`, from: sources(rule.src), allows }];
+      return [{ id: `acls/${i}`, from: sources(rule.src), allows, via: [] }];
     },
   );
   const grants = (Array.isArray(policy.grants) ? policy.grants : []).flatMap(
@@ -141,7 +140,14 @@ function rulesOf(policy: Policy, resolve: Resolve): Rule[] {
       const ports = strings(rule?.ip).map(portLabel);
       if (!rule || !ports.length) return [];
       const allows = strings(rule.dst).map((target) => ({ target, ports }));
-      return [{ id: `grants/${i}`, from: sources(rule.src), allows }];
+      return [
+        {
+          id: `grants/${i}`,
+          from: sources(rule.src),
+          allows,
+          via: strings(rule.via),
+        },
+      ];
     },
   );
   return [...acls, ...grants];
@@ -170,6 +176,7 @@ function reachability(policy: Policy, net: Network): Reachability {
           id: "",
           from: new Set(net.nodes.map((n) => n.id)),
           allows: [{ target: "*", ports: ["*"] }],
+          via: [],
         },
       ]
     : rulesOf(policy, resolve);
@@ -218,7 +225,16 @@ function reachability(policy: Policy, net: Network): Reachability {
     const exits = exitNodes.filter((n) => n.id !== from.id);
     const own = new Set(from.enabledRoutes);
 
-    const allow = (selector: string, ports: string[], rule: string) => {
+    const allow = (
+      selector: string,
+      ports: string[],
+      { id: rule, via: way }: Rule,
+    ) => {
+      /** With a prescribed way only devices with one of these tags count. */
+      const carriers = (nodes: HsNode[]) =>
+        way.length
+          ? nodes.filter((n) => n.tags.some((tag) => way.includes(tag)))
+          : nodes;
       if (selector === "autogroup:self") {
         if (from.owner)
           for (const node of net.nodes)
@@ -226,10 +242,11 @@ function reachability(policy: Policy, net: Network): Reachability {
         return;
       }
       const internet = () => {
-        if (exits.length)
+        const via = carriers(exits);
+        if (via.length)
           add(
             "internet",
-            () => ({ kind: "internet", via: exits, ports: [], rules: [] }),
+            () => ({ kind: "internet", via, ports: [], rules: [] }),
             ports,
             rule,
           );
@@ -237,10 +254,12 @@ function reachability(policy: Policy, net: Network): Reachability {
       if (selector === "autogroup:internet") return internet();
 
       const match = resolve(selector);
-      for (const node of net.nodes)
-        if (match.nodes.has(node.id)) addNode(node, ports, rule);
-      for (const [route, { prefix, via }] of routes) {
-        if (isExitRoute(route) || own.has(route)) continue;
+      if (!way.length)
+        for (const node of net.nodes)
+          if (match.nodes.has(node.id)) addNode(node, ports, rule);
+      for (const [route, { prefix, via: all }] of routes) {
+        const via = carriers(all);
+        if (isExitRoute(route) || own.has(route) || !via.length) continue;
         if (prefix && match.prefixes.some((p) => overlaps(p, prefix)))
           add(
             `subnet/${route}`,
@@ -254,8 +273,7 @@ function reachability(policy: Policy, net: Network): Reachability {
 
     for (const rule of rules)
       if (rule.from.has(from.id))
-        for (const { target, ports } of rule.allows)
-          allow(target, ports, rule.id);
+        for (const { target, ports } of rule.allows) allow(target, ports, rule);
     return targets;
   };
 

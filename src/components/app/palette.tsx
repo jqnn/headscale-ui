@@ -20,7 +20,8 @@ import { api } from "~/trpc/react";
 import { useDraft } from "../config/draft";
 import { NodeIcon } from "../nodes/node-icon";
 import { Avatar } from "./avatar";
-import { NAV, SETTINGS_PAGES } from "./nav";
+import { mayOpen, NAV, SETTINGS_PAGES } from "./nav";
+import { useCan } from "./viewer";
 
 /**
  * Every word must occur as typed. Matches at the start of a word come first.
@@ -45,6 +46,7 @@ export function Palette({
   const i18n = useI18n();
   const { t } = i18n;
   const router = useRouter();
+  const can = useCan();
   const { generation } = useDraft();
   const nodes = api.nodes.list.useQuery(undefined, { enabled: open });
   const users = api.users.list.useQuery(undefined, { enabled: open });
@@ -82,13 +84,15 @@ export function Palette({
                 </span>
               </CommandItem>
             ))}
-            <CommandItem
-              value={t("devices.add")}
-              onSelect={() => go("/devices?new=1")}
-            >
-              <Plus />
-              {t("devices.add")}
-            </CommandItem>
+            {can("devices") && (
+              <CommandItem
+                value={t("devices.add")}
+                onSelect={() => go("/devices?new=1")}
+              >
+                <Plus />
+                {t("devices.add")}
+              </CommandItem>
+            )}
           </CommandGroup>
           <CommandGroup heading={t("nav.people")}>
             {users.data?.map((u) => (
@@ -96,12 +100,11 @@ export function Palette({
                 key={u.id}
                 value={`${personName(u)} person-${u.id}`}
                 keywords={[u.name, u.email]}
-                onSelect={() =>
-                  go(`/devices?search=${encodeURIComponent(u.name)}`)
-                }
+                onSelect={() => go(`/devices?person=${u.id}`)}
               >
                 <Avatar
                   name={personName(u)}
+                  src={u.avatar}
                   className="size-5 text-[0.6875rem]"
                 />
                 {personName(u)}
@@ -119,17 +122,19 @@ export function Palette({
                 {t(page.label)}
               </CommandItem>
             ))}
-            {SETTINGS_PAGES.map((page) => (
-              <CommandItem
-                key={page.href}
-                value={t(page.label)}
-                keywords={[t(page.hint)]}
-                onSelect={() => go(page.href)}
-              >
-                <Settings2 />
-                {t(page.label)}
-              </CommandItem>
-            ))}
+            {SETTINGS_PAGES.filter((page) => mayOpen(page.href, can)).map(
+              (page) => (
+                <CommandItem
+                  key={page.href}
+                  value={t(page.label)}
+                  keywords={[t(page.hint)]}
+                  onSelect={() => go(page.href)}
+                >
+                  <Settings2 />
+                  {t(page.label)}
+                </CommandItem>
+              ),
+            )}
           </CommandGroup>
           <CommandGroup heading={t("nav.settings")}>
             {optionsFor(generation).map((o) => (

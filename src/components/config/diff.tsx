@@ -1,6 +1,6 @@
 import { cn } from "~/lib/utils";
 
-/** Shows which lines are removed from and added to config.yaml. */
+/** Shows which lines are removed and added. */
 export function Diff({ patch }: { patch: string }) {
   return (
     <pre className="bg-muted max-h-[50vh] overflow-auto rounded-xl py-3 font-mono text-[0.8125rem] leading-relaxed">
