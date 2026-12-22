@@ -1,0 +1,78 @@
+import {
+  HardDrive,
+  House,
+  Laptop,
+  Monitor,
+  Router,
+  Server,
+  Smartphone,
+  Tablet,
+  Tv,
+  type LucideIcon,
+} from "lucide-react";
+
+import type { HsNode } from "~/lib/headscale-types";
+import { cn } from "~/lib/utils";
+
+/**
+ * Bis 0.29 verrät Headscale das Betriebssystem nicht. Der Name gibt meist
+ * genug her, sonst bleibt es beim neutralen Symbol.
+ */
+const HINTS: [RegExp, LucideIcon][] = [
+  [/iphone|phone|handy|telefon|pixel|galaxy|android/, Smartphone],
+  [/ipad|tablet/, Tablet],
+  [/tv|fernseher|shield/, Tv],
+  [/home-?assistant|hass/, House],
+  [/nas|synology|qnap|storage|backup/, HardDrive],
+  [/router|gateway|openwrt|opnsense|pfsense|fritz/, Router],
+  [/laptop|macbook|thinkpad|notebook|book|framework/, Laptop],
+  [/pc|desktop|workstation|imac|tower/, Monitor],
+];
+
+function iconOf(node: HsNode): LucideIcon {
+  const name = `${node.name} ${node.hostname}`.toLowerCase();
+  const hint = HINTS.find(([pattern]) => pattern.test(name));
+  if (hint) return hint[1];
+  const os = node.os?.toLowerCase() ?? "";
+  if (/ios|android/.test(os)) return Smartphone;
+  if (os.includes("tvos")) return Tv;
+  if (/macos|windows/.test(os)) return Monitor;
+  return node.owner ? Monitor : Server;
+}
+
+export function NodeIcon({
+  node,
+  className,
+}: {
+  node: HsNode;
+  className?: string;
+}) {
+  const Icon = iconOf(node);
+  return (
+    <Icon
+      className={cn("size-[1.125rem]", className)}
+      strokeWidth={1.8}
+      aria-hidden
+    />
+  );
+}
+
+export function OnlineDot({
+  online,
+  className,
+}: {
+  online: boolean;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "border-background box-content size-2 rounded-full border-2",
+        online ? "bg-success" : "bg-control",
+        className,
+      )}
+    >
+      <span className="sr-only">{online ? "Online" : "Offline"}</span>
+    </span>
+  );
+}

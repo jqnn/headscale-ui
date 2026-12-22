@@ -1,0 +1,181 @@
+"use client";
+
+import { Plus, X } from "lucide-react";
+import { useId, useState } from "react";
+
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { checkItem } from "~/lib/config/document";
+
+/** Liste mit Eingabefeld. Einfügen mehrerer Werte auf einmal geht auch. */
+export function ListInput({
+  value,
+  onChange,
+  item,
+  placeholder,
+  disabled,
+  label,
+  describe,
+}: {
+  value: string[];
+  onChange: (next: string[]) => void;
+  item?: string;
+  placeholder?: string;
+  disabled?: boolean;
+  label: string;
+  /** Zusatz hinter einem Eintrag, z. B. der Name des DNS-Anbieters. */
+  describe?: (entry: string) => string | undefined;
+}) {
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const errorId = useId();
+
+  const add = () => {
+    const entries = text.split(/[\s,;]+/).filter(Boolean);
+    if (!entries.length) return;
+    const problem = entries.map((e) => checkItem(item, e)).find(Boolean);
+    if (problem) return setError(problem);
+    onChange([...new Set([...value, ...entries])]);
+    setText("");
+    setError(null);
+  };
+
+  return (
+    <div className="space-y-2">
+      {value.length > 0 && (
+        <ul className="divide-y border-y">
+          {value.map((entry) => (
+            <li key={entry} className="flex min-h-11 items-center gap-3">
+              <span className="min-w-0 flex-1 break-all">{entry}</span>
+              {describe?.(entry) && (
+                <span className="text-muted-foreground">{describe(entry)}</span>
+              )}
+              {!disabled && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`${entry} entfernen`}
+                  onClick={() => onChange(value.filter((v) => v !== entry))}
+                >
+                  <X />
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!disabled && (
+        <div className="flex gap-2">
+          <Input
+            aria-label={`${label} hinzufügen`}
+            aria-invalid={error !== null}
+            aria-describedby={error ? errorId : undefined}
+            value={text}
+            placeholder={placeholder}
+            onChange={(e) => {
+              setText(e.target.value);
+              setError(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              add();
+            }}
+            onBlur={add}
+          />
+          <Button variant="outline" onClick={add}>
+            <Plus />
+            Hinzufügen
+          </Button>
+        </div>
+      )}
+      {error && (
+        <p id={errorId} className="text-destructive text-sm">
+          {error}
+        </p>
+      )}
+      {disabled && value.length === 0 && (
+        <p className="text-muted-foreground">Keine Einträge</p>
+      )}
+    </div>
+  );
+}
+
+/** Zuordnung von Namen zu Text, für zusätzliche Parameter. */
+export function MapInput({
+  value,
+  onChange,
+  disabled,
+  label,
+}: {
+  value: Record<string, unknown>;
+  onChange: (next: Record<string, unknown>) => void;
+  disabled?: boolean;
+  label: string;
+}) {
+  const [key, setKey] = useState("");
+  const [text, setText] = useState("");
+  const add = () => {
+    if (!key.trim() || !text.trim()) return;
+    onChange({ ...value, [key.trim()]: text.trim() });
+    setKey("");
+    setText("");
+  };
+  return (
+    <div className="space-y-2">
+      {Object.keys(value).length > 0 && (
+        <ul className="divide-y border-y">
+          {Object.entries(value).map(([name, entry]) => (
+            <li key={name} className="flex min-h-11 items-center gap-3">
+              <span className="w-2/5 break-all">{name}</span>
+              <span className="text-muted-foreground min-w-0 flex-1 break-all">
+                {typeof entry === "string" ? entry : JSON.stringify(entry)}
+              </span>
+              {!disabled && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`${name} entfernen`}
+                  onClick={() =>
+                    onChange(
+                      Object.fromEntries(
+                        Object.entries(value).filter(([k]) => k !== name),
+                      ),
+                    )
+                  }
+                >
+                  <X />
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!disabled && (
+        <div className="flex gap-2">
+          <Input
+            aria-label={`${label}: Name`}
+            placeholder="Name"
+            value={key}
+            onChange={(e) => setKey(e.target.value)}
+          />
+          <Input
+            aria-label={`${label}: Wert`}
+            placeholder="Wert"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              add();
+            }}
+          />
+          <Button variant="outline" onClick={add}>
+            <Plus />
+            Hinzufügen
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
