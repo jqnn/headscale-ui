@@ -1,0 +1,33 @@
+name: Release
+
+# Ein Tag wie v0.1.0 veröffentlicht das Image als 0.1.0 und latest.
+# Vorabversionen wie v0.2.0-beta.1 bekommen nur ihre Version, nicht latest.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  # Baut jede Plattform auf einem eigenen, nativen Runner und fasst sie zusammen.
+  image:
+    uses: docker/github-builder/.github/workflows/build.yml@v1
+    with:
+      output: image
+      push: true
+      platforms: linux/amd64,linux/arm64
+      meta-images: ghcr.io/${{ github.repository }}
+      meta-tags: type=semver,pattern={{version}}
+      set-meta-labels: true
+      # Eine Signatur stünde samt Namen des Repos in einem öffentlichen Protokoll.
+      sign: "false"
+    secrets:
+      registry-auths: |
+        - registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
