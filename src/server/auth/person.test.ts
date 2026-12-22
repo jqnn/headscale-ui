@@ -5,7 +5,6 @@ import type { HsUser } from "~/lib/headscale-types";
 void mock.module("~/env", () => ({ env: {} }));
 void mock.module("~/server/db", () => ({ db: {} }));
 void mock.module("~/server/headscale", () => ({ headscale: () => null }));
-void mock.module("~/i18n/server", () => ({ getI18n: () => null }));
 
 const { linkedPerson, matchPerson } = await import("./person");
 

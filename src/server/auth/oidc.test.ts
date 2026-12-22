@@ -4,7 +4,6 @@ void mock.module("~/env", () => ({ env: {} }));
 void mock.module("~/server/db", () => ({ db: {} }));
 void mock.module("~/server/settings", () => ({ getSetting: () => null }));
 void mock.module("~/server/auth/session", () => ({ appUrl: () => "" }));
-void mock.module("~/i18n/server", () => ({ getI18n: () => null }));
 
 const { admits } = await import("./oidc");
 

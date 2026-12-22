@@ -73,6 +73,7 @@ describe("docker", () => {
   });
 
   it("restarts, executes and reads the log", async () => {
+    calls.length = 0;
     const container = docker(socket, { name: "headscale" });
     await container.restart();
     expect(await container.exec(["headscale", "configtest"])).toEqual({
