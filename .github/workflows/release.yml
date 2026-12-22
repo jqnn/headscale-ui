@@ -2,11 +2,16 @@ name: Release
 
 # Ein Tag wie v0.1.0 veröffentlicht das Image als 0.1.0 und latest.
 # Vorabversionen wie v0.2.0-beta.1 bekommen nur ihre Version, nicht latest.
+# Der unveröffentlichte Stand von main erscheint jede Nacht als nightly.
 on:
   push:
     tags: ["v*.*.*"]
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   packages: write
 
@@ -14,15 +19,35 @@ concurrency:
   group: release-${{ github.ref }}
 
 jobs:
+  # Überspringt die Nacht, wenn main seit dem letzten nightly gleich geblieben ist.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.compare.outputs.build }}
+    steps:
+      - id: compare
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh run list -R "$GITHUB_REPOSITORY" --workflow release.yml \
+            --branch main --status success --limit 1 --json headSha --jq '.[].headSha')
+          if [ "$last" = "$GITHUB_SHA" ]; then echo "build=false" >> "$GITHUB_OUTPUT"; fi
+
   # Baut jede Plattform auf einem eigenen, nativen Runner und fasst sie zusammen.
   image:
+    needs: changes
+    if: needs.changes.outputs.build != 'false' && (github.ref_type == 'tag' || github.ref_name == 'main')
     uses: docker/github-builder/.github/workflows/build.yml@v1
     with:
       output: image
       push: true
       platforms: linux/amd64,linux/arm64
       meta-images: ghcr.io/${{ github.repository }}
-      meta-tags: type=semver,pattern={{version}}
+      meta-tags: |
+        type=semver,pattern={{version}}
+        type=raw,value=nightly,enable=${{ github.ref_name == 'main' }}
       set-meta-labels: true
       # Eine Signatur stünde samt Namen des Repos in einem öffentlichen Protokoll.
       sign: "false"
