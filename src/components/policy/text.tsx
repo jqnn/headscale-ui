@@ -5,10 +5,13 @@ import { useState } from "react";
 
 import { useI18n, type I18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
-import { parsePolicy } from "~/lib/policy/model";
+import { patchOf } from "~/lib/diff";
+import { formatPolicy, parsePolicy } from "~/lib/policy/model";
 import { api } from "~/trpc/react";
 import { CodeEditor } from "../app/code-editor";
+import { FormDialog } from "../app/form-dialog";
 import { Notice } from "../app/page";
+import { Diff } from "../config/diff";
 import { Effect } from "./effect";
 import { usePolicy } from "./use-policy";
 
@@ -28,6 +31,7 @@ export function PolicyText({ editable }: { editable: boolean }) {
   const { t } = i18n;
   const { text, commit, saving } = usePolicy();
   const [draft, setDraft] = useState<string | null>(null);
+  const [reviewing, setReviewing] = useState(false);
   const check = api.policy.check.useMutation();
   const value = draft ?? text;
   const { error } = parsePolicy(value);
@@ -47,6 +51,7 @@ export function PolicyText({ editable }: { editable: boolean }) {
         placeholder={example(i18n)}
         errorLine={error?.line}
         onChange={setDraft}
+        format={!error && formatPolicy}
       />
       {error && value.trim() && (
         <Notice tone="error">
@@ -65,19 +70,13 @@ export function PolicyText({ editable }: { editable: boolean }) {
         ) : (
           <Notice tone="error">{verdict.message}</Notice>
         ))}
-      {changed && !error && <Effect next={value} />}
       {editable && (
         <div className="flex flex-wrap gap-2">
           <Button
             disabled={!changed || !!error || saving}
-            onClick={() =>
-              commit(value, t("policyText.saved"), { verbatim: true }).then(
-                () => setDraft(null),
-                () => undefined,
-              )
-            }
+            onClick={() => setReviewing(true)}
           >
-            {t("common.save")}
+            {t("file.viewChanges")}
           </Button>
           <Button
             variant="outline"
@@ -92,6 +91,22 @@ export function PolicyText({ editable }: { editable: boolean }) {
             </Button>
           )}
         </div>
+      )}
+      {reviewing && (
+        <FormDialog
+          open
+          onOpenChange={setReviewing}
+          title={t("policyText.reviewTitle")}
+          submit={t("common.save")}
+          className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl"
+          onSubmit={async () => {
+            await commit(value, t("policyText.saved"), { verbatim: true });
+            setDraft(null);
+          }}
+        >
+          <Diff patch={patchOf(text, value)} />
+          <Effect next={value} />
+        </FormDialog>
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Plus, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -13,45 +13,38 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
+import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { Skeleton } from "~/components/ui/skeleton";
 
 import type { HsNode, HsUser } from "~/lib/headscale-types";
 import { personName } from "~/lib/nodes";
-import { renameSelector, strings } from "~/lib/policy/model";
-import { userSelector } from "~/lib/policy/describe";
+import { renameSelector } from "~/lib/policy/model";
+import { groupName, groupsOf, setGroups } from "~/lib/policy/groups";
 import { api } from "~/trpc/react";
 import { Avatar } from "../app/avatar";
 import { Confirm } from "../app/confirm";
 import { FormDialog, FormRow } from "../app/form-dialog";
 import { Empty, Notice, Page, PageHeader } from "../app/page";
+import { useCan } from "../app/viewer";
 import { useDraft } from "../config/draft";
 import { usePolicy } from "../policy/use-policy";
 
 export function PeoplePage() {
-  const { t, listing } = useI18n();
+  const { t, listing, ago } = useI18n();
   const draft = useDraft();
-  const { isAdmin } = draft;
+  const can = useCan();
   const users = api.users.list.useQuery();
   const nodes = api.nodes.list.useQuery(undefined, {
     refetchInterval: 15_000,
   }).data;
-  const { policy } = usePolicy();
+  const { policy, editable: mayEditGroups } = usePolicy();
   const [adding, setAdding] = useState(false);
+  const [grouping, setGrouping] = useState<HsUser | null>(null);
   const [renaming, setRenaming] = useState<HsUser | null>(null);
   const [removing, setRemoving] = useState<HsUser | null>(null);
   const oidc = !!draft.get<string>("oidc.issuer");
 
-  const groupsOf = useMemo(() => {
-    const names = new Map<string, string[]>();
-    for (const [name, members] of Object.entries(policy.groups ?? {}))
-      for (const member of new Set(strings(members)))
-        names.set(member, [
-          ...(names.get(member) ?? []),
-          name.replace(/^group:/, ""),
-        ]);
-    return names;
-  }, [policy]);
   const nodesOf = useMemo(() => {
     const owned = new Map<string, HsNode[]>();
     for (const node of nodes ?? []) {
@@ -69,7 +62,7 @@ export function PeoplePage() {
         title={t("nav.people")}
         description={oidc ? t("people.textSso") : t("people.text")}
         actions={
-          isAdmin && (
+          can("people") && (
             <Button onClick={() => setAdding(true)}>
               <Plus />
               {t("people.add")}
@@ -92,10 +85,18 @@ export function PeoplePage() {
           {users.data.map((user) => {
             const own = nodesOf.get(user.id) ?? [];
             const online = own.filter((n) => n.online).length;
-            const groups = groupsOf.get(userSelector(user)) ?? [];
+            const seen = own
+              .flatMap((n) => n.lastSeen ?? [])
+              .sort()
+              .at(-1);
+            const groups = groupsOf(policy, user).map(groupName);
             return (
               <li key={user.id} className="flex items-center gap-4 py-3.5">
-                <Avatar name={personName(user)} className="size-10 text-base" />
+                <Avatar
+                  name={personName(user)}
+                  src={user.avatar}
+                  className="size-10 text-base"
+                />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold">
                     {personName(user)}
@@ -119,14 +120,16 @@ export function PeoplePage() {
                 </div>
                 {own.length > 0 ? (
                   <Link
-                    href={`/devices?search=${encodeURIComponent(user.name)}`}
+                    href={`/devices?person=${user.id}`}
                     className="hover:text-primary rounded-md text-right underline-offset-4 hover:underline"
                   >
                     {t("common.devices", { n: own.length })}
                     <span className="text-muted-foreground block text-sm">
                       {online === own.length
                         ? t("people.allOnline")
-                        : t("people.someOnline", { online })}
+                        : online || !seen
+                          ? t("people.someOnline", { online })
+                          : t("people.lastSeen", { when: ago(seen) })}
                     </span>
                   </Link>
                 ) : (
@@ -134,7 +137,7 @@ export function PeoplePage() {
                     {t("common.noDevice")}
                   </span>
                 )}
-                {isAdmin && (
+                {(can("people") || mayEditGroups) && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
@@ -148,19 +151,27 @@ export function PeoplePage() {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      {user.provider === "local" && (
+                      {mayEditGroups && (
+                        <DropdownMenuItem onSelect={() => setGrouping(user)}>
+                          <Users />
+                          {t("people.changeGroups")}
+                        </DropdownMenuItem>
+                      )}
+                      {can("people") && user.provider === "local" && (
                         <DropdownMenuItem onSelect={() => setRenaming(user)}>
                           <Pencil />
                           {t("common.rename")}
                         </DropdownMenuItem>
                       )}
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onSelect={() => setRemoving(user)}
-                      >
-                        <Trash2 />
-                        {t("common.remove")}
-                      </DropdownMenuItem>
+                      {can("people") && (
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() => setRemoving(user)}
+                        >
+                          <Trash2 />
+                          {t("common.remove")}
+                        </DropdownMenuItem>
+                      )}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )}
@@ -169,7 +180,7 @@ export function PeoplePage() {
           })}
         </ul>
       )}
-      {!oidc && isAdmin && draft.state?.file && (
+      {!oidc && can("features") && draft.state?.file && (
         <p className="text-muted-foreground mt-6">
           {t.rich("people.ssoHint", {
             link: (c) => (
@@ -185,6 +196,9 @@ export function PeoplePage() {
       )}
 
       {adding && <AddPerson onClose={() => setAdding(false)} />}
+      {grouping && (
+        <GroupsDialog user={grouping} onClose={() => setGrouping(null)} />
+      )}
       {renaming && (
         <RenamePerson user={renaming} onClose={() => setRenaming(null)} />
       )}
@@ -247,6 +261,87 @@ function AddPerson({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** Groups are part of the access rules; here seen from the person's side. */
+function GroupsDialog({
+  user,
+  onClose,
+}: {
+  user: HsUser;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const { policy, text, commit } = usePolicy();
+  const [chosen, setChosen] = useState(() => groupsOf(policy, user));
+  const [added, setAdded] = useState("");
+  const [created, setCreated] = useState<string[]>([]);
+  const name = added.trim().toLowerCase();
+  const valid = /^[a-z][a-z0-9-]*$/.test(name);
+  const all = [...new Set([...Object.keys(policy.groups ?? {}), ...created])];
+  const add = () => {
+    if (!valid) return;
+    const key = `group:${name}`;
+    if (!all.includes(key)) setCreated([...created, key]);
+    setChosen([...new Set([...chosen, key])]);
+    setAdded("");
+  };
+  const next = setGroups(text, user, chosen);
+  return (
+    <FormDialog
+      open
+      onOpenChange={onClose}
+      title={t("people.groupsOf", { name: personName(user) })}
+      description={t("groups.text")}
+      submit={t("common.save")}
+      disabled={next === text}
+      onSubmit={() => commit(next, t("groups.saved"))}
+    >
+      {all.length > 0 && (
+        <ul className="max-h-64 overflow-y-auto">
+          {all.map((key) => (
+            <li key={key}>
+              <label className="hover:bg-muted -mx-2 flex min-h-10 items-center gap-3 rounded-lg px-2">
+                <Checkbox
+                  checked={chosen.includes(key)}
+                  onCheckedChange={(on) =>
+                    setChosen(
+                      on === true
+                        ? [...chosen, key]
+                        : chosen.filter((k) => k !== key),
+                    )
+                  }
+                />
+                {groupName(key)}
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex gap-2">
+        <Input
+          aria-label={t("groups.add")}
+          placeholder={t("people.newGroup")}
+          autoCapitalize="none"
+          value={added}
+          aria-invalid={added !== "" && !valid}
+          onChange={(e) => setAdded(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            add();
+          }}
+        />
+        <Button type="button" variant="outline" disabled={!valid} onClick={add}>
+          <Plus />
+          {t("common.create")}
+        </Button>
+      </div>
+      {added !== "" && !valid && (
+        <p className="text-destructive text-sm">{t("groups.nameRules")}</p>
+      )}
+    </FormDialog>
+  );
+}
+
 function RenamePerson({
   user,
   onClose,
@@ -256,7 +351,7 @@ function RenamePerson({
 }) {
   const { t } = useI18n();
   const utils = api.useUtils();
-  const { text, writable, save } = usePolicy();
+  const { text, editable, save } = usePolicy();
   const rename = api.users.rename.useMutation();
   const [name, setName] = useState(user.name);
   const renamed = renameSelector(text, `${user.name}@`, `${name.trim()}@`);
@@ -270,7 +365,7 @@ function RenamePerson({
       disabled={!name.trim() || name.trim() === user.name}
       description={
         used
-          ? writable
+          ? editable
             ? t("people.rulesFollow")
             : t("people.rulesStay")
           : undefined
@@ -280,7 +375,7 @@ function RenamePerson({
           user: { id: user.id, name: user.name },
           name,
         });
-        if (used && writable) await save(renamed);
+        if (used && editable) await save(renamed);
         await utils.invalidate();
       }}
     >

@@ -1,5 +1,6 @@
 import { env } from "~/env";
 import { isOurs } from "~/lib/api-key";
+import { roleCan } from "~/lib/roles";
 import { createTRPCRouter, protectedProcedure } from "~/server/api/trpc";
 import { configAccess, crashReason, readState } from "~/server/config/service";
 import { controller } from "~/server/control";
@@ -9,6 +10,7 @@ import { getConnection } from "~/server/settings";
 export const statusRouter = createTRPCRouter({
   /** Overview for the header, notices and system page. */
   get: protectedProcedure.query(async ({ ctx }) => {
+    const full = roleCan(ctx.viewer.role, "read");
     const connection = await getConnection();
     const control = controller();
     const ask = async () => {
@@ -26,12 +28,13 @@ export const statusRouter = createTRPCRouter({
     ]);
     const publicUrl = state?.file?.values.server_url?.value;
     const base = {
-      url: connection?.url ?? null,
+      url: full ? (connection?.url ?? null) : null,
       /** Address for devices; falls back to the internal one. */
       publicUrl:
-        typeof publicUrl === "string" && publicUrl
+        env.HEADSCALE_PUBLIC_URL?.replace(/\/+$/, "") ??
+        (typeof publicUrl === "string" && publicUrl
           ? publicUrl
-          : (connection?.url ?? null),
+          : (connection?.url ?? null)),
       baseDomain:
         state?.file?.values["dns.magic_dns"]?.value &&
         typeof state.file.values["dns.base_domain"]?.value === "string"
@@ -43,7 +46,7 @@ export const statusRouter = createTRPCRouter({
       control: control.kind,
       canRestart: control.canRestart,
       canCheck: control.run !== null,
-      config,
+      config: full ? config : ({ state: "ok" } as const),
       keyFromEnv: env.HEADSCALE_API_KEY !== undefined,
     };
     if ("error" in answer)
@@ -51,9 +54,10 @@ export const statusRouter = createTRPCRouter({
         ...base,
         online: false as const,
         /** From the log, in case Headscale aborts on startup. */
-        reason: await crashReason().catch(() => null),
-        problem:
-          answer.error instanceof HeadscaleError
+        reason: full ? await crashReason().catch(() => null) : null,
+        problem: !full
+          ? ""
+          : answer.error instanceof HeadscaleError
             ? answer.error.message
             : ctx.i18n.t("errors.unexpected"),
       };
@@ -63,7 +67,7 @@ export const statusRouter = createTRPCRouter({
       ...base,
       online: true as const,
       version,
-      health,
+      health: full ? health : { ...health, warnings: [] },
       keyExpiry: own?.expiry ?? null,
     };
   }),

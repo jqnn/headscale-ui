@@ -1,7 +1,12 @@
 import "server-only";
 
 import { barePrefix } from "~/lib/api-key";
-import type { HsNode, HsUserRef } from "~/lib/headscale-types";
+import {
+  atLeast,
+  generationOf,
+  type HsNode,
+  type HsUserRef,
+} from "~/lib/headscale-types";
 import type { HeadscaleClient } from "./client";
 import { getI18n } from "~/i18n/server";
 import { HeadscaleError, isPast, time, type Http } from "./http";
@@ -40,7 +45,12 @@ type V1Node = {
   online: boolean;
   approvedRoutes: string[];
   availableRoutes: string[];
-  tags: string[];
+  nodeKey: string;
+  machineKey: string;
+  tags?: string[];
+  /** Up to 0.27 instead of `tags`: set by hand and reported by the device. */
+  forcedTags?: string[];
+  validTags?: string[];
   preAuthKey: V1PreAuthKey | null;
 };
 
@@ -56,14 +66,42 @@ const ref = (user: V1User | null): HsUserRef | null =>
 const unsupported = async () =>
   new HeadscaleError((await getI18n()).t("errors.needs30"), 501);
 
-/** Headscale up to 0.29. */
+const tagsOf = (n: V1Node) =>
+  n.tags ?? [...new Set([...(n.forcedTags ?? []), ...(n.validTags ?? [])])];
+
+/**
+ * Before 0.29 Headscale has no "never expires": it signs the device out right
+ * away on this request. A very late date has the same effect.
+ */
+const NEVER = "2199-12-31T00:00:00Z";
+const orNever = (iso: string | null) =>
+  iso && new Date(iso).getUTCFullYear() >= 2190 ? null : iso;
+
+/** Headscale 0.27 to 0.29. */
 export function v1Client(http: Http, version: string): HeadscaleClient {
+  const generation = generationOf(version);
+  const [since28, since29] = [
+    atLeast(generation, "0.28"),
+    atLeast(generation, "0.29"),
+  ];
   const base = "/api/v1";
+  const joinKeys = async (): Promise<V1PreAuthKey[]> => {
+    const list = async (user?: string) =>
+      (
+        await http<{ preAuthKeys: V1PreAuthKey[] }>(base + "/preauthkey", {
+          query: { user },
+        })
+      ).preAuthKeys;
+    if (since28) return list();
+    // 0.27 only lists them per person.
+    const { users } = await http<{ users: V1User[] }>(base + "/user");
+    return (await Promise.all(users.map((u) => list(u.id)))).flat();
+  };
   const post = (path: string, body?: unknown) =>
     http<unknown>(base + path, { method: "POST", body: body ?? {} });
 
   return {
-    generation: "0.29",
+    generation,
     version,
 
     async health() {
@@ -77,19 +115,22 @@ export function v1Client(http: Http, version: string): HeadscaleClient {
     async nodes() {
       const { nodes } = await http<{ nodes: V1Node[] }>(base + "/node");
       return nodes.map((n): HsNode => {
-        const expiry = time(n.expiry);
+        const expiry = orNever(time(n.expiry));
+        const tags = tagsOf(n);
         return {
           id: n.id,
           name: n.givenName || n.name,
           hostname: n.name,
+          nodeKey: n.nodeKey,
+          machineKey: n.machineKey,
           addresses: n.ipAddresses,
           online: n.online,
           lastSeen: time(n.lastSeen),
           created: n.createdAt,
           expiry,
           expired: isPast(expiry),
-          owner: n.tags.length ? null : ref(n.user),
-          tags: n.tags,
+          owner: tags.length ? null : ref(n.user),
+          tags,
           advertisedRoutes: n.availableRoutes,
           enabledRoutes: n.approvedRoutes,
           registerMethod: METHODS[n.registerMethod] ?? "",
@@ -115,7 +156,9 @@ export function v1Client(http: Http, version: string): HeadscaleClient {
         method: "POST",
         query:
           expiry === null
-            ? { disableExpiry: "true" }
+            ? since29
+              ? { disableExpiry: "true" }
+              : { expiry: NEVER }
             : expiry === "now"
               ? {}
               : { expiry },
@@ -125,10 +168,15 @@ export function v1Client(http: Http, version: string): HeadscaleClient {
       await http(`${base}/node/${id}`, { method: "DELETE" });
     },
     async registerNode(authId, user) {
-      const { node } = await http<{ node: V1Node }>(`${base}/auth/register`, {
-        method: "POST",
-        body: { user: user.name, authId },
-      });
+      const { node } = await (since29
+        ? http<{ node: V1Node }>(`${base}/auth/register`, {
+            method: "POST",
+            body: { user: user.name, authId },
+          })
+        : http<{ node: V1Node }>(`${base}/node/register`, {
+            method: "POST",
+            query: { user: user.name, key: authId },
+          }));
       return node.givenName || node.name;
     },
     async approveNode() {
@@ -161,14 +209,12 @@ export function v1Client(http: Http, version: string): HeadscaleClient {
     },
 
     async authKeys() {
-      const { preAuthKeys } = await http<{ preAuthKeys: V1PreAuthKey[] }>(
-        base + "/preauthkey",
-      );
-      return preAuthKeys.map((k) => {
+      return (await joinKeys()).map((k) => {
         const expiry = time(k.expiration);
         return {
           id: k.id,
-          prefix: k.key,
+          // 0.27 returns the whole key, which does not belong in the browser.
+          prefix: since28 ? k.key : `${k.key.slice(0, 8)}***`,
           description: "",
           user: ref(k.user),
           tags: k.aclTags,
@@ -186,12 +232,23 @@ export function v1Client(http: Http, version: string): HeadscaleClient {
       });
     },
     async createAuthKey(input) {
+      let user = input.userId;
+      if (!user && !since28) {
+        // 0.27 requires a person even with tags. The device does not care.
+        const { users } = await http<{ users: V1User[] }>(base + "/user");
+        user = users[0]?.id;
+        if (!user)
+          throw new HeadscaleError(
+            (await getI18n()).t("errors.keyNeedsPerson"),
+            400,
+          );
+      }
       const { preAuthKey } = await http<{ preAuthKey: V1PreAuthKey }>(
         base + "/preauthkey",
         {
           method: "POST",
           body: {
-            user: input.userId,
+            user,
             aclTags: input.tags ?? [],
             reusable: input.reusable,
             ephemeral: input.ephemeral,
@@ -202,7 +259,14 @@ export function v1Client(http: Http, version: string): HeadscaleClient {
       return preAuthKey.key;
     },
     async revokeAuthKey(id) {
-      await http(`${base}/preauthkey`, { method: "DELETE", query: { id } });
+      if (since28) {
+        await http(`${base}/preauthkey`, { method: "DELETE", query: { id } });
+        return;
+      }
+      // 0.27 cannot delete keys, only let them expire immediately.
+      const key = (await joinKeys()).find((k) => k.id === id);
+      if (key)
+        await post("/preauthkey/expire", { user: key.user?.id, key: key.key });
     },
 
     async apiKeys() {
@@ -270,6 +334,11 @@ export function v1Client(http: Http, version: string): HeadscaleClient {
       }
     },
     async checkPolicy(text) {
+      if (!since29)
+        throw new HeadscaleError(
+          (await getI18n()).t("errors.noPolicyCheck"),
+          501,
+        );
       await post("/policy/check", { policy: text });
     },
     async setPolicy(text) {

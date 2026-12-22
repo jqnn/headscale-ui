@@ -6,7 +6,8 @@ import { Fragment, useState } from "react";
 import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import { capital } from "~/lib/format";
-import { portsText } from "~/lib/policy/describe";
+import { tagName } from "~/lib/nodes";
+import { portsText, protoName } from "~/lib/policy/describe";
 import { listRules, setAt, type Rule } from "~/lib/policy/model";
 import { FormDialog } from "../app/form-dialog";
 import { Effect } from "./effect";
@@ -209,8 +210,9 @@ function Sentence({ rule }: { rule: Rule }) {
         </span>
         <span className="text-muted-foreground block text-sm">
           {capital(services)}
-          {rule.proto &&
-            t("rules.onlyProto", { proto: rule.proto.toUpperCase() })}
+          {rule.proto && t("rules.onlyProto", { proto: protoName(rule.proto) })}
+          {rule.via.length > 0 &&
+            t("rules.onlyVia", { tags: i18n.listing(rule.via.map(tagName)) })}
         </span>
       </span>
     </span>

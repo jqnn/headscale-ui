@@ -45,6 +45,8 @@ jobs:
       output: image
       push: true
       platforms: linux/amd64,linux/arm64
+      build-args: |
+        VERSION=${{ github.ref_type == 'tag' && github.ref_name || 'nightly' }}
       meta-images: ghcr.io/${{ github.repository }}
       meta-tags: |
         type=semver,pattern={{version}}

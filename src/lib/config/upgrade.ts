@@ -2,6 +2,10 @@ import { isMap, isScalar, type Scalar, type YAMLMap } from "yaml";
 
 import { defaultOf, OPTIONS, pathOf } from "./catalog";
 import { lines, parse, render, unknownKeys, write } from "./document";
+import type { Generation } from "~/lib/headscale-types";
+
+/** No longer exists from 0.29 on; Headscale does not start with it. */
+const DROPPED_29 = ["oidc.expiry", "randomize_client_port"];
 
 /** No longer exists from 0.30 on; Headscale does not start with it. */
 const DROPPED = [
@@ -29,6 +33,8 @@ export type Upgrade = {
   text: string;
   /** Removed entries that Headscale was already ignoring. */
   ignored: string[];
+  /** From 0.29 on, random ports are set in the access rules, not here. */
+  randomPort: boolean;
 };
 
 const at = (path: string) => path.split(".");
@@ -41,12 +47,16 @@ const RENAMED = OPTIONS.flatMap((option) => {
   return from && to && from !== to ? [{ option, from, to }] : [];
 });
 
-/**
- * Does the file still contain anything that keeps Headscale 0.30 from starting?
- */
-export function needsUpgrade(text: string): boolean {
+/** Does the file still contain something this version does not start with? */
+export function needsUpgrade(
+  text: string,
+  generation: Generation = "0.30",
+): boolean {
   const doc = parse(text);
   if (doc.errors.length || !isMap(doc.contents)) return false;
+  if (DROPPED_29.some((path) => doc.hasIn(at(path))))
+    return generation === "0.29" || generation === "0.30";
+  if (generation !== "0.30") return false;
   return [
     ...RENAMED.map((r) => r.from),
     ...DROPPED,
@@ -55,12 +65,49 @@ export function needsUpgrade(text: string): boolean {
   ].some((path) => doc.hasIn(at(path)));
 }
 
+/** From 0.27 or 0.28 to 0.29. */
+function to29(text: string): { text: string; randomPort: boolean } {
+  const old = parse(text);
+  const expiry: unknown = old.getIn(["oidc", "expiry"]);
+  let next = text;
+  if (!isEmpty(expiry) && isEmpty(old.getIn(["node", "expiry"])))
+    next = write(next, ["node", "expiry"], expiry);
+  for (const path of DROPPED_29) next = write(next, at(path), undefined);
+  return {
+    text: next,
+    randomPort: old.get("randomize_client_port") === true,
+  };
+}
+
+/** Rewrites an old config.yaml so that this version accepts it. */
+export function upgrade(
+  text: string,
+  generation: Generation = "0.30",
+): Upgrade {
+  const first = to29(text);
+  if (generation !== "0.30") {
+    const timeout: unknown = parse(first.text).get(LEGACY_TIMEOUT);
+    if (isEmpty(timeout)) return { ...first, ignored: [] };
+    // 0.29 still reads the old name as well, but we only read the new one.
+    const path = ["node", "ephemeral", "inactivity_timeout"];
+    const moved = parse(first.text).hasIn(path)
+      ? first.text
+      : write(first.text, path, timeout);
+    return {
+      ...first,
+      text: write(moved, [LEGACY_TIMEOUT], undefined),
+      ignored: [],
+    };
+  }
+  return { ...to30(first.text), randomPort: first.randomPort };
+}
+
 /**
  * Rewrites a config.yaml from 0.29 so that 0.30 accepts it and behaves the
  * same. Where 0.30 has a different default, the previous value is written to
  * the file explicitly.
  */
-export function upgrade(text: string): Upgrade {
+function to30(text: string): Omit<Upgrade, "randomPort"> {
   const old = parse(text);
   const get = (path: string): unknown => {
     const node = old.getIn(at(path), true);

@@ -18,11 +18,11 @@ Follow the [steps for every migration](#steps-for-every-migration) and read the 
 
 ### 1. Check the Headscale version
 
-headscale-ui needs Headscale 0.29 or 0.30. Check yours with `headscale version`, or `docker exec headscale headscale version` in Docker.
+headscale-ui needs Headscale 0.27 or later. Check yours with `headscale version`, or `docker exec headscale headscale version` in Docker.
 
-If it is older, upgrade Headscale first. Go through every minor version in turn, for example 0.27 → 0.28 → 0.29, because Headscale refuses to skip one. Follow the [Headscale upgrade guide](https://headscale.net/stable/setup/upgrade/) and the release notes of each version. Your current interface may stop working along the way. The `headscale` command line always works.
+If it is older, upgrade Headscale first. Go through every minor version in turn, for example 0.25 → 0.26 → 0.27, because Headscale refuses to skip one. Follow the [Headscale upgrade guide](https://headscale.net/stable/setup/upgrade/) and the release notes of each version. Your current interface may stop working along the way. The `headscale` command line always works.
 
-Stop at 0.29. headscale-ui can convert `config.yaml` for the [step to 0.30](../README.md#upgrading-headscale-from-029-to-030).
+You can stop at 0.27. For the steps to 0.29 and 0.30, headscale-ui [converts `config.yaml` for you](../README.md#upgrading-headscale).
 
 ### 2. Back up Headscale
 
@@ -56,7 +56,7 @@ Adjust these points to your setup:
 - **Configuration directory.** Mount the directory that contains your existing `config.yaml`, with write access.
 - **Container name.** `HEADSCALE_CONTAINER` is the name of the Headscale container as shown by `docker ps`.
 - **Network.** If Headscale is attached to a specific Docker network, attach `ui` to it as well.
-- **DNS records file.** If `dns.extra_records_path` in `config.yaml` points outside the configuration directory, for example to `/var/lib/headscale/extra-records.json`, mount the directory of that file at the same path too. headscale-ui can only edit files that end in `.json`.
+- **DNS records file.** If `dns.extra_records_path` in `config.yaml` points outside the configuration directory, for example to `/var/lib/headscale/extra-records.json`, mount the directory of that file at the same path too. If you can only mount it at a different path, set `HEADSCALE_DNS_RECORDS_PATH` to that path. headscale-ui can only edit files that end in `.json`.
 - **Docker socket.** The [README](../README.md#docker-compose) explains what access to it means and how to run without it.
 
 Then start it and read the setup code:
@@ -68,9 +68,9 @@ docker compose logs ui
 
 If Headscale runs without Docker, install headscale-ui [from source](../README.md#from-source) and set `HEADSCALE_CONTROL=command`.
 
-### 4. Give it its own hostname
+### 4. Make it reachable
 
-headscale-ui has to be served from the root of a hostname. It does not work under a path such as `/web` or `/admin`. Create a DNS record for the new hostname and add it to your reverse proxy, for example in Caddy:
+The simplest way is a hostname of its own. Create a DNS record for the new hostname and add it to your reverse proxy, for example in Caddy:
 
 ```caddyfile
 headscale-ui.example.com {
@@ -80,9 +80,11 @@ headscale-ui.example.com {
 
 If the proxy runs in a container, attach it to the same Docker network and use `ui:3000` instead. The [README](../README.md#reverse-proxy) lists the other requirements. Leave the route to Headscale itself unchanged, because your devices use it.
 
+To serve headscale-ui under a path of an existing hostname instead, set `BASE_PATH`, for example to `/ui`, and forward that path unchanged. Do not use `/admin` on the hostname of Headscale 0.30, because Headscale has its own page there.
+
 ### 5. Set it up
 
-Open the new address, enter the setup code, and create your administrator account. With access to Docker or the `headscale` binary, headscale-ui then creates its own API key. Otherwise, create a new key and enter it. Do not reuse the key of the old interface, so that you can revoke it later.
+Open the new address, enter the setup code, and create your account, which becomes the owner. With access to Docker or the `headscale` binary, headscale-ui then creates its own API key. Otherwise, create a new key and enter it. Do not reuse the key of the old interface, so that you can revoke it later.
 
 ### 6. Compare
 
@@ -132,7 +134,7 @@ Repository: [simcu/headscale-ui](https://github.com/simcu/headscale-ui). It is a
 
 **Watch out for**
 
-- **Old Headscale version.** The latest release, 0.1.5, was made for Headscale 0.22 and 0.23. Its route management relies on an API that Headscale 0.26 removed. If you still run a version from that time, step 1 is most of the work: upgrade one minor version at a time, create a backup before each one, and expect to manage Headscale from the command line until you reach 0.29.
+- **Old Headscale version.** The latest release, 0.1.5, was made for Headscale 0.22 and 0.23. Its route management relies on an API that Headscale 0.26 removed. If you still run a version from that time, step 1 is most of the work: upgrade one minor version at a time, create a backup before each one, and expect to manage Headscale from the command line until you reach 0.27.
 - **Same container name.** The `docker run` command in its README also names the container `headscale-ui`. The service in step 3 therefore sets no `container_name`.
 
 **Where to find things**
@@ -162,51 +164,60 @@ Repository: [tale/headplane](https://github.com/tale/headplane). Of the four, He
 Check this list before you migrate:
 
 - SSH sessions in the browser. headscale-ui manages the SSH rules, but you connect with your own SSH client.
-- A home page where members connect their own devices and create their own keys.
-- Roles between administrator and read-only, and roles assigned by the identity provider.
-- Sign-in through a reverse proxy (`proxy_auth` and `jwt_auth`). You can keep the proxy in front, but people also sign in to headscale-ui.
-- Restarting Headscale in Kubernetes. Use `HEADSCALE_CONTROL=none` there and restart it yourself.
+- An agent. The operating system and Tailscale version of devices are shown from Headscale 0.30, which reports them itself.
+- Signing in with a Headscale API key.
+- A NixOS module.
 
 ### Settings
 
 Headplane's `config.yaml` is not read. Transfer these values:
 
-| Headplane                                                | headscale-ui                                                                   |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `headscale.url`                                          | `HEADSCALE_URL`                                                                |
-| `headscale.config_path`                                  | `HEADSCALE_CONFIG_PATH`                                                        |
-| `headscale.api_key`                                      | Not needed, created during setup                                               |
-| `headscale.dns_records_path`                             | Not available. Mount the file at the path that Headscale uses                  |
-| `server.base_url`                                        | `APP_URL`, with the new hostname                                               |
-| `server.base_path`                                       | Not available, see [step 4](#4-give-it-its-own-hostname)                       |
-| `integration.docker.enabled`                             | `HEADSCALE_CONTROL=docker`                                                     |
-| `integration.docker.container_name` or `container_label` | `HEADSCALE_CONTAINER`, always the container name                               |
-| `integration.docker.socket`                              | `DOCKER_SOCKET`, a file path without `unix://`. `tcp://` addresses do not work |
-| `integration.proc.enabled`                               | `HEADSCALE_CONTROL=command` and `HEADSCALE_RESTART_COMMAND`                    |
-| `oidc`                                                   | **Settings → Access to this UI**, see [Accounts](#accounts-and-single-sign-on) |
+| Headplane                                                | headscale-ui                                                                         |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `headscale.url`                                          | `HEADSCALE_URL`                                                                      |
+| `headscale.config_path`                                  | `HEADSCALE_CONFIG_PATH`                                                              |
+| `headscale.api_key`                                      | Not needed, created during setup                                                     |
+| `headscale.public_url`                                   | `HEADSCALE_PUBLIC_URL`                                                               |
+| `headscale.dns_records_path`                             | `HEADSCALE_DNS_RECORDS_PATH`, only if the path differs from the one Headscale uses   |
+| `server.base_url`                                        | `APP_URL`, with the new address                                                      |
+| `server.base_path`                                       | `BASE_PATH`, see [step 4](#4-make-it-reachable)                                      |
+| `server.tls_cert_path`, `server.tls_key_path`            | `TLS_CERT_FILE`, `TLS_KEY_FILE`                                                      |
+| `server.info_secret`                                     | `INFO_SECRET`                                                                        |
+| `server.proxy_auth`, `server.jwt_auth`                   | `PROXY_AUTH_…`, `JWT_AUTH_…`, see the [README](../README.md#sign-in-through-a-proxy) |
+| `integration.docker.enabled`                             | `HEADSCALE_CONTROL=docker`                                                           |
+| `integration.docker.container_name` or `container_label` | `HEADSCALE_CONTAINER` or `HEADSCALE_CONTAINER_LABEL`                                 |
+| `integration.docker.socket`                              | `DOCKER_SOCKET`                                                                      |
+| `integration.kubernetes.enabled`                         | `HEADSCALE_CONTROL=kubernetes`, see the [README](../README.md#kubernetes)            |
+| `integration.proc.enabled`                               | `HEADSCALE_CONTROL=command` and `HEADSCALE_RESTART_COMMAND`                          |
+| `oidc`                                                   | **Settings → Access to this UI**, see [Accounts](#accounts-and-single-sign-on)       |
 
 Both interfaces use port 3000. If Headplane publishes it on the host, give headscale-ui a different one while both are running, for example `127.0.0.1:3001:3000`, and use it in the reverse proxy.
 
 ### Accounts and single sign-on
 
-headscale-ui never creates accounts on its own. Create one for each person who needs access under **Settings → Access to this UI**:
+Create accounts under **Settings → Access to this UI**, or let headscale-ui create them at the first sign-in through your identity provider. The roles correspond to those in Headplane:
 
-| Role in Headplane       | Account in headscale-ui                                                      |
-| ----------------------- | ---------------------------------------------------------------------------- |
-| Owner, Admin            | **May change everything**                                                    |
-| Network Admin, IT Admin | **May change everything** or **May only view**, there is nothing in between  |
-| Auditor, Viewer         | **May only view**. This does not include keys, the history, or the audit log |
-| Member                  | None. Members do not need an account to use the network                      |
+| Role in Headplane | Role in headscale-ui |
+| ----------------- | -------------------- |
+| Owner             | **Owner**            |
+| Admin             | **Admin**            |
+| Network Admin     | **Network**          |
+| IT Admin          | **IT**               |
+| Auditor           | **Auditor**          |
+| Viewer            | **Viewer**           |
+| Member            | **Member**           |
+
+The [README](../README.md#roles) describes what each role can do. Members get a page where they connect their own devices and create their own keys.
 
 To let people sign in through your identity provider:
 
-1. Give each account the email address that the provider reports for that person.
+1. Give each account the email address that the provider reports for that person, or turn on **Create accounts automatically** in step 3.
 2. Add `<APP_URL>/api/auth/callback` as a redirect URI to the client at the provider.
-3. On the same page, turn on **Sign-in with identity provider**. Choose **Use the same provider as Headscale**, or enter the issuer, client ID, and client secret from the `oidc` section of Headplane.
+3. On the same page, turn on **Sign-in with identity provider**. Choose **Use the same provider as Headscale**, or enter the issuer, client ID, and client secret from the `oidc` section of Headplane. The role can come from a claim, and scopes, parameters, and endpoints can be set by hand.
 
-Keep a password on at least one administrator account, so that you can sign in while the provider is unavailable. Signing in with a Headscale API key is not possible.
+Keep a password on the owner account, so that you can sign in while the provider is unavailable.
 
-The sign-in restrictions of Headscale (`allowed_domains`, `allowed_groups`, and `allowed_users`) are under **Settings → Sign-in with identity provider**. They apply to people who add devices, not to headscale-ui accounts.
+The sign-in restrictions of Headscale (`allowed_domains`, `allowed_groups`, and `allowed_users`) are under **Settings → Sign-in with identity provider**. They apply to people who add devices, and to accounts that headscale-ui creates automatically with the same provider.
 
 ### Where to find things
 
@@ -219,7 +230,7 @@ The sign-in restrictions of Headscale (`allowed_domains`, `allowed_groups`, and 
 | Auth keys            | **Settings → Keys → Join keys**                                             |
 | Sign-in restrictions | **Settings → Sign-in with identity provider**                               |
 
-Grants with `via` or `app` remain in effect. Edit them on the **Text** tab.
+Grants with `app` remain in effect. Edit them on the **Text** tab.
 
 ### Clean up
 

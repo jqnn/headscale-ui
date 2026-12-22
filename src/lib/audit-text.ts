@@ -1,12 +1,14 @@
 import type { I18n } from "~/i18n";
 import { labelOf } from "~/lib/config/text";
+import type { Generation } from "~/lib/headscale-types";
 
 /**
  * What was changed in config.yaml. The database only holds keys, so that the
  * history is readable in every language.
  */
 export type Summary = {
-  upgraded?: boolean;
+  /** Version the file was converted for. Formerly just `true`: 0.30. */
+  upgraded?: Generation | true;
   /** Entire file edited by hand. */
   manual?: boolean;
   changes?: string[];
@@ -26,7 +28,10 @@ export function summaryText(stored: string, i18n: I18n): string {
       summary: summaryText(restored, i18n),
     });
   return [
-    upgraded && t("audit.summary.upgraded"),
+    upgraded &&
+      t("audit.summary.upgraded", {
+        version: upgraded === true ? "0.30" : upgraded,
+      }),
     manual && t("audit.summary.manual"),
     ...(changes ?? []).map((key) =>
       key === "oidc" ? t("audit.summary.oidcRemoved") : labelOf(key, i18n),
@@ -46,6 +51,9 @@ const KEY_KINDS = {
   "OAuth-Client": "keys.oauthOne",
 } as const;
 
+/** What caused an account to be created automatically. */
+const HOW: Record<string, string> = { proxy: "Proxy", jwt: "JWT" };
+
 type Event = { action: string; target: string | null; detail: string | null };
 
 /** What someone did, as a continuation of the name. */
@@ -57,6 +65,10 @@ export function auditText(event: Event, i18n: I18n): string {
   switch (event.action) {
     case "login":
       return t("audit.login");
+    case "account.join":
+      return t("audit.accountJoin", { how: HOW[detail] ?? detail });
+    case "account.owner":
+      return t("audit.accountOwner", { target });
     case "account.create":
       return t("audit.accountCreate", { target });
     case "account.delete":

@@ -2,26 +2,32 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import * as client from "openid-client";
 
+import { basePath } from "~/lib/base-path";
 import {
   configure,
+  DEFAULT_SCOPE,
   FLOW_COOKIE,
   redirectUri,
   ssoCredentials,
 } from "~/server/auth/oidc";
 import { appUrl } from "~/server/auth/session";
+import { log } from "~/server/log";
+import { getSetting } from "~/server/settings";
 
 export async function GET() {
   const base = await appUrl();
-  const credentials = await ssoCredentials();
+  const sso = await getSetting("sso");
+  const credentials = await ssoCredentials(sso);
   if (!credentials)
     return NextResponse.redirect(`${base}/login?error=ssoDisabled`);
   try {
-    const config = await configure(credentials);
+    const config = await configure(credentials, sso);
     const verifier = client.randomPKCECodeVerifier();
     const [state, nonce] = [client.randomState(), client.randomNonce()];
     const url = client.buildAuthorizationUrl(config, {
+      ...sso?.params,
       redirect_uri: await redirectUri(),
-      scope: "openid profile email",
+      scope: sso?.scope?.trim() || DEFAULT_SCOPE,
       code_challenge: await client.calculatePKCECodeChallenge(verifier),
       code_challenge_method: "S256",
       state,
@@ -34,13 +40,13 @@ export async function GET() {
         httpOnly: true,
         sameSite: "lax",
         secure: base.startsWith("https://"),
-        path: "/api/auth",
+        path: `${basePath}/api/auth`,
         maxAge: 600,
       },
     );
     return NextResponse.redirect(url);
   } catch (error) {
-    console.error("OIDC sign-in not possible:", error);
+    log.error("auth", "sign-in with provider not possible", { error });
     return NextResponse.redirect(`${base}/login?error=ssoRejected`);
   }
 }

@@ -39,13 +39,13 @@ You will be kept informed about the progress. Once a fix is available, a securit
 In scope is the code in this repository and the Docker images published from it. Examples:
 
 - bypassing sign-in, setup, or single sign-on
-- read-only accounts making changes or reading secrets
+- accounts doing or reading more than their role allows
 - disclosure of API keys, client secrets, or `secret.key`
 - executing commands on the host or in the Headscale container beyond the documented functions
 
 Not in scope:
 
 - vulnerabilities in Headscale or Tailscale, which should be reported to those projects
-- attacks that require an administrator account, access to the host, or access to `DATA_DIR`
+- attacks that require an owner or admin account, access to the host, or access to `DATA_DIR`
 - risks described in the [README](README.md#security), such as the privileges that come with the Docker socket
 - installations that are exposed to the internet without HTTPS

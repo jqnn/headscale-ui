@@ -5,8 +5,19 @@ import { useState } from "react";
 
 import { useI18n, type I18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
 
+import { capital } from "~/lib/format";
+import { atLeast } from "~/lib/headscale-types";
+import { periodMinutes, validPeriod } from "~/lib/policy/period";
 import {
   insertAt,
   removeAt,
@@ -14,6 +25,7 @@ import {
   strings,
   type SshRule,
 } from "~/lib/policy/model";
+import { api } from "~/trpc/react";
 import { CodeLine } from "../app/copy-button";
 import { FormDialog, FormRow } from "../app/form-dialog";
 import { ListInput } from "../config/list-input";
@@ -74,6 +86,8 @@ export function Ssh({ editable }: { editable: boolean }) {
                       users: usersText(strings(rule.users), i18n),
                       check: String(rule.action === "check"),
                     })}
+                    {rule.action === "check" &&
+                      `, ${periodText(rule.checkPeriod ?? "", i18n)}`}
                   </span>
                 </span>
               </button>
@@ -124,6 +138,7 @@ function SshEditor({
     users.filter((u) => u !== "root" && u !== "autogroup:nonroot"),
   );
   const [confirm, setConfirm] = useState(rule?.action === "check");
+  const [period, setPeriod] = useState(rule?.checkPeriod ?? "");
   // A tagged device belongs to nobody who could sign in through the browser.
   const tagged = src.some((s) => /^(tag:|autogroup:tagged$)/.test(s));
   const check = confirm && !tagged;
@@ -134,14 +149,14 @@ function SshEditor({
   ];
 
   const next = () => {
-    const { checkPeriod, ...rest } = rule ?? {};
+    const { checkPeriod: _, ...rest } = rule ?? {};
     const value: SshRule = {
       ...rest,
       action: check ? "check" : "accept",
       src,
       dst,
       users: all,
-      ...(check && checkPeriod ? { checkPeriod } : {}),
+      ...(check && period ? { checkPeriod: period } : {}),
     };
     if (index !== null) return setAt(text, ["ssh", index], value);
     return count
@@ -156,7 +171,12 @@ function SshEditor({
       className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl"
       title={rule ? t("ssh.change") : t("ssh.allow")}
       submit={rule ? t("common.save") : t("common.allow")}
-      disabled={!src.length || !dst.length || !all.length}
+      disabled={
+        !src.length ||
+        !dst.length ||
+        !all.length ||
+        (check && !validPeriod(period))
+      }
       onSubmit={() =>
         commit(next(), rule ? t("ssh.changed") : t("ssh.allowed"))
       }
@@ -203,6 +223,7 @@ function SshEditor({
         checked={check}
         onChange={setConfirm}
       />
+      {check && <Period value={period} onChange={setPeriod} />}
       {index !== null && (
         <Button
           type="button"
@@ -220,6 +241,83 @@ function SshEditor({
         </Button>
       )}
     </FormDialog>
+  );
+}
+
+const CUSTOM = "-";
+/** If nothing is set, Headscale uses 12 hours. */
+const DEFAULT = "12h";
+const PERIODS = ["always", "1h", DEFAULT, "24h", "168h"];
+
+function periodText(period: string, { t }: I18n): string {
+  if (period === "always") return t("ssh.periodAlways");
+  const minutes = periodMinutes(period || DEFAULT);
+  if (minutes === null) return period;
+  return minutes % 1440 === 0
+    ? t("ssh.periodDays", { n: minutes / 1440 })
+    : minutes % 60 === 0
+      ? t("ssh.periodHours", { n: minutes / 60 })
+      : t("ssh.periodMinutes", { n: minutes });
+}
+
+function Period({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const generation = api.status.get.useQuery().data?.generation;
+  const [custom, setCustom] = useState(
+    value !== "" && !PERIODS.includes(value),
+  );
+  const known = PERIODS.filter(
+    (p) =>
+      p !== "always" ||
+      value === p ||
+      (generation && atLeast(generation, "0.29")),
+  );
+  return (
+    <FormRow
+      label={t("ssh.period")}
+      htmlFor="ssh-period"
+      help={custom ? t("ssh.periodHelp") : undefined}
+    >
+      <div className="flex gap-2">
+        <Select
+          value={custom ? CUSTOM : value || DEFAULT}
+          onValueChange={(next) => {
+            setCustom(next === CUSTOM);
+            onChange(next === CUSTOM ? "" : next);
+          }}
+        >
+          <SelectTrigger id="ssh-period" className="min-w-0 flex-1">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {known.map((p) => (
+              <SelectItem key={p} value={p}>
+                {capital(periodText(p, i18n))}
+              </SelectItem>
+            ))}
+            <SelectItem value={CUSTOM}>{t("keys.custom")}</SelectItem>
+          </SelectContent>
+        </Select>
+        {custom && (
+          <Input
+            autoFocus
+            aria-label={t("ssh.period")}
+            aria-invalid={value !== "" && !validPeriod(value)}
+            placeholder="90m"
+            className="w-28"
+            value={value}
+            onChange={(e) => onChange(e.target.value.trim())}
+          />
+        )}
+      </div>
+    </FormRow>
   );
 }
 

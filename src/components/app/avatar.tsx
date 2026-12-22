@@ -1,4 +1,7 @@
+"use client";
+
 import { Tag } from "lucide-react";
+import { useState } from "react";
 
 import { cn } from "~/lib/utils";
 
@@ -18,15 +21,32 @@ export const colorOf = (name: string) => {
   return COLORS[sum % COLORS.length];
 };
 
+/** Picture of a person; without a picture or connection, their initial. */
 export function Avatar({
   name,
+  src,
   kind = "person",
   className,
 }: {
   name: string;
+  src?: string | null;
   kind?: "person" | "tag";
   className?: string;
 }) {
+  const [broken, setBroken] = useState<string | null>(null);
+  if (src && src !== broken)
+    return (
+      // next/image would route third-party pictures through our server.
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={src}
+        alt=""
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setBroken(src)}
+        className={cn("size-7 shrink-0 rounded-full object-cover", className)}
+      />
+    );
   return (
     <span
       aria-hidden

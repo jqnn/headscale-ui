@@ -86,7 +86,7 @@ function Oidc() {
           <Switch
             id="oidc-on"
             checked={on}
-            disabled={!draft.editable}
+            disabled={!draft.mayEdit("oidc")}
             onCheckedChange={toggle}
           />
         }
@@ -97,7 +97,7 @@ function Oidc() {
             <ChoiceCards
               label={t("oidc.provider")}
               value={provider?.id}
-              disabled={!draft.editable}
+              disabled={!draft.mayEdit("oidc")}
               onChange={pick}
               choices={CHOICES.map((p) => ({
                 value: p.id,
@@ -138,7 +138,7 @@ function Oidc() {
                     <OptionField option={option("oidc.client_secret")} />
                   )}
                 </div>
-                {draft.editable && (
+                {draft.mayEdit("oidc") && (
                   <TestProvider key={issuer} issuer={issuer} />
                 )}
               </Section>

@@ -29,6 +29,8 @@ export interface HeadscaleClient {
   registerNode(
     authId: string,
     user: { id: string; name: string },
+    /** Whether a new device is also approved with it (from 0.30 on). */
+    approve: boolean,
   ): Promise<string>;
   approveNode(id: string): Promise<void>;
   /** false: the device does not accept remote updates. */

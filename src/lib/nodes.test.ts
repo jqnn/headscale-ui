@@ -1,7 +1,15 @@
 import { describe, expect, it } from "bun:test";
 
 import { barePrefix, isOurs } from "./api-key";
-import { distinguish, personName } from "./nodes";
+import { de } from "~/test/setup";
+import type { HsNode } from "./headscale-types";
+import {
+  distinguish,
+  filterNodes,
+  type NodeFilter,
+  personName,
+  sortNodes,
+} from "./nodes";
 
 describe("distinguish", () => {
   const user = (id: string, name: string, displayName = "", email = "") => ({
@@ -40,5 +48,98 @@ describe("API keys", () => {
     expect(isOurs("hskey-api-ZyiphX7xSrzK-***", key)).toBe(false);
     expect(isOurs("", key)).toBe(false);
     expect(isOurs("hskey-api-M7Ed_ZxPcaI2-***", undefined)).toBe(false);
+  });
+});
+
+const node = (name: string, over: Partial<HsNode> = {}): HsNode => ({
+  id: name,
+  name,
+  hostname: name,
+  nodeKey: "",
+  machineKey: "",
+  addresses: [],
+  online: false,
+  lastSeen: null,
+  created: "2026-12-01T10:00:00Z",
+  expiry: null,
+  expired: false,
+  owner: null,
+  tags: [],
+  advertisedRoutes: [],
+  enabledRoutes: [],
+  registerMethod: "cli",
+  os: null,
+  clientVersion: null,
+  updateAvailable: false,
+  ephemeral: null,
+  approved: true,
+  ...over,
+});
+const names = (nodes: HsNode[]) => nodes.map((n) => n.name).join(" ");
+
+describe("filterNodes", () => {
+  const mira = { id: "1", name: "mira", displayName: "" };
+  const nodes = [
+    node("laptop", { owner: mira, online: true }),
+    node("nas", {
+      owner: mira,
+      tags: ["tag:server"],
+      advertisedRoutes: ["10.0.0.0/24"],
+    }),
+    node("tor", {
+      tags: ["tag:server", "tag:tor"],
+      online: true,
+      advertisedRoutes: ["0.0.0.0/0", "::/0", "10.1.0.0/24"],
+      enabledRoutes: ["0.0.0.0/0", "::/0", "10.1.0.0/24"],
+    }),
+    node("neu", { approved: false, expired: true, updateAvailable: true }),
+  ];
+  const find = (filter: NodeFilter) => names(filterNodes(nodes, filter));
+
+  it("combines all chosen filters", () => {
+    expect(find({})).toBe("laptop nas tor neu");
+    expect(find({ person: "1" })).toBe("laptop");
+    expect(find({ tag: "tag:server" })).toBe("nas tor");
+    expect(find({ tag: "tag:server", status: "online" })).toBe("tor");
+    expect(find({ status: "offline" })).toBe("nas neu");
+    expect(find({ status: "pending" })).toBe("neu");
+    expect(find({ status: "expired" })).toBe("neu");
+    expect(find({ status: "update" })).toBe("neu");
+  });
+  it("distinguishes exit nodes, subnets and open requests", () => {
+    expect(find({ routes: "exit" })).toBe("tor");
+    expect(find({ routes: "subnet" })).toBe("tor");
+    expect(find({ routes: "waiting" })).toBe("nas");
+  });
+  it("ignores unknown values from the address bar", () => {
+    expect(find({ status: "x", routes: "y" })).toBe("laptop nas tor neu");
+  });
+});
+
+describe("sortNodes", () => {
+  const nodes = [
+    node("c", {
+      addresses: ["100.64.0.10"],
+      clientVersion: "1.100.0",
+      lastSeen: "2026-12-03T10:00:00Z",
+    }),
+    node("b", {
+      addresses: ["100.64.0.9"],
+      clientVersion: "1.98.1",
+      online: true,
+    }),
+    node("a", { addresses: ["fd7a::1"], lastSeen: "2026-12-01T10:00:00Z" }),
+    node("d", { addresses: ["100.64.0.2"], online: true }),
+  ];
+  const by = (sort: Parameters<typeof sortNodes>[1]) =>
+    names(sortNodes(nodes, sort, de));
+
+  it("compares numbers as numbers", () => {
+    expect(by("name")).toBe("a b c d");
+    expect(by("ip")).toBe("d b c a");
+    expect(by("version")).toBe("b c a d");
+  });
+  it("shows who is online first, then those seen most recently", () => {
+    expect(by("seen")).toBe("b d c a");
   });
 });

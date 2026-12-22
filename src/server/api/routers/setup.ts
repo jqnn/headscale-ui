@@ -12,6 +12,7 @@ import {
 import { audit } from "~/server/audit";
 import { limited, recordFailure } from "~/server/auth/limit";
 import { hashPassword } from "~/server/auth/password";
+import { externalIdentity } from "~/server/auth/external";
 import { createSession, isSetUp } from "~/server/auth/session";
 import { configAccess } from "~/server/config/service";
 import { controller, createApiKeyLocally } from "~/server/control";
@@ -66,8 +67,18 @@ export const setupRouter = createTRPCRouter({
         });
       }
       const passwordHash = await hashPassword(input.password);
+      const identity = await externalIdentity(ctx.headers);
       const account = await ctx.db.account.create({
-        data: { username: input.username, passwordHash, role: "admin" },
+        data: {
+          username: input.username,
+          passwordHash,
+          role: "owner",
+          // Behind a proxy you are the owner afterwards even without a password.
+          subject: identity && `${identity.issuer} ${identity.id}`,
+          email: identity?.email,
+          displayName: identity?.name,
+          picture: identity?.picture,
+        },
       });
       clearSetupCode();
       await createSession(account.id);

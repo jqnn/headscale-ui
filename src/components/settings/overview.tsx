@@ -6,7 +6,9 @@ import Link from "next/link";
 import { useI18n } from "~/i18n";
 import { plain } from "~/lib/format";
 import { api } from "~/trpc/react";
+import { mayOpen } from "../app/nav";
 import { Page, PageHeader } from "../app/page";
+import { useCan } from "../app/viewer";
 import { useDraft } from "../config/draft";
 
 const host = (url: unknown) => {
@@ -20,6 +22,7 @@ const host = (url: unknown) => {
 export function SettingsOverview() {
   const { t, date, listing } = useI18n();
   const draft = useDraft();
+  const can = useCan();
   const status = api.status.get.useQuery().data;
   const ready = !!draft.state?.file;
   const get = (key: string) => (ready ? draft.get<unknown>(key) : undefined);
@@ -29,7 +32,6 @@ export function SettingsOverview() {
 
   const groups: {
     title: string;
-    admin?: boolean;
     items: [string, string, string][];
   }[] = [
     {
@@ -106,7 +108,6 @@ export function SettingsOverview() {
       ],
     },
   ];
-  const adminOnly = ["keys", "file", "history"];
 
   return (
     <Page>
@@ -119,10 +120,7 @@ export function SettingsOverview() {
             </h2>
             <ul className="divide-y rounded-xl border">
               {group.items
-                .filter(
-                  ([href]) =>
-                    draft.isAdmin || !adminOnly.some((p) => href.endsWith(p)),
-                )
+                .filter(([href]) => mayOpen(href, can))
                 .map(([href, title, text]) => (
                   <li key={href}>
                     <Link

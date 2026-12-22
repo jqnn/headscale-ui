@@ -7,7 +7,7 @@ import { parsePolicy } from "~/lib/policy/model";
 import {
   adminProcedure,
   createTRPCRouter,
-  protectedProcedure,
+  procedureFor,
 } from "~/server/api/trpc";
 import { audit } from "~/server/audit";
 import { apply, readState } from "~/server/config/service";
@@ -19,7 +19,7 @@ const text = z
   .max(1024 * 1024, "errors.policyTooBig" satisfies MessageKey);
 
 export const policyRouter = createTRPCRouter({
-  get: protectedProcedure.query(async () => {
+  get: procedureFor("read").query(async () => {
     const client = await headscale();
     const [policy, state] = await Promise.all([client.policy(), readState()]);
     // Up to 0.29, only config.yaml reveals where the rules are stored.
@@ -41,7 +41,7 @@ export const policyRouter = createTRPCRouter({
     };
   }),
 
-  check: adminProcedure
+  check: procedureFor("policy")
     .input(z.object({ text }))
     .mutation(async ({ input, ctx }) => {
       const { error } = parsePolicy(input.text);
@@ -70,7 +70,7 @@ export const policyRouter = createTRPCRouter({
       }
     }),
 
-  save: adminProcedure
+  save: procedureFor("policy")
     .input(z.object({ text, previous: z.string() }))
     .mutation(async ({ input, ctx }) => {
       const client = await headscale();

@@ -1,11 +1,32 @@
 import "server-only";
 
-import { request } from "node:http";
+import { request as http, type RequestOptions } from "node:http";
+import { request as https } from "node:https";
 
 import { getI18n } from "~/i18n/server";
 
+/** A path, unix://, tcp://, http:// or https:// */
+export function dockerAddress(address: string): RequestOptions {
+  if (!/^(tcp|https?):\/\//.test(address))
+    return { socketPath: address.replace(/^unix:\/\//, "") };
+  const url = new URL(address.replace(/^tcp:/, "http:"));
+  const tls = url.protocol === "https:";
+  return {
+    protocol: url.protocol,
+    host: url.hostname.replace(/^\[|\]$/g, ""),
+    // A web address does not include the usual port.
+    port: url.port || (address.startsWith("tcp:") ? 2375 : tls ? 443 : 80),
+    path: url.pathname.replace(/\/+$/, ""),
+  };
+}
+
+/** How to find the container: by name or by a label. */
+export type Target = { name: string } | { label: string };
+
 /** Small client for the few Docker calls we need. */
-export function docker(socketPath: string, container: string) {
+export function docker(address: string, target: Target) {
+  const { path: prefix = "", ...options } = dockerAddress(address);
+  const request = options.protocol === "https:" ? https : http;
   const call = async (
     method: string,
     path: string,
@@ -17,9 +38,9 @@ export function docker(socketPath: string, container: string) {
       const payload = body === undefined ? undefined : JSON.stringify(body);
       const req = request(
         {
-          socketPath,
+          ...options,
           method,
-          path,
+          path: prefix + path,
           headers: payload
             ? {
                 "Content-Type": "application/json",
@@ -47,9 +68,11 @@ export function docker(socketPath: string, container: string) {
         reject(
           new Error(
             error.code === "EACCES"
-              ? t("errors.dockerAccess", { socketPath })
-              : error.code === "ENOENT" || error.code === "ECONNREFUSED"
-                ? t("errors.dockerSocket", { socketPath })
+              ? t("errors.dockerAccess", { socketPath: address })
+              : ["ENOENT", "ECONNREFUSED", "ENOTFOUND"].includes(
+                    error.code ?? "",
+                  )
+                ? t("errors.dockerSocket", { socketPath: address })
                 : error.message,
           ),
         ),
@@ -58,7 +81,6 @@ export function docker(socketPath: string, container: string) {
     });
   };
 
-  const name = encodeURIComponent(container);
   const ok = async (r: { status: number; body: Buffer }) => {
     if (r.status < 400) return r.body;
     let message = r.body.toString("utf8");
@@ -69,18 +91,40 @@ export function docker(socketPath: string, container: string) {
     }
     throw new Error(
       r.status === 404
-        ? (await getI18n()).t("errors.dockerContainer", { container })
-        : `Docker: ${message}`,
+        ? (await getI18n()).t("errors.dockerContainer", {
+            container: "name" in target ? target.name : target.label,
+          })
+        : // A socket proxy blocks whatever nobody has allowed.
+          r.status === 403
+          ? (await getI18n()).t("errors.dockerForbidden", { address })
+          : `Docker: ${message}`,
     );
+  };
+
+  /** After being recreated the container has a new ID, so look it up each time. */
+  const find = async (): Promise<string> => {
+    if ("name" in target) return encodeURIComponent(target.name);
+    const { label } = target;
+    const filters = encodeURIComponent(JSON.stringify({ label: [label] }));
+    const found = JSON.parse(
+      (
+        await ok(await call("GET", `/containers/json?all=1&filters=${filters}`))
+      ).toString(),
+    ) as { Id: string }[];
+    if (found.length !== 1)
+      throw new Error(
+        (await getI18n()).t("errors.dockerLabel", { label, n: found.length }),
+      );
+    return found[0]!.Id;
   };
 
   return {
     async restart() {
-      await ok(await call("POST", `/containers/${name}/restart?t=10`));
+      await ok(await call("POST", `/containers/${await find()}/restart?t=10`));
     },
     async exec(cmd: string[]): Promise<{ code: number; output: string }> {
       const created = await ok(
-        await call("POST", `/containers/${name}/exec`, {
+        await call("POST", `/containers/${await find()}/exec`, {
           AttachStdout: true,
           AttachStderr: true,
           Tty: true,
@@ -101,7 +145,7 @@ export function docker(socketPath: string, container: string) {
         await ok(
           await call(
             "GET",
-            `/containers/${name}/logs?stdout=1&stderr=1&tail=${tail}`,
+            `/containers/${await find()}/logs?stdout=1&stderr=1&tail=${tail}`,
           ),
         ),
       );

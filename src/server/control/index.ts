@@ -1,23 +1,31 @@
 import "server-only";
 
 import { execFile } from "node:child_process";
+import { constants } from "node:fs";
+import { access } from "node:fs/promises";
 
 import { getI18n } from "~/i18n/server";
 import type { Generation } from "~/lib/headscale-types";
 import { env } from "~/env";
 import { docker } from "./docker";
+import { findHeadscale } from "./kubernetes";
 
 export type RunResult = { code: number; output: string };
 
 /** How the interface accesses the running Headscale service. */
 export interface Controller {
-  kind: "docker" | "command" | "none";
+  kind: "docker" | "kubernetes" | "command" | "none";
   canRestart: boolean;
   restart(): Promise<void>;
   /** Runs the headscale binary, or null if that is not possible. */
   run: ((args: string[]) => Promise<RunResult>) | null;
   logs: (() => Promise<string>) | null;
+  /** How long the restart may take. */
+  patienceMs: number;
 }
+
+/** Stay below 60 seconds, otherwise a proxy in front gives up. */
+const PATIENCE = 25_000;
 
 const exec = (file: string, args: string[], timeout = 60_000) =>
   new Promise<RunResult>((resolve) => {
@@ -39,15 +47,36 @@ export function controller(): Controller {
     : null;
 
   if (env.HEADSCALE_CONTROL === "docker") {
-    const container = docker(env.DOCKER_SOCKET, env.HEADSCALE_CONTAINER);
+    const container = docker(
+      env.DOCKER_SOCKET,
+      env.HEADSCALE_CONTAINER_LABEL
+        ? { label: env.HEADSCALE_CONTAINER_LABEL }
+        : { name: env.HEADSCALE_CONTAINER },
+    );
     return {
       kind: "docker",
       canRestart: true,
       restart: () => container.restart(),
       run: runLocal ?? ((args) => container.exec(["headscale", ...args])),
       logs: () => container.logs(),
+      patienceMs: PATIENCE,
     };
   }
+  if (env.HEADSCALE_CONTROL === "kubernetes")
+    return {
+      kind: "kubernetes",
+      canRestart: true,
+      restart: async () => {
+        const pid = await findHeadscale();
+        if (pid === null)
+          throw new Error((await getI18n()).t("errors.noProcess"));
+        process.kill(pid, "SIGTERM");
+      },
+      run: runLocal ?? runFromProcess,
+      logs: null,
+      // After several restarts Kubernetes waits before the next one.
+      patienceMs: 2 * PATIENCE,
+    };
   if (env.HEADSCALE_CONTROL === "command" && env.HEADSCALE_RESTART_COMMAND) {
     // The command only comes from the environment, never from the interface.
     const command = env.HEADSCALE_RESTART_COMMAND;
@@ -69,6 +98,7 @@ export function controller(): Controller {
             (await exec("/bin/sh", ["-c", env.HEADSCALE_LOG_COMMAND!], 10_000))
               .output
         : null,
+      patienceMs: PATIENCE,
     };
   }
   return {
@@ -79,8 +109,20 @@ export function controller(): Controller {
     },
     run: runLocal,
     logs: null,
+    patienceMs: PATIENCE,
   };
 }
+
+/** The program is in the other container, but can be run through /proc. */
+async function runFromProcess(args: string[]): Promise<RunResult> {
+  const pid = await findHeadscale();
+  const file = `/proc/${pid}/exe`;
+  return pid !== null && (await access(file, constants.X_OK).then(yes, no))
+    ? exec(file, args)
+    : { code: 127, output: "" };
+}
+const yes = () => true;
+const no = () => false;
 
 /** Path of config.yaml as Headscale sees it. */
 export const headscaleConfigPath = () =>
@@ -120,9 +162,9 @@ export function explain(output: string): string {
  */
 export const checkConfigFile = (path: string, generation: Generation) =>
   check(
-    generation === "0.29"
-      ? ["-c", path, "configtest"]
-      : ["check", "config", path],
+    generation === "0.30"
+      ? ["check", "config", path]
+      : ["-c", path, "configtest"],
   );
 
 /** Version of the installed Headscale, even if it is not running right now. */
@@ -173,6 +215,12 @@ async function check(
   }
 }
 
+/** Up to 0.27 keys have no prefix marker, they are "prefix.secret". */
+export const apiKeyIn = (output: string): string | null =>
+  /hskey-api-[A-Za-z0-9_-]+|\b[A-Za-z0-9_-]{7}\.[A-Za-z0-9_-]{32,}/.exec(
+    output.replace(ANSI, ""),
+  )?.[0] ?? null;
+
 /** Creates an API key through the headscale binary. */
 export async function createApiKeyLocally(
   generation: Generation,
@@ -183,14 +231,12 @@ export async function createApiKeyLocally(
   try {
     const { code, output } = await run([
       ...config,
-      ...(generation === "0.29"
-        ? ["apikeys", "create", "-e", "365d", "-o", "json"]
-        : ["api", "keys", "create", "-e", "365d", "-o", "json"]),
+      ...(generation === "0.30"
+        ? ["api", "keys", "create", "-e", "365d", "-o", "json"]
+        : ["apikeys", "create", "-e", "365d", "-o", "json"]),
     ]);
     if (code !== 0) return null;
-    return (
-      /hskey-api-[A-Za-z0-9_-]+/.exec(output.replace(ANSI, ""))?.[0] ?? null
-    );
+    return apiKeyIn(output);
   } catch {
     return null;
   }

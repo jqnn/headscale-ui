@@ -12,6 +12,7 @@ import { rejectedBy30 } from "~/lib/policy/upgrade";
 import { api } from "~/trpc/react";
 import { Confirm } from "../app/confirm";
 import { Notice, Page, PageHeader } from "../app/page";
+import { useCan } from "../app/viewer";
 import { useDraft } from "../config/draft";
 import { Groups } from "./groups";
 import { AccessMap } from "./map";
@@ -23,12 +24,12 @@ import { usePolicy } from "./use-policy";
 export function AccessPage() {
   const i18n = useI18n();
   const { t } = i18n;
-  const { isAdmin, generation } = useDraft();
-  const { query, policy, error, writable } = usePolicy();
-  const outdated = generation === "0.29" ? rejectedBy30(policy, i18n) : [];
+  const { generation } = useDraft();
+  const can = useCan();
+  const { query, policy, error, writable, editable } = usePolicy();
+  const outdated = generation !== "0.30" ? rejectedBy30(policy, i18n) : [];
   const [view, setView] = useParam("view");
   const tab = view ?? "rules";
-  const editable = isAdmin && writable;
   // With broken text there are no rules to show, only the text.
   const broken = error !== undefined;
 
@@ -48,7 +49,7 @@ export function AccessPage() {
       {query.data && (
         <>
           {!writable && (
-            <FileNotice canSwitch={isAdmin && query.data.canSwitch} />
+            <FileNotice canSwitch={can("admin") && query.data.canSwitch} />
           )}
           {outdated.length > 0 && (
             <div className="mb-6">

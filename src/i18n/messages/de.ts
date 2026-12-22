@@ -13,21 +13,20 @@ export default {
     emailUnverified:
       "Deine E-Mail-Adresse ist beim Identity Provider nicht bestätigt.",
     noAccount:
-      "Für deine E-Mail-Adresse gibt es hier kein Konto. Bitte einen Admin, eins anzulegen.",
+      "Für dich gibt es hier kein Konto. Bitte einen Admin, eins anzulegen.",
     personGone: "Diese Person gibt es nicht mehr.",
     configConflict:
       "Die config.yaml wurde inzwischen an anderer Stelle geändert. Lade die Seite neu und versuche es noch einmal.",
     policyRejectedFix:
       "Sie liegen in der Datenbank. Halte Headscale an und korrigiere sie auf dem Server:",
     signIn: "Melde dich an.",
-    viewOnly: "Dein Konto darf nur ansehen, nichts ändern.",
     email: "Das ist keine E-Mail-Adresse.",
     tooManyTries: "Zu viele Versuche. Warte 10 Minuten.",
     badLogin: "Benutzername oder Passwort stimmt nicht.",
     badCurrentPassword: "Das bisherige Passwort stimmt nicht.",
     passwordOrEmail: "Das Konto braucht ein Passwort oder eine E-Mail-Adresse.",
     accountTaken: "Benutzername oder E-Mail-Adresse ist schon vergeben.",
-    ownRole: "Dir selbst kannst du die Admin-Rechte nicht nehmen.",
+    ownRole: "Deine eigene Rolle kannst du nicht ändern.",
     emailTaken: "Diese E-Mail-Adresse gehört schon zu einem anderen Konto.",
     ownAccount: "Dein eigenes Konto kannst du nicht entfernen.",
     noHeadscaleSso:
@@ -69,14 +68,14 @@ export default {
       "Der Anbieter nennt sich selbst {issuer}. Trage genau diese Adresse ein.",
     providerSilent: "Unter {issuer} antwortet niemand.",
     upgradeDatabase:
-      "Headscale 0.30 baut beim ersten Start die Datenbank um. Danach geht es nicht mehr zurück zu 0.29. Sichere die Datenbank vorher, falls noch nicht geschehen.",
+      "Headscale {version} baut beim ersten Start die Datenbank um. Danach geht es nicht mehr zurück zur alten Version. Sichere die Datenbank vorher, falls noch nicht geschehen.",
     upgradeIgnored:
       "{names} {n, plural, one {kennt} other {kennen}} Headscale nicht. Das hatte auch bisher keine Wirkung und fällt weg.",
     secretReplaced: "Ein Geheimnis wird ersetzt.",
     badRecord:
       "Headscale würde nicht mehr starten, weil ein eigener Name ungültig ist. Unter „Namen & DNS“ siehst du, welcher.",
     convertFirst:
-      "Stell zuerst die config.yaml auf Headscale 0.30 um. Mit der alten Datei startet es nicht.",
+      "Stell zuerst die config.yaml auf Headscale {version} um. Mit der alten Datei startet es nicht.",
     oldFailsToo:
       "Die alte config.yaml ist zurück, aber Headscale startet auch damit nicht: {reason}",
     policyRejected: "Headscale lehnt die gespeicherten Zugriffsregeln ab:",
@@ -95,7 +94,7 @@ export default {
     dockerTimeout: "Docker antwortet nicht rechtzeitig.",
     dockerAccess:
       "Kein Zugriff auf {socketPath}. Der Benutzer der Oberfläche braucht Rechte auf den Docker-Socket.",
-    dockerSocket: "Der Docker-Socket {socketPath} ist nicht erreichbar.",
+    dockerSocket: "Docker ist unter {socketPath} nicht erreichbar.",
     dockerContainer: "Docker kennt keinen Container namens {container}.",
     notConnected: "Headscale ist noch nicht verbunden.",
     noAnswer: "Headscale antwortet nicht unter {url}.",
@@ -108,6 +107,28 @@ export default {
     updateRejectedWhy: "Das Gerät lehnt das Update ab: {reason}",
     updateRejected: "Das Gerät lehnt das Update ab.",
     needs30: "Das kann erst Headscale 0.30.",
+    keyNeedsPerson:
+      "Bis Version 0.27 braucht jeder Schlüssel eine Person. Lege zuerst eine an.",
+    noPolicyCheck:
+      "Diese Headscale-Version prüft Regeln erst beim Speichern. Ungültige lehnt sie dann ab.",
+    upgradeRandomPort:
+      'Zufällige WireGuard-Ports sind bisher eingeschaltet und stehen jetzt in den Zugriffsregeln. Trage dort "randomizeClientPort": true ein, wenn du sie behalten willst.',
+    notAllowed: "Dafür hat dein Konto nicht die nötigen Rechte.",
+    providerShared:
+      "Über diesen Anbieter melden sich auch Konten dieser Oberfläche an. Ändern kann ihn deshalb nur ein Admin.",
+    personTaken: "Diese Person gehört schon zum Konto {name}.",
+    noEndSession:
+      "Der Anbieter nennt keine Adresse zum Abmelden. Trage sie unter „Adressen von Hand“ ein oder schalte das Abmelden aus.",
+    ssoDenied:
+      "Headscale lässt dich nicht ins Netz, deshalb kommst du auch hier nicht hinein. Frag einen Admin.",
+    dockerForbidden:
+      "Der Docker-Proxy {address} lehnt das ab. Er muss mindestens den Neustart von Containern erlauben.",
+    dockerLabel:
+      "{n, plural, =0 {Kein Container trägt} other {# Container tragen}} das Label {label}. Es muss genau einer sein.",
+    noProcess:
+      "Es läuft kein Headscale, das die Oberfläche sehen kann. Beide müssen im selben Pod laufen, mit shareProcessNamespace: true.",
+    recordsPathByHand:
+      "HEADSCALE_DNS_RECORDS_PATH ist gesetzt, in der config.yaml fehlt aber dns.extra_records_path. Trage dort den Pfad ein, unter dem Headscale dieselbe Datei sieht.",
   },
   common: {
     cancel: "Abbrechen",
@@ -226,19 +247,21 @@ export default {
     otherProvider:
       "Die Angaben für {name} änderst du <link>in der config.yaml</link>.",
     upgradeView: "Umstellung ansehen",
-    upgradeTitle: "Die config.yaml passt noch nicht zu Headscale 0.30",
+    upgradeTitle: "Die config.yaml passt noch nicht zu Headscale {version}",
     upgradeText:
-      "Headscale startet damit nicht, weil viele Einstellungen jetzt anders heißen. Die Umstellung behält deine Werte und Kommentare.",
+      "Headscale startet damit nicht, weil Einstellungen jetzt anders heißen oder weggefallen sind. Die Umstellung behält deine Werte und Kommentare.",
     upgradeReadonly:
       "Headscale startet damit nicht. Zum Umstellen braucht die Oberfläche Schreibrechte auf die Datei.",
     upgradeViewer:
       "Headscale startet damit nicht. Ein Admin kann sie hier umstellen.",
     upgradeFirst: "Vorher musst du noch etwas ändern:",
     editText: "Als Text bearbeiten",
-    upgradeYes: "Ja, auf 0.30",
+    upgradeYes: "Ja, auf {version}",
     upgradeQuestion: "Hast du Headscale gerade aktualisiert?",
     upgradeQuestionText:
-      "Ab Version 0.30 startet es erst wieder, wenn die config.yaml umgestellt ist.",
+      "Neue Versionen starten oft erst wieder, wenn die config.yaml umgestellt ist.",
+    moveUp: "{name} nach oben",
+    moveDown: "{name} nach unten",
   },
   device: {
     online: "Online",
@@ -287,6 +310,23 @@ export default {
     tagsWarning:
       "Mit einem Tag gehört das Gerät niemandem mehr persönlich, zum Beispiel weil es ein Server für alle ist. Regeln für eine Person gelten dann nicht mehr. Zurück geht das nur, indem du das Gerät neu anmeldest.",
     tagRequired: "Mindestens ein Tag muss bleiben.",
+    id: "ID",
+    hostname: "Name laut Gerät",
+    joined: "Beigetreten",
+    lastSeen: "Zuletzt online",
+    now: "Jetzt",
+    validUntil: "Anmeldung gültig bis",
+    forever: "Unbegrenzt",
+    joinedBy: "Beigetreten über",
+    methods: {
+      authKey: "Beitrittsschlüssel",
+      cli: "Eintragen von Hand",
+      oidc: "Identity Provider",
+      unknown: "Unbekannt",
+    },
+    nodeKey: "Node-Key",
+    machineKey: "Machine-Key",
+    technical: "Technische Angaben",
   },
   devices: {
     headline:
@@ -306,6 +346,33 @@ export default {
     updateBadge: "Update",
     neverOnline: "nie online",
     loading: "Lade Geräte",
+    filterPerson: "Person",
+    filterStatus: "Status",
+    filterRoutes: "Freigaben",
+    filterButton: "Filter",
+    any: "Alle",
+    noMatchFilter: "Kein Gerät passt zu diesem Filter",
+    noVersion: "Version unbekannt",
+    sort: "Sortieren",
+    sortGroups: "Nach Person und Tag",
+    sorts: {
+      name: "Name",
+      ip: "IP-Adresse",
+      version: "Älteste Version zuerst",
+      seen: "Zuletzt online",
+    },
+    statuses: {
+      online: "Online",
+      offline: "Offline",
+      expired: "Abgemeldet",
+      pending: "Wartet auf Freigabe",
+      update: "Update verfügbar",
+    },
+    routeKinds: {
+      exit: "Exit-Node",
+      subnet: "Gibt ein Netz frei",
+      waiting: "Freigabe noch offen",
+    },
   },
   groups: {
     ownersToo: "Vergeben dürfen ihn auch: {names}.",
@@ -397,6 +464,16 @@ export default {
     sentence:
       "<src></src> {many, select, true {dürfen} other {darf}} auf <dst></dst> zugreifen",
     onlyProto: ", nur {proto}",
+    proto: "Protokoll",
+    protoAny: "Alle üblichen",
+    protoNoPorts:
+      "{proto} kennt keine Ports, deshalb gibt es keine Dienste zu wählen.",
+    via: "Nur über Geräte mit diesem Tag",
+    viaHelp:
+      "Legt fest, welcher Exit-Node oder welches Gerät mit freigegebenem Netz benutzt wird. Ohne Auswahl sucht Tailscale selbst eines aus.",
+    viaBad:
+      "Das geht nur für das Internet und freigegebene Netze, nicht für „{target}“.",
+    onlyVia: ", über {tags}",
   },
   policyText: {
     sampleComment: 'Personen stehen mit @ am Ende, zum Beispiel "mira@"',
@@ -408,11 +485,12 @@ export default {
     saved: "Regeln gespeichert.",
     check: "Prüfen",
     undo: "Rückgängig",
+    reviewTitle: "Regeln speichern?",
   },
   accounts: {
     ssoUseShared: "Denselben Anbieter wie Headscale benutzen",
     title: "Zugang",
-    text: "Wer diese Oberfläche öffnen darf. Mit den Personen im Netz hat das nichts zu tun.",
+    text: "Wer diese Oberfläche öffnen darf und was er darin darf.",
     passwordChanged: "Passwort geändert. Andere Geräte sind jetzt abgemeldet.",
     yourPassword: "Dein Passwort",
     noPassword:
@@ -425,15 +503,13 @@ export default {
     accounts: "Konten",
     add: "Konto anlegen",
     you: "(du)",
-    mayEdit: "Darf alles ändern",
-    mayView: "Darf nur ansehen",
     lastLogin: "zuletzt angemeldet {when}",
     neverLoggedIn: "noch nie angemeldet",
     removeAsk: "Konto {name} entfernen?",
     removeText:
       "Das Konto wird sofort abgemeldet. Geräte und Personen im Netz bleiben.",
     changeAccount: "Konto {name} ändern",
-    role: "Rechte",
+    role: "Rolle",
     keepPassword: "Leer lässt das bisherige gelten.",
     passwordHelp:
       "Mindestens 10 Zeichen. Kann leer bleiben, wenn sich das Konto nur über den Identity Provider anmeldet.",
@@ -464,6 +540,47 @@ export default {
     changeConnection: "Verbindung ändern",
     apiKey: "API-Schlüssel",
     apiKeyHelp: "Leer lässt die Oberfläche selbst einen erstellen.",
+    isPerson: "gehört zu {name}",
+    person: "Person im Netz",
+    personHelp:
+      "Ihre Geräte verwaltet das Konto selbst. Stimmt die E-Mail-Adresse überein, geschieht die Zuordnung von allein.",
+    handOver: "Zum Besitzer machen",
+    handOverAsk: "{name} zum Besitzer machen?",
+    handOverText:
+      "Du wirst dadurch Admin. Zurückgeben kann dir das nur der neue Besitzer.",
+    gravatar: "Profilbilder von Gravatar",
+    gravatarText:
+      "Für alle, von denen der Identity Provider kein Bild liefert. Dein Browser fragt dafür gravatar.com und schickt eine Prüfsumme der E-Mail-Adresse mit.",
+    ssoTextAuto:
+      "Wer noch kein Konto hat, bekommt bei der ersten Anmeldung eins mit der Rolle {role}.",
+    keepSecret:
+      "Leer lässt das bisherige gelten. Mit file:/pfad liest die Oberfläche es aus einer Datei.",
+    secretHelp: "Mit file:/pfad liest die Oberfläche es aus einer Datei.",
+    autoCreate: "Konten automatisch anlegen",
+    autoCreateShared: "Für alle, die Headscale ins Netz lässt.",
+    autoCreateOwn: "Für alle, die sich bei diesem Anbieter anmelden können.",
+    defaultRole: "Rolle für neue Konten",
+    roleClaim: "Rolle vom Anbieter übernehmen (optional)",
+    roleClaimHelp:
+      "Name der Angabe, in der die Rolle steht: admin, network, it, auditor, viewer oder member. Eine Liste geht auch. Die Rolle wird bei jeder Anmeldung neu gesetzt.",
+    signOutToo: "Auch beim Anbieter abmelden",
+    signOutTooHelp:
+      "Wer sich hier abmeldet, muss sich danach auch beim Anbieter neu anmelden.",
+    scope: "Scopes (optional)",
+    scopeHelp: "Mit Leerzeichen getrennt. openid muss dabei sein.",
+    params: "Zusätzliche Parameter (optional)",
+    paramsHelp:
+      "Gehen an die Anmeldeseite des Anbieters, zum Beispiel prompt mit select_account.",
+    endpoints: "Adressen von Hand (optional)",
+    endpointsHelp:
+      "Nur nötig, wenn der Anbieter sie nicht selbst richtig nennt.",
+    endpoint: {
+      authorization: "Anmeldung (authorization)",
+      token: "Token",
+      userinfo: "Angaben zur Person (userinfo)",
+      jwks: "Schlüssel (JWKS)",
+      endSession: "Abmeldung (end session)",
+    },
   },
   keys: {
     noOne: "niemanden",
@@ -486,7 +603,6 @@ export default {
     },
     may: "Darf: {scopes}",
     text: "Jeder Schlüssel ist nur beim Erstellen einmal vollständig zu sehen.",
-    adminOnly: "Schlüssel sehen nur Konten mit Admin-Rechten.",
     used: "Benutzt",
     expired: "Abgelaufen",
     revoked: "Gesperrt",
@@ -550,6 +666,18 @@ export default {
     newDeviceTagsHelp:
       "Geräte, die dieser Client hinzufügt, bekommen einen dieser Tags.",
     revoke: "Sperren",
+    allPeople: "Alle Personen",
+    withTag: "Mit Tag",
+    kind: "Art",
+    allKinds: "Alle Arten",
+    kinds: {
+      once: "Einmal",
+      reusable: "Mehrfach",
+      ephemeral: "Kurzlebige Geräte",
+    },
+    custom: "Anderer Zeitraum",
+    customDays: "Tage",
+    customHelp: "In Tagen, von 1 bis {max, number}.",
   },
   system: {
     restart: "Neu starten",
@@ -578,8 +706,6 @@ export default {
     mainNav: "Hauptnavigation",
     shortcut: "Strg K",
     accountOf: "Konto {username}",
-    adminAccount: "Admin-Konto",
-    viewerAccount: "Konto zum Ansehen",
     accountPassword: "Konto und Passwort",
     themeSystem: "Wie das Gerät",
     themeLight: "Hell",
@@ -737,6 +863,7 @@ export default {
     appSsoHelp:
       "Meldest du dich über einen Identity Provider an, bleibt das leer. Das Gerät erscheint dann von selbst.",
     choosePerson: "Person auswählen",
+    stepWhatSelf: "Was für ein Gerät ist es?",
   },
   attention: {
     wantsIn: "<name></name> möchte ins Netz",
@@ -783,6 +910,10 @@ export default {
       "{names} {n, plural, one {verliert} other {verlieren}} sofort den Zugang und {n, plural, one {muss} other {müssen}} neu hinzugefügt werden.",
     removeTextEmpty:
       "Die Person hat keine Geräte. Ihre Beitrittsschlüssel werden mit entfernt.",
+    changeGroups: "Gruppen ändern",
+    groupsOf: "Gruppen von {name}",
+    newGroup: "Neue Gruppe, zum Beispiel familie",
+    lastSeen: "zuletzt online {when}",
   },
   access: {
     description: "Wer in deinem Netz was erreichen darf.",
@@ -858,6 +989,12 @@ export default {
     checkText:
       "Verlangt regelmäßig eine neue Anmeldung über deinen Identity Provider. Ohne einen solchen bestätigst du auf dem Server mit headscale auth approve.",
     removed: "SSH-Regel entfernt.",
+    period: "Wie oft?",
+    periodHelp: "Zum Beispiel 90m oder 36h. Mindestens 1m, höchstens 168h.",
+    periodAlways: "bei jeder Verbindung",
+    periodDays: "{n, plural, one {einmal am Tag} other {alle # Tage}}",
+    periodHours: "{n, plural, one {jede Stunde} other {alle # Stunden}}",
+    periodMinutes: "{n, plural, one {jede Minute} other {alle # Minuten}}",
   },
   tags: {
     new: "Neuer Tag",
@@ -1046,6 +1183,10 @@ export default {
         help: "openid muss dabei sein.",
       },
       extra_params: { label: "Zusätzliche Parameter" },
+      expiry: {
+        label: "Anmeldung über den Anbieter gilt",
+        help: "Danach muss sich das Gerät neu anmelden. 0 heißt: läuft nie ab.",
+      },
     },
     server_url: {
       label: "Öffentliche Adresse",
@@ -1290,6 +1431,11 @@ export default {
       register_cache_max_entries: { label: "Gleichzeitig offene Beitritte" },
       node_store_batch_size: { label: "Geräteänderungen je Schritt" },
       node_store_batch_timeout: { label: "Höchstens warten" },
+      register_cache_cleanup: { label: "Aufräumen wartender Anmeldungen" },
+    },
+    randomize_client_port: {
+      label: "Zufälliger Port für WireGuard",
+      help: "Hilft bei manchen Firewalls, die mit dem festen Port 41641 Probleme haben.",
     },
   },
   sections: {
@@ -1508,6 +1654,7 @@ export default {
       new: "{from} {n, plural, one {erreicht} other {erreichen}} {to} über {ports}",
       newAll: "{from} {n, plural, one {erreicht} other {erreichen}} {to}",
     },
+    allOf: "alles über {proto}",
   },
   audit: {
     login: "hat sich angemeldet",
@@ -1543,10 +1690,65 @@ export default {
     ssoOff: "hat die Anmeldung an der Oberfläche geändert: aus",
     userCreate: "hat {target} angelegt",
     summary: {
-      upgraded: "Auf Headscale 0.30 umgestellt",
+      upgraded: "Auf Headscale {version} umgestellt",
       manual: "config.yaml von Hand bearbeitet",
       oidcRemoved: "Anmeldung über Identity Provider entfernt",
       restored: "Stand vor „{summary}“ wiederhergestellt",
     },
+    accountJoin: "hat sich über {how} zum ersten Mal angemeldet",
+    accountOwner: "hat {target} zum Besitzer gemacht",
+  },
+  start: {
+    title: "Meine Geräte",
+    greeting: "Hallo {name}",
+    text: "Deine Geräte im Netz und die Schlüssel, mit denen neue dazukommen.",
+    unlinked: "Dein Konto gehört noch zu keiner Person im Netz",
+    unlinkedText:
+      "Bitte einen Admin, dein Konto mit deiner Person zu verknüpfen. Danach siehst du hier deine Geräte.",
+    unlinkedAdmin:
+      "Wähle unter „Einstellungen, Zugang“ bei deinem Konto die Person aus. Danach siehst du hier deine Geräte.",
+    emptyText: "Füge deinen Computer oder dein Telefon hinzu.",
+    signInAgain: "neue Anmeldung am {date}",
+  },
+  roles: {
+    owner: {
+      name: "Besitzer",
+      text: "Darf alles und kann das Amt weitergeben. Gibt es genau einmal.",
+    },
+    admin: {
+      name: "Admin",
+      text: "Darf alles ändern, nur nicht den Besitzer.",
+    },
+    network: {
+      name: "Netzwerk",
+      text: "Regelt Zugriff, DNS, Adressbereiche, Relays, Tags und freigegebene Netze. Geräte und Personen verwaltet die Rolle nicht.",
+    },
+    it: {
+      name: "IT",
+      text: "Verwaltet Geräte, Personen, Konten, Schlüssel und die Anmeldung am Netz. Zugriffsregeln und DNS nur ansehen.",
+    },
+    auditor: {
+      name: "Prüfer",
+      text: "Sieht alles, auch Verlauf, Schlüssel und Konten, und ändert nichts.",
+    },
+    viewer: {
+      name: "Betrachter",
+      text: "Sieht Geräte, Personen, Regeln und Einstellungen und ändert nichts.",
+    },
+    member: {
+      name: "Mitglied",
+      text: "Sieht und verwaltet nur die eigenen Geräte und Schlüssel.",
+    },
+  },
+  editor: {
+    find: "Suchen und ersetzen",
+    format: "Formatieren",
+    caseSensitive: "Groß- und Kleinschreibung beachten",
+    matches: "{at, number} von {n, number}",
+    noMatch: "Keine",
+    previous: "Vorige Fundstelle",
+    next: "Nächste Fundstelle",
+    replaceWith: "Ersetzen durch",
+    replaceAll: "Alle ersetzen",
   },
 } as const;

@@ -3,6 +3,7 @@ import superjson from "superjson";
 import { ZodError } from "zod";
 
 import { getI18n } from "~/i18n/server";
+import { roleCan, type Capability } from "~/lib/roles";
 import { getViewer } from "~/server/auth/session";
 import { ConfigConflict } from "~/server/config/service";
 import { db } from "~/server/db";
@@ -72,12 +73,16 @@ export const protectedProcedure = publicProcedure.use(({ ctx, next }) => {
   return next({ ctx: { ...ctx, viewer: ctx.viewer } });
 });
 
-/** For everything that changes something or shows secrets. */
-export const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
-  if (ctx.viewer.role !== "admin")
-    throw new TRPCError({
-      code: "FORBIDDEN",
-      message: ctx.i18n.t("errors.viewOnly"),
-    });
-  return next();
-});
+/** Only for accounts whose role has one of these permissions. */
+export const procedureFor = (...capabilities: Capability[]) =>
+  protectedProcedure.use(({ ctx, next }) => {
+    if (!capabilities.some((c) => roleCan(ctx.viewer.role, c)))
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: ctx.i18n.t("errors.notAllowed"),
+      });
+    return next();
+  });
+
+/** Server, system, API keys and everything that affects them. */
+export const adminProcedure = procedureFor("admin");

@@ -1,6 +1,6 @@
 import type { I18n } from "~/i18n";
 import type { HsNode, HsUserRef } from "~/lib/headscale-types";
-import { isExitRoute } from "~/lib/ip";
+import { isExitRoute, parsePrefix } from "~/lib/ip";
 
 export const personName = (user: HsUserRef) => user.displayName || user.name;
 
@@ -61,6 +61,80 @@ export function groupNodes(nodes: HsNode[], { t, byName }: I18n): NodeGroup[] {
       Number(b.kind === "tag") - Number(a.kind === "tag") ||
       byName(a.title, b.title),
   );
+}
+
+export const STATUSES = [
+  "online",
+  "offline",
+  "expired",
+  "pending",
+  "update",
+] as const;
+export const ROUTE_KINDS = ["exit", "subnet", "waiting"] as const;
+export const SORTS = ["name", "ip", "version", "seen"] as const;
+export type NodeSort = (typeof SORTS)[number];
+
+export type NodeFilter = {
+  /** ID of the person. */
+  person?: string | null;
+  tag?: string | null;
+  status?: string | null;
+  routes?: string | null;
+};
+
+const HAS_STATUS: Record<(typeof STATUSES)[number], (node: HsNode) => boolean> =
+  {
+    online: (n) => n.online,
+    offline: (n) => !n.online,
+    expired: (n) => n.expired,
+    pending: (n) => !n.approved,
+    update: (n) => n.updateAvailable,
+  };
+const HAS_ROUTES: Record<
+  (typeof ROUTE_KINDS)[number],
+  (node: HsNode) => boolean
+> = {
+  exit: isExitNode,
+  subnet: (n) => subnets(n.enabledRoutes).length > 0,
+  waiting: (n) => pendingSubnets(n).length > 0 || exitPending(n),
+};
+
+export function filterNodes(nodes: HsNode[], filter: NodeFilter): HsNode[] {
+  const status = STATUSES.find((s) => s === filter.status);
+  const routes = ROUTE_KINDS.find((r) => r === filter.routes);
+  return nodes.filter(
+    (n) =>
+      (!filter.person || (n.owner?.id === filter.person && !n.tags.length)) &&
+      (!filter.tag || n.tags.includes(filter.tag)) &&
+      (!status || HAS_STATUS[status](n)) &&
+      (!routes || HAS_ROUTES[routes](n)),
+  );
+}
+
+const addressBits = (node: HsNode) =>
+  parsePrefix(node.addresses[0] ?? "")?.bits ?? "";
+/** Whoever is online was seen just now. */
+const seen = (node: HsNode) =>
+  node.online ? Infinity : node.lastSeen ? Date.parse(node.lastSeen) : 0;
+
+/** Oldest version first, as that is what people look for; last seen first. */
+export function sortNodes(
+  nodes: HsNode[],
+  by: NodeSort,
+  { byName }: I18n,
+): HsNode[] {
+  const compare: Record<NodeSort, (a: HsNode, b: HsNode) => number> = {
+    name: () => 0,
+    ip: (a, b) =>
+      addressBits(a).length - addressBits(b).length ||
+      addressBits(a).localeCompare(addressBits(b)),
+    version: (a, b) =>
+      Number(!a.clientVersion) - Number(!b.clientVersion) ||
+      byName(a.clientVersion ?? "", b.clientVersion ?? ""),
+    // Subtracting infinity from infinity would give NaN.
+    seen: (a, b) => (seen(a) === seen(b) ? 0 : seen(b) - seen(a)),
+  };
+  return [...nodes].sort((a, b) => compare[by](a, b) || byName(a.name, b.name));
 }
 
 export function searchNodes(nodes: HsNode[], query: string): HsNode[] {

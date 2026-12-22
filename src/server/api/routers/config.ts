@@ -2,13 +2,17 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 import type { MessageKey } from "~/i18n";
+import { getI18n } from "~/i18n/server";
+import { OPTION } from "~/lib/config/catalog";
+import { roleCan, sectionCapability, type Role } from "~/lib/roles";
 import {
   adminProcedure,
   createTRPCRouter,
-  protectedProcedure,
+  procedureFor,
 } from "~/server/api/trpc";
 import { audit } from "~/server/audit";
 import { checkProvider } from "~/server/auth/oidc";
+import { forbidden } from "~/server/auth/person";
 import {
   apply,
   prepareRecordsFile,
@@ -21,7 +25,7 @@ import {
   saveRecords,
 } from "~/server/config/service";
 import { controller } from "~/server/control";
-import { setSetting } from "~/server/settings";
+import { getSetting, setSetting } from "~/server/settings";
 
 const edit = z.discriminatedUnion("kind", [
   z.object({
@@ -38,29 +42,63 @@ const records = z.array(
   }),
 );
 
+/** Who may change any part of config.yaml. */
+const editors = procedureFor("admin", "network", "features");
+
+/** These values may also be used to sign in to the interface. */
+const PROVIDER =
+  /^oidc(\.(issuer|client_id|client_secret|client_secret_path))?$/;
+
+async function requireEdit(input: z.infer<typeof edit>, role: Role) {
+  if (roleCan(role, "admin")) return;
+  if (input.kind === "text") throw await forbidden();
+  const keys = Object.keys(input.changes);
+  const allowed = keys.every((key) =>
+    roleCan(role, sectionCapability(OPTION[key]?.section ?? keySection(key))),
+  );
+  if (!keys.length || !allowed) throw await forbidden();
+  // Whoever swaps the provider could otherwise make themselves an admin.
+  if (keys.some((key) => PROVIDER.test(key))) {
+    const sso = await getSetting("sso");
+    if (sso?.enabled && sso.useHeadscale)
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: (await getI18n()).t("errors.providerShared"),
+      });
+  }
+}
+/** Removing "oidc" as a whole is not in the catalog. */
+const keySection = (key: string) => (key === "oidc" ? "oidc" : "system");
+
 export const configRouter = createTRPCRouter({
-  get: protectedProcedure.query(async () => {
+  get: procedureFor("read").query(async () => {
     const state = await readState();
     return { ...state, canRestart: controller().canRestart };
   }),
 
-  preview: adminProcedure.input(edit).mutation(({ input }) => preview(input)),
+  preview: editors.input(edit).mutation(async ({ input, ctx }) => {
+    await requireEdit(input, ctx.viewer.role);
+    return preview(input);
+  }),
 
-  commit: adminProcedure
+  commit: editors
     .input(z.object({ edit, hash: z.string() }))
-    .mutation(({ input, ctx }) =>
-      apply(input.edit, input.hash, ctx.viewer.username),
-    ),
+    .mutation(async ({ input, ctx }) => {
+      await requireEdit(input.edit, ctx.viewer.role);
+      return apply(input.edit, input.hash, ctx.viewer.username);
+    }),
 
-  saveRecords: adminProcedure
+  saveRecords: procedureFor("network")
     .input(z.object({ records }))
     .mutation(({ input, ctx }) =>
       saveRecords(input.records, ctx.viewer.username),
     ),
 
-  prepareRecordsFile: adminProcedure.mutation(() => prepareRecordsFile()),
+  prepareRecordsFile: procedureFor("network").mutation(() =>
+    prepareRecordsFile(),
+  ),
 
-  testProvider: adminProcedure
+  testProvider: procedureFor("features")
     .input(
       z.object({
         issuer: z.string().url("errors.notUrl" satisfies MessageKey),
@@ -84,15 +122,15 @@ export const configRouter = createTRPCRouter({
   }),
 
   /** If the version cannot be determined, the admin provides it. */
-  confirmUpgrade: adminProcedure.mutation(() =>
-    setSetting("headscale.generation", "0.30"),
-  ),
+  confirmUpgrade: adminProcedure
+    .input(z.object({ version: z.enum(["0.29", "0.30"]) }))
+    .mutation(({ input }) => setSetting("headscale.generation", input.version)),
 
   confirmRestart: adminProcedure.mutation(() =>
     setSetting("config.restartPending", false),
   ),
 
-  history: adminProcedure.query(({ ctx }) =>
+  history: procedureFor("audit").query(({ ctx }) =>
     ctx.db.configRevision.findMany({
       orderBy: { createdAt: "desc" },
       take: 100,
@@ -106,7 +144,7 @@ export const configRouter = createTRPCRouter({
       },
     }),
   ),
-  diff: adminProcedure
+  diff: procedureFor("audit")
     .input(z.object({ id: z.string() }))
     .query(({ input }) => revisionDiff(input.id)),
   restore: adminProcedure
@@ -115,7 +153,7 @@ export const configRouter = createTRPCRouter({
       restoreRevision(input.id, ctx.viewer.username),
     ),
 
-  audit: adminProcedure.query(({ ctx }) =>
+  audit: procedureFor("audit").query(({ ctx }) =>
     ctx.db.auditEvent.findMany({ orderBy: { at: "desc" }, take: 200 }),
   ),
 });

@@ -14,6 +14,7 @@ const ERRORS = [
   "ssoExpired",
   "emailUnverified",
   "noAccount",
+  "ssoDenied",
 ] as const;
 
 export default async function LoginPage({
@@ -22,7 +23,7 @@ export default async function LoginPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   if (!(await isSetUp())) redirect("/setup");
-  if (await getViewer()) redirect("/devices");
+  if (await getViewer()) redirect("/");
   const { error: code } = await searchParams;
   const { t } = await getI18n();
   const error = ERRORS.find((e) => e === code);

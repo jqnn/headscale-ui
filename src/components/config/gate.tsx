@@ -3,6 +3,7 @@
 import { useI18n } from "~/i18n";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Notice } from "../app/page";
+import { useCan } from "../app/viewer";
 import { useDraft } from "./draft";
 
 /**
@@ -10,7 +11,8 @@ import { useDraft } from "./draft";
  */
 export function ConfigGate({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
-  const { state, error, isAdmin } = useDraft();
+  const { state, error } = useDraft();
+  const can = useCan();
   if (!state)
     return error ? (
       <Notice tone="error">{error}</Notice>
@@ -45,7 +47,7 @@ export function ConfigGate({ children }: { children: React.ReactNode }) {
     );
   return (
     <>
-      {access.state === "readonly" && isAdmin && (
+      {access.state === "readonly" && can("admin") && (
         <div className="mb-6">
           <Notice tone="warning">{t("config.readonly")}</Notice>
         </div>

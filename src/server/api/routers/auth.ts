@@ -1,22 +1,38 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import type { MessageKey } from "~/i18n";
+import type { PrismaClient } from "../../../../generated/prisma";
+import type { I18n, MessageKey } from "~/i18n";
+import { env } from "~/env";
+import type { HsUser } from "~/lib/headscale-types";
+import { assignable, ROLES } from "~/lib/roles";
 import {
   adminProcedure,
   createTRPCRouter,
+  procedureFor,
   protectedProcedure,
   publicProcedure,
 } from "~/server/api/trpc";
 import { audit } from "~/server/audit";
 import { clearFailures, limited, recordFailure } from "~/server/auth/limit";
-import { checkProvider, redirectUri, ssoCredentials } from "~/server/auth/oidc";
+import { roleOf } from "~/server/auth/identity";
+import {
+  checkSso,
+  endSessionUrl,
+  redirectUri,
+  ssoCredentials,
+} from "~/server/auth/oidc";
+import { forbidden, linkedPerson, matchPerson } from "~/server/auth/person";
 import { hashPassword, verifyPassword } from "~/server/auth/password";
 import {
+  appUrl,
   createSession,
   endOtherSessions,
   endSession,
 } from "~/server/auth/session";
+import { headscale } from "~/server/headscale";
+import { log } from "~/server/log";
+import { pictures } from "~/server/pictures";
 import { getSetting, setSetting } from "~/server/settings";
 import { HIDDEN } from "~/lib/config/document";
 import { password, username } from "./setup";
@@ -27,7 +43,40 @@ const email = z
   .toLowerCase()
   .email("errors.email" satisfies MessageKey)
   .nullable();
-const role = z.enum(["admin", "viewer"]);
+const role = z.enum(ROLES);
+const endpoint = z
+  .string()
+  .trim()
+  .refine((url) => !url || /^https?:\/\/\S+$/.test(url), {
+    message: "errors.notUrl" satisfies MessageKey,
+  });
+
+/** A file path is not secret and should stay visible. */
+const shownSecret = (secret: string | undefined) =>
+  !secret ? "" : secret.startsWith("file:") ? secret : HIDDEN;
+
+/** The chosen person, provided no other account has them yet. */
+async function personFor(
+  personId: string | null,
+  accountId: string,
+  { db, i18n }: { db: PrismaClient; i18n: I18n },
+): Promise<HsUser | null> {
+  if (!personId) return null;
+  const users = await (await headscale()).users();
+  const person = users.find((u) => u.id === personId);
+  if (!person)
+    throw new TRPCError({
+      code: "NOT_FOUND",
+      message: i18n.t("errors.personGone"),
+    });
+  const other = await db.account.findUnique({ where: { personId } });
+  if (other && other.id !== accountId)
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: i18n.t("errors.personTaken", { name: other.username }),
+    });
+  return person;
+}
 
 export const authRouter = createTRPCRouter({
   me: protectedProcedure.query(({ ctx }) => ctx.viewer),
@@ -61,7 +110,19 @@ export const authRouter = createTRPCRouter({
       await audit(account.username, "login");
     }),
 
-  logout: publicProcedure.mutation(() => endSession()),
+  /** Returns the address on which signing out continues. */
+  logout: publicProcedure.mutation(async ({ ctx }) => {
+    const { idToken } = await endSession();
+    const url = idToken
+      ? await endSessionUrl(idToken).catch((error: unknown) => {
+          log.warn("auth", "could not sign out at provider", { error });
+          return null;
+        })
+      : ctx.viewer && ctx.viewer.via !== "session"
+        ? (env.AUTH_LOGOUT_URL ?? null)
+        : null;
+    return { url };
+  }),
 
   changePassword: protectedProcedure
     .input(z.object({ current: z.string().max(200), next: password }))
@@ -86,17 +147,34 @@ export const authRouter = createTRPCRouter({
     }),
 
   // --- Accounts of the interface -------------------------------------------
-  accounts: adminProcedure.query(async ({ ctx }) => {
+  accounts: procedureFor("accounts", "audit").query(async ({ ctx }) => {
     const accounts = await ctx.db.account.findMany({
       orderBy: { createdAt: "asc" },
     });
-    return accounts.map(({ passwordHash, ...a }) => ({
-      ...a,
-      hasPassword: passwordHash !== null,
+    // If Headscale is not running, only the names of the people are missing.
+    const people = await headscale()
+      .then((client) => client.users())
+      .catch(() => []);
+    const mayEdit = assignable(ctx.viewer.role);
+    const picture = await pictures();
+    const unclaimed = (person: HsUser | null) =>
+      person && accounts.some((a) => a.personId === person.id) ? null : person;
+    return accounts.map((a) => ({
+      id: a.id,
+      username: a.username,
+      name: a.displayName,
+      picture: picture(a.picture, a.email),
+      email: a.email,
+      role: roleOf(a),
+      hasPassword: a.passwordHash !== null,
+      lastLoginAt: a.lastLoginAt,
+      // Shows in advance whom their account will find next time anyway.
+      person: linkedPerson(a, people) ?? unclaimed(matchPerson(a, people)),
+      editable: mayEdit.includes(roleOf(a)) || a.id === ctx.viewer.id,
     }));
   }),
 
-  createAccount: adminProcedure
+  createAccount: procedureFor("accounts")
     .input(
       z
         .object({ username, email, password: password.nullable(), role })
@@ -105,6 +183,8 @@ export const authRouter = createTRPCRouter({
         }),
     )
     .mutation(async ({ input, ctx }) => {
+      if (!assignable(ctx.viewer.role).includes(input.role))
+        throw await forbidden();
       const taken = await ctx.db.account.findFirst({
         where: {
           OR: [
@@ -136,16 +216,33 @@ export const authRouter = createTRPCRouter({
       );
     }),
 
-  updateAccount: adminProcedure
+  updateAccount: procedureFor("accounts")
     .input(
-      z.object({ id: z.string(), role, email, password: password.nullable() }),
+      z.object({
+        id: z.string(),
+        /** null: stays as it is. */
+        role: role.nullable(),
+        email,
+        password: password.nullable(),
+        personId: z.string().nullable(),
+      }),
     )
     .mutation(async ({ input, ctx }) => {
-      if (input.id === ctx.viewer.id && input.role !== "admin")
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: ctx.i18n.t("errors.ownRole"),
-        });
+      const own = input.id === ctx.viewer.id;
+      const before = await ctx.db.account.findUniqueOrThrow({
+        where: { id: input.id },
+      });
+      const mayEdit = assignable(ctx.viewer.role);
+      const nextRole = input.role ?? roleOf(before);
+      if (!own && !mayEdit.includes(roleOf(before))) throw await forbidden();
+      if (nextRole !== before.role) {
+        if (own)
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: ctx.i18n.t("errors.ownRole"),
+          });
+        if (!mayEdit.includes(nextRole)) throw await forbidden();
+      }
       const taken = input.email
         ? await ctx.db.account.findFirst({
             where: { email: input.email, id: { not: input.id } },
@@ -156,27 +253,30 @@ export const authRouter = createTRPCRouter({
           code: "CONFLICT",
           message: ctx.i18n.t("errors.emailTaken"),
         });
+      const person = await personFor(input.personId, input.id, ctx);
       const account = await ctx.db.account.update({
         where: { id: input.id },
         data: {
-          role: input.role,
+          role: nextRole,
           email: input.email,
-          ...(input.password
+          personId: person?.id ?? null,
+          personCreated: person && new Date(person.created),
+          ...(input.password && !own
             ? { passwordHash: await hashPassword(input.password) }
             : {}),
         },
       });
-      if (input.password && input.id !== ctx.viewer.id)
+      if (input.password && !own)
         await ctx.db.session.deleteMany({ where: { accountId: input.id } });
       await audit(
         ctx.viewer.username,
         "account.update",
         account.username,
-        input.role,
+        nextRole,
       );
     }),
 
-  deleteAccount: adminProcedure
+  deleteAccount: procedureFor("accounts")
     .input(z.object({ id: z.string() }))
     .mutation(async ({ input, ctx }) => {
       if (input.id === ctx.viewer.id)
@@ -184,20 +284,68 @@ export const authRouter = createTRPCRouter({
           code: "BAD_REQUEST",
           message: ctx.i18n.t("errors.ownAccount"),
         });
-      const account = await ctx.db.account.delete({ where: { id: input.id } });
+      const account = await ctx.db.account.findUniqueOrThrow({
+        where: { id: input.id },
+      });
+      if (!assignable(ctx.viewer.role).includes(roleOf(account)))
+        throw await forbidden();
+      await ctx.db.account.delete({ where: { id: input.id } });
       await audit(ctx.viewer.username, "account.delete", account.username);
     }),
+
+  /** There is always exactly one owner; the previous one becomes an admin. */
+  transferOwnership: procedureFor("owner")
+    .input(z.object({ id: z.string() }))
+    .mutation(async ({ input, ctx }) => {
+      if (input.id === ctx.viewer.id) return;
+      const [, account] = await ctx.db.$transaction([
+        ctx.db.account.update({
+          where: { id: ctx.viewer.id },
+          data: { role: "admin" },
+        }),
+        ctx.db.account.update({
+          where: { id: input.id },
+          data: { role: "owner" },
+        }),
+      ]);
+      await audit(ctx.viewer.username, "account.owner", account.username);
+    }),
+
+  // --- Profile pictures ------------------------------------------------------
+  gravatar: protectedProcedure.query(
+    async () => (await getSetting("gravatar")) ?? false,
+  ),
+  setGravatar: adminProcedure
+    .input(z.boolean())
+    .mutation(({ input }) => setSetting("gravatar", input)),
 
   // --- Sign-in through the identity provider -------------------------------
   sso: adminProcedure.query(async () => {
     const sso = await getSetting("sso");
     return {
       enabled: sso?.enabled ?? false,
-      useHeadscale: sso?.useHeadscale ?? true,
-      issuer: sso?.issuer ?? "",
-      clientId: sso?.clientId ?? "",
-      clientSecret: sso?.clientSecret ? HIDDEN : "",
+      settings: {
+        useHeadscale: sso?.useHeadscale ?? true,
+        issuer: sso?.issuer ?? "",
+        clientId: sso?.clientId ?? "",
+        clientSecret: shownSecret(sso?.clientSecret),
+        endpoints: {
+          authorization: "",
+          token: "",
+          userinfo: "",
+          jwks: "",
+          endSession: "",
+          ...sso?.endpoints,
+        },
+        scope: sso?.scope ?? "",
+        params: sso?.params ?? {},
+        signOut: sso?.signOut ?? false,
+        autoCreate: sso?.autoCreate ?? false,
+        defaultRole: sso?.defaultRole ?? "member",
+        roleClaim: sso?.roleClaim ?? "",
+      },
       redirectUri: await redirectUri(),
+      signOutUri: `${await appUrl()}/login`,
       ready: (await ssoCredentials()) !== null,
     };
   }),
@@ -210,6 +358,24 @@ export const authRouter = createTRPCRouter({
         issuer: z.string().trim(),
         clientId: z.string().trim(),
         clientSecret: z.string(),
+        endpoints: z.object({
+          authorization: endpoint,
+          token: endpoint,
+          userinfo: endpoint,
+          jwks: endpoint,
+          endSession: endpoint,
+        }),
+        scope: z
+          .string()
+          .trim()
+          .refine((scope) => !scope || scope.split(/\s+/).includes("openid"), {
+            message: "checks.openid" satisfies MessageKey,
+          }),
+        params: z.record(z.string(), z.string()),
+        signOut: z.boolean(),
+        autoCreate: z.boolean(),
+        defaultRole: role,
+        roleClaim: z.string().trim(),
       }),
     )
     .mutation(async ({ input, ctx }) => {
@@ -218,12 +384,12 @@ export const authRouter = createTRPCRouter({
         clientSecret:
           input.clientSecret === HIDDEN
             ? (await getSetting("sso"))?.clientSecret
-            : input.clientSecret,
+            : input.clientSecret.trim(),
       };
       if (input.enabled) {
         const credentials = await ssoCredentials(next);
         const check = credentials
-          ? await checkProvider(credentials.issuer)
+          ? await checkSso(credentials.issuer, next)
           : null;
         if (!check?.ok)
           throw new TRPCError({
@@ -233,6 +399,11 @@ export const authRouter = createTRPCRouter({
               (input.useHeadscale
                 ? ctx.i18n.t("errors.noHeadscaleSso")
                 : ctx.i18n.t("errors.ssoIncomplete")),
+          });
+        if (input.signOut && !check.endSession)
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: ctx.i18n.t("errors.noEndSession"),
           });
       }
       await setSetting("sso", next);

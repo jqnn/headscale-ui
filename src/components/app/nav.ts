@@ -1,5 +1,7 @@
 import { Globe, Laptop, Settings2, ShieldCheck, Users } from "lucide-react";
 
+import type { Capability } from "~/lib/roles";
+
 export const NAV = [
   { href: "/devices", label: "nav.devices", icon: Laptop },
   { href: "/people", label: "nav.people", icon: Users },
@@ -65,3 +67,13 @@ export const SETTINGS_PAGES = [
     hint: "nav.hints.history",
   },
 ] as const;
+
+/** Pages for which viewing is not enough: one of these permissions is needed. */
+const NEEDS: Record<string, Capability[]> = {
+  "/settings/keys": ["keys", "audit"],
+  "/settings/file": ["admin", "audit"],
+  "/settings/history": ["audit"],
+};
+
+export const mayOpen = (href: string, can: (c: Capability) => boolean) =>
+  NEEDS[href]?.some(can) ?? true;

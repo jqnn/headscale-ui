@@ -8,6 +8,7 @@ import { useI18n } from "~/i18n";
 import { Notice } from "~/components/app/page";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { basePath } from "~/lib/base-path";
 import { api } from "~/trpc/react";
 
 export function LoginForm({
@@ -24,7 +25,7 @@ export function LoginForm({
   const login = api.auth.login.useMutation({
     meta: { quiet: true },
     onSuccess: () => {
-      router.push("/devices");
+      router.push("/");
       router.refresh();
     },
   });
@@ -39,7 +40,7 @@ export function LoginForm({
       {sso && (
         <>
           <Button asChild size="lg" className="w-full">
-            <a href="/api/auth/login">{t("login.withProvider")}</a>
+            <a href={`${basePath}/api/auth/login`}>{t("login.withProvider")}</a>
           </Button>
           <p className="text-muted-foreground text-center text-sm">
             {t("login.orPassword")}

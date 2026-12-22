@@ -26,6 +26,8 @@ const node = (
   id,
   name,
   hostname: name,
+  nodeKey: "nodekey:1",
+  machineKey: "mkey:1",
   addresses: [`100.64.0.${id}`, `fd7a:115c:a1e0::${id}`],
   online: true,
   lastSeen: null,
@@ -179,6 +181,22 @@ describe("reachFrom", () => {
     expect(
       reach('{"grants":[{"src":["*"],"dst":["tag:server"],"app":{}}]}', "1"),
     ).toEqual({});
+  });
+
+  it("respects the protocol and a prescribed way", () => {
+    const via = (tag: string) =>
+      `{"grants":[{"src":["mira@"],"dst":["192.168.178.0/24","autogroup:internet"],"ip":["*"],"via":["${tag}"]}]}`;
+    expect(reach(via("tag:server"), "1")).toEqual({
+      "192.168.178.0/24": "*",
+      internet: "*",
+    });
+    expect(reach(via("tag:router"), "1")).toEqual({});
+    expect(
+      reach(
+        '{"acls":[{"action":"accept","proto":"udp","src":["mira@"],"dst":["tag:server:*"]}]}',
+        "1",
+      ),
+    ).toEqual({ nas: "*/udp", vps: "*/udp" });
   });
 
   it("names the rule that allows access", () => {

@@ -40,7 +40,7 @@ export function ChoiceCards<T extends string>({
           key={choice.value}
           value={choice.value}
           className={cn(
-            "bg-card rounded-xl border px-4 py-3 text-left outline-none",
+            "bg-card rounded-xl border px-3 py-3 text-left outline-none sm:px-4",
             "data-[state=unchecked]:enabled:hover:bg-muted disabled:opacity-60",
             "focus-visible:ring-ring/50 focus-visible:ring-3",
             "data-[state=checked]:border-primary data-[state=checked]:bg-highlight data-[state=checked]:ring-primary data-[state=checked]:ring-1",

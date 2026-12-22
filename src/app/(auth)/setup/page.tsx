@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { titled } from "~/i18n/server";
 import { env } from "~/env";
+import { roleCan } from "~/lib/roles";
 import { getViewer, isSetUp } from "~/server/auth/session";
 import { getConnection } from "~/server/settings";
 import { SetupForm } from "./setup-form";
@@ -15,8 +16,11 @@ export default async function SetupPage() {
     getConnection(),
   ]);
   if (done && !viewer) redirect("/login");
-  if (done && (connection !== null || viewer?.role !== "admin"))
-    redirect("/devices");
+  if (
+    done &&
+    (connection !== null || !viewer || !roleCan(viewer.role, "admin"))
+  )
+    redirect("/");
   return (
     <SetupForm step={done ? "connect" : "account"} dataDir={env.DATA_DIR} />
   );

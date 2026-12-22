@@ -10,10 +10,17 @@ import {
 } from "react";
 
 import { useI18n } from "~/i18n";
-import { defaultOf, OPTION, pathOf } from "~/lib/config/catalog";
+import {
+  defaultOf,
+  OPTION,
+  pathOf,
+  type SectionId,
+} from "~/lib/config/catalog";
+import { roleCan, sectionCapability } from "~/lib/roles";
 import { checkValue, type Changes } from "~/lib/config/document";
 import type { Generation } from "~/lib/headscale-types";
 import { api, type RouterOutputs } from "~/trpc/react";
+import { useViewer } from "../app/viewer";
 
 type ConfigState = RouterOutputs["config"]["get"];
 
@@ -21,12 +28,10 @@ type Draft = {
   state: ConfigState | undefined;
   error: string | null;
   generation: Generation;
-  /**
-   * May anyone change something here? Not with read access or an account
-   * without permissions.
-   */
+  /** Whether the file as a whole can be changed: permissions and write access. */
   editable: boolean;
-  isAdmin: boolean;
+  /** The same for one section, which other roles may change as well. */
+  mayEdit: (section: SectionId) => boolean;
   changes: Changes;
   /** Does the running version know this setting? */
   supports: (key: string) => boolean;
@@ -57,19 +62,14 @@ const same = (a: unknown, b: unknown) =>
  * Collects changes to config.yaml across all pages. Every time they are applied
  * Headscale restarts, so they go out together.
  */
-export function DraftProvider({
-  isAdmin,
-  children,
-}: {
-  isAdmin: boolean;
-  children: React.ReactNode;
-}) {
+export function DraftProvider({ children }: { children: React.ReactNode }) {
+  const { role } = useViewer();
   const i18n = useI18n();
   const query = api.config.get.useQuery();
   const [changes, setChanges] = useState<Changes>({});
   const [problems, setProblems] = useState<Record<string, string>>({});
   const state = query.data;
-  const generation = state?.generation ?? "0.29";
+  const generation = state?.generation ?? "0.30";
 
   const values = state?.file?.values;
   const setMany = useCallback(
@@ -104,6 +104,7 @@ export function DraftProvider({
 
   const value = useMemo((): Draft => {
     const removed = "oidc" in changes;
+    const writable = state?.access.state === "ok" && !!state.file;
     const get = <T,>(key: string): T => {
       if (key in changes && changes[key] !== null) return changes[key] as T;
       const option = OPTION[key];
@@ -115,8 +116,9 @@ export function DraftProvider({
       state,
       error: query.error?.message ?? null,
       generation,
-      isAdmin,
-      editable: isAdmin && state?.access.state === "ok" && !!state.file,
+      editable: writable && roleCan(role, "admin"),
+      mayEdit: (section) =>
+        writable && roleCan(role, sectionCapability(section)),
       changes,
       supports: (key) => {
         const option = OPTION[key];
@@ -151,9 +153,9 @@ export function DraftProvider({
     changes,
     generation,
     i18n,
-    isAdmin,
     problems,
     query.error,
+    role,
     setMany,
     state,
     values,

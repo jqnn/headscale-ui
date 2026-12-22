@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { Generation } from "~/lib/headscale-types";
+import type { Role } from "~/lib/roles";
 import { env } from "~/env";
 import { db } from "~/server/db";
 import { decrypt, encrypt } from "~/server/secrets";
@@ -18,8 +19,29 @@ export type Settings = {
     useHeadscale: boolean;
     issuer?: string;
     clientId?: string;
+    /** Also "file:<path>", then it is stored in a file. */
     clientSecret?: string;
+    /** By hand, for providers without (correct) discovery. */
+    endpoints?: {
+      authorization?: string;
+      token?: string;
+      userinfo?: string;
+      jwks?: string;
+      endSession?: string;
+    };
+    scope?: string;
+    /** Additional parameters for the sign-in page, e.g. prompt. */
+    params?: Record<string, string>;
+    /** When signing out, also end the session at the provider. */
+    signOut?: boolean;
+    /** Anyone without an account gets one with this role. */
+    autoCreate?: boolean;
+    defaultRole?: Role;
+    /** Claim of the provider that contains the role. */
+    roleClaim?: string;
   };
+  /** Look up missing profile pictures at gravatar.com. */
+  gravatar: boolean;
   /** Saved, but Headscale is still running with the old state. */
   "config.restartPending": boolean;
 };

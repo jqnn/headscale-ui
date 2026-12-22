@@ -36,6 +36,7 @@ import { api } from "~/trpc/react";
 import { ChoiceCards } from "../app/choice";
 import { FormDialog, FormRow } from "../app/form-dialog";
 import { Page, PageHeader, Section } from "../app/page";
+import { useCan } from "../app/viewer";
 import { useDraft } from "../config/draft";
 import { ConfigGate } from "../config/gate";
 import { ListInput } from "../config/list-input";
@@ -89,7 +90,7 @@ function MagicDns() {
         <Switch
           id="magic"
           checked={on}
-          disabled={!draft.editable}
+          disabled={!draft.mayEdit("dns")}
           onCheckedChange={(next) => draft.set("dns.magic_dns", next)}
         />
       }
@@ -102,7 +103,7 @@ function MagicDns() {
           placeholder={t("dns.domainPlaceholder")}
           autoCapitalize="none"
           spellCheck={false}
-          disabled={!draft.editable}
+          disabled={!draft.mayEdit("dns")}
           aria-invalid={draft.problem("dns.base_domain") !== null}
           value={domain}
           onChange={(e) =>
@@ -131,7 +132,7 @@ function Resolvers() {
       <ChoiceCards
         label={t("dns.resolvers")}
         value={choice}
-        disabled={!draft.editable}
+        disabled={!draft.mayEdit("dns")}
         onChange={(next) => {
           const preset = PROVIDERS.find((p) => p.id === next);
           setOwn(!preset);
@@ -153,11 +154,12 @@ function Resolvers() {
       {choice === "own" && (
         <div className="mt-4">
           <ListInput
+            sortable
             label={t("dns.servers")}
             item="ip-or-url"
             placeholder="192.168.178.2"
             value={servers}
-            disabled={!draft.editable}
+            disabled={!draft.mayEdit("dns")}
             onChange={(next) => draft.set("dns.nameservers.global", next)}
           />
         </div>
@@ -168,7 +170,7 @@ function Resolvers() {
         <Switch
           id="override"
           checked={draft.get<boolean>("dns.override_local_dns")}
-          disabled={!draft.editable}
+          disabled={!draft.mayEdit("dns")}
           onCheckedChange={(next) => draft.set("dns.override_local_dns", next)}
         />
       </div>
@@ -202,9 +204,10 @@ function OwnNames() {
       ? (config as DnsRecord[])
       : [];
   const names = ownNames(records, nodes, i18n);
+  const can = useCan();
   const strict = draft.state?.generation === "0.30";
   const editable =
-    draft.isAdmin && !moving && (file ? file.writable : draft.editable);
+    can("network") && !moving && (file ? file.writable : draft.mayEdit("dns"));
 
   const save = async (next: DnsRecord[]) => {
     if (!file) return draft.set("dns.extra_records", next);
@@ -303,7 +306,7 @@ function OwnNames() {
           {t("dns.readonlyFile", { path: file.path })}
         </p>
       )}
-      {!file && draft.editable && !moving && (
+      {!file && draft.mayEdit("dns") && !moving && (
         <p className="text-muted-foreground text-sm">
           {t.rich("dns.moveToFile", {
             button: (c) => (
@@ -454,7 +457,7 @@ function SplitDns() {
       title={t("dns.split")}
       description={t("dns.splitText")}
       action={
-        draft.editable && (
+        draft.mayEdit("dns") && (
           <Button variant="outline" onClick={() => setEditing("")}>
             <Plus />
             {t("dns.addDomain")}
@@ -476,7 +479,7 @@ function SplitDns() {
                   })}
                 </span>
               </span>
-              {draft.editable && (
+              {draft.mayEdit("dns") && (
                 <>
                   <Button
                     variant="ghost"
@@ -563,6 +566,7 @@ function SplitDialog({
       </FormRow>
       <FormRow label={t("dns.splitServers")}>
         <ListInput
+          sortable
           label={t("dns.servers")}
           item="ip-or-url"
           placeholder="10.20.0.53"
@@ -583,11 +587,12 @@ function SearchDomains() {
       description={t("dns.searchDomainsText")}
     >
       <ListInput
+        sortable
         label={t("dns.searchDomain")}
         item="domain"
         placeholder={t("dns.companyPlaceholder")}
         value={draft.get<string[]>("dns.search_domains") ?? []}
-        disabled={!draft.editable}
+        disabled={!draft.mayEdit("dns")}
         onChange={(next) => draft.set("dns.search_domains", next)}
       />
       <Problem text={draft.problem("dns.search_domains")} />

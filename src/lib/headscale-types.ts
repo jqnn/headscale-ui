@@ -1,9 +1,23 @@
 /**
- * Uniform model for the interface. The two API generations of Headscale
- * (/api/v1 up to 0.29, /api/headscale/v0 from 0.30 on) are mapped to it, so
- * that no page has to know which one it is talking to.
+ * Uniform model for the interface. The two APIs of Headscale (/api/v1 up to
+ * 0.29, /api/headscale/v0 from 0.30 on) are mapped to it, so that no page needs
+ * to know which one it is talking to.
  */
-export type Generation = "0.29" | "0.30";
+export const GENERATIONS = ["0.27", "0.28", "0.29", "0.30"] as const;
+export type Generation = (typeof GENERATIONS)[number];
+
+export const atLeast = (generation: Generation, min: Generation) =>
+  GENERATIONS.indexOf(generation) >= GENERATIONS.indexOf(min);
+
+/** Which generation a version number belongs to. */
+export function generationOf(version: string): Generation {
+  const match = /^v?(\d+)\.(\d+)/.exec(version);
+  // Self-built versions are called "dev" and correspond to the latest state.
+  if (!match) return "0.30";
+  const [major, minor] = [Number(match[1]), Number(match[2])];
+  if (major > 0 || minor >= 30) return "0.30";
+  return minor >= 29 ? "0.29" : minor === 28 ? "0.28" : "0.27";
+}
 
 export type HsUserRef = { id: string; name: string; displayName: string };
 
@@ -11,6 +25,8 @@ export type HsNode = {
   id: string;
   name: string;
   hostname: string;
+  nodeKey: string;
+  machineKey: string;
   addresses: string[];
   online: boolean;
   lastSeen: string | null;
@@ -90,4 +106,6 @@ export type NewAuthKey = {
   ephemeral: boolean;
   expiry: string;
   description?: string;
+  /** Whether devices join with this key without approval (from 0.30 on). */
+  preapproved: boolean;
 };

@@ -11,17 +11,28 @@ datasource db {
 
 /// Someone who may sign in to this interface (not a Headscale user).
 model Account {
-    id           String    @id @default(cuid())
-    username     String    @unique
+    id            String    @id @default(cuid())
+    username      String    @unique
     /// Only needed for signing in through the identity provider.
-    email        String?   @unique
+    email         String?   @unique
     /// Empty if the account only signs in through the identity provider.
-    passwordHash String?
-    /// "admin" may change everything, "viewer" may only view.
-    role         String    @default("viewer")
-    createdAt    DateTime  @default(now())
-    lastLoginAt  DateTime?
-    sessions     Session[]
+    passwordHash  String?
+    /// One of the roles in src/lib/roles.ts. "owner" exists exactly once.
+    role          String    @default("viewer")
+    /// Name and picture from the identity provider.
+    displayName   String?
+    picture       String?
+    /// Identifier at the identity provider: "<issuer> <identifier>".
+    subject       String?   @unique
+    /// Created automatically on first sign-in, not by an admin.
+    automatic     Boolean   @default(false)
+    /// The matching person in Headscale. The time they were created guards
+    /// against someone else having the number after a change of server.
+    personId      String?   @unique
+    personCreated DateTime?
+    createdAt     DateTime  @default(now())
+    lastLoginAt   DateTime?
+    sessions      Session[]
 }
 
 model Session {
@@ -31,6 +42,8 @@ model Session {
     account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
     createdAt DateTime @default(now())
     expiresAt DateTime
+    /// Encrypted; needed to sign out at the identity provider as well.
+    idToken   String?
 
     @@index([accountId])
     @@index([expiresAt])
