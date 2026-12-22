@@ -8,7 +8,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
 import { useI18n } from "~/i18n";
@@ -28,6 +28,22 @@ type Item = {
 
 const STORE = "hs-ausgeblendet";
 
+function readHidden(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(STORE) ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+}
+
+/** Der Server kennt nicht, was in diesem Browser ausgeblendet ist. */
+const useInBrowser = () =>
+  useSyncExternalStore(
+    () => () => undefined,
+    () => true,
+    () => false,
+  );
+
 /** Alles, was gerade eine Entscheidung braucht. Sonst unsichtbar. */
 export function Attention({ nodes }: { nodes: HsNode[] }) {
   const { t, listing, ago } = useI18n();
@@ -41,16 +57,10 @@ export function Attention({ nodes }: { nodes: HsNode[] }) {
   const renew = api.keys.renewOwn.useMutation({
     onSuccess: () => utils.status.get.invalidate(),
   });
-  const [hidden, setHidden] = useState<string[] | null>(null);
+  const inBrowser = useInBrowser();
+  const [hidden, setHidden] = useState(readHidden);
   const [busy, setBusy] = useState<string | null>(null);
-  useEffect(() => {
-    try {
-      setHidden(JSON.parse(localStorage.getItem(STORE) ?? "[]") as string[]);
-    } catch {
-      setHidden([]);
-    }
-  }, []);
-  if (hidden === null) return null;
+  if (!inBrowser) return null;
 
   const items: Item[] = [];
   for (const node of nodes) {
