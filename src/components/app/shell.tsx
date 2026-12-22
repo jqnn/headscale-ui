@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import {
   DropdownMenu,
@@ -35,6 +36,7 @@ export function Shell({
   viewer: Viewer;
   children: React.ReactNode;
 }) {
+  const { t } = useI18n();
   const path = usePathname();
   const [searching, setSearching] = useState(false);
   useEffect(() => {
@@ -56,11 +58,11 @@ export function Shell({
         href="#inhalt"
         className="bg-primary text-primary-foreground sr-only z-50 rounded-lg px-4 py-2 focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
       >
-        Zum Inhalt springen
+        {t("app.skip")}
       </a>
       <div className="md:pl-53">
         <nav
-          aria-label="Hauptnavigation"
+          aria-label={t("app.mainNav")}
           className="bg-sidebar text-sidebar-foreground fixed inset-y-0 left-0 z-30 hidden w-53 flex-col px-3.5 py-5 md:flex"
         >
           <Link
@@ -78,8 +80,8 @@ export function Shell({
             className="text-muted-foreground bg-background mb-4 flex h-9.5 items-center gap-2.5 rounded-[9px] border px-2.5 text-left"
           >
             <Search className="size-4" />
-            Suchen
-            <kbd className="ml-auto font-sans text-xs">Strg K</kbd>
+            {t("common.search")}
+            <kbd className="ml-auto font-sans text-xs">{t("app.shortcut")}</kbd>
           </button>
           <ul className="space-y-0.5">
             {NAV.map(({ href, label, icon: Icon }) => (
@@ -95,7 +97,7 @@ export function Shell({
                   )}
                 >
                   <Icon className="size-[1.125rem]" strokeWidth={1.9} />
-                  {label}
+                  {t(label)}
                 </Link>
               </li>
             ))}
@@ -112,7 +114,7 @@ export function Shell({
             variant="ghost"
             size="icon"
             className="ml-auto"
-            aria-label="Suchen"
+            aria-label={t("common.search")}
             onClick={() => setSearching(true)}
           >
             <Search />
@@ -126,7 +128,7 @@ export function Shell({
         </main>
 
         <nav
-          aria-label="Hauptnavigation"
+          aria-label={t("app.mainNav")}
           className="bg-background fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t pb-[env(safe-area-inset-bottom)] md:hidden"
         >
           {NAV.map(({ href, label, icon: Icon, ...item }) => (
@@ -140,7 +142,7 @@ export function Shell({
               )}
             >
               <Icon className="size-5" strokeWidth={1.9} />
-              {"short" in item ? item.short : label}
+              {t("short" in item ? item.short : label)}
             </Link>
           ))}
         </nav>
@@ -178,6 +180,7 @@ function AccountMenu({
   viewer: Viewer;
   compact?: boolean;
 }) {
+  const { t } = useI18n();
   const { theme, setTheme } = useTheme();
   const router = useRouter();
   const logout = api.auth.logout.useMutation({
@@ -189,7 +192,11 @@ function AccountMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={compact ? `Konto ${viewer.username}` : undefined}
+        aria-label={
+          compact
+            ? t("app.accountOf", { username: viewer.username })
+            : undefined
+        }
         className="hover:bg-secondary flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-left font-medium max-md:w-auto max-md:px-1"
       >
         <Avatar name={viewer.username} />
@@ -197,33 +204,35 @@ function AccountMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56">
         <DropdownMenuLabel>
-          {viewer.role === "admin" ? "Admin-Konto" : "Konto zum Ansehen"}
+          {viewer.role === "admin"
+            ? t("app.adminAccount")
+            : t("app.viewerAccount")}
         </DropdownMenuLabel>
         <DropdownMenuItem asChild>
           <Link href="/einstellungen/zugang">
             <UserRound />
-            Konto und Passwort
+            {t("app.accountPassword")}
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
           <DropdownMenuRadioItem value="system">
             <Monitor />
-            Wie das Gerät
+            {t("app.themeSystem")}
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="light">
             <Sun />
-            Hell
+            {t("app.themeLight")}
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="dark">
             <Moon />
-            Dunkel
+            {t("app.themeDark")}
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => logout.mutate()}>
           <LogOut />
-          Abmelden
+          {t("app.signOut")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -245,6 +254,7 @@ function Banner() {
 }
 
 function Trouble() {
+  const { t } = useI18n();
   const status = api.status.get.useQuery(undefined, {
     refetchInterval: 15_000,
   });
@@ -261,11 +271,11 @@ function Trouble() {
           tone="error"
           action={
             <Button asChild variant="outline">
-              <Link href="/einstellungen/system">Zum System</Link>
+              <Link href="/einstellungen/system">{t("app.toSystem")}</Link>
             </Button>
           }
         >
-          <p className="font-semibold">Keine Verbindung zu Headscale</p>
+          <p className="font-semibold">{t("app.offline")}</p>
           <p className="text-sm">{data.problem}</p>
         </Notice>
         {data.upgrade === "maybe" && <UpgradeQuestion />}
@@ -282,15 +292,12 @@ function Trouble() {
               disabled={confirm.isPending}
               onClick={() => confirm.mutate()}
             >
-              Ist neu gestartet
+              {t("app.restarted")}
             </Button>
           }
         >
-          <p className="font-semibold">Headscale muss neu gestartet werden</p>
-          <p className="text-sm">
-            Deine Änderungen sind gespeichert, gelten aber erst nach einem
-            Neustart.
-          </p>
+          <p className="font-semibold">{t("app.restartNeeded")}</p>
+          <p className="text-sm">{t("app.restartNeededText")}</p>
         </Notice>
       </div>
     );

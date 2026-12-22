@@ -3,6 +3,7 @@
 import { Plus } from "lucide-react";
 import { useState } from "react";
 
+import { useI18n, type I18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import {
@@ -23,7 +24,7 @@ import {
 } from "~/components/ui/select";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Switch } from "~/components/ui/switch";
-import { ago, date, inDays, listing } from "~/lib/format";
+import { inDays } from "~/lib/format";
 import { personName, tagName } from "~/lib/nodes";
 import { api } from "~/trpc/react";
 import { Confirm } from "../app/confirm";
@@ -48,13 +49,14 @@ type Row = {
 };
 
 export function KeysPage() {
+  const { t } = useI18n();
   const { isAdmin, generation } = useDraft();
   return (
     <Page>
       <PageHeader
         back={BACK}
-        title="Schlüssel"
-        description="Jeder Schlüssel ist nur beim Erstellen einmal vollständig zu sehen."
+        title={t("nav.keys")}
+        description={t("keys.text")}
       />
       {isAdmin ? (
         <>
@@ -63,19 +65,20 @@ export function KeysPage() {
           {generation !== "0.29" && <OAuthClients />}
         </>
       ) : (
-        <Notice>Schlüssel sehen nur Konten mit Admin-Rechten.</Notice>
+        <Notice>{t("keys.adminOnly")}</Notice>
       )}
     </Page>
   );
 }
 
 const STATE = {
-  used: "Benutzt",
-  expired: "Abgelaufen",
-  revoked: "Gesperrt",
-};
+  used: "keys.used",
+  expired: "keys.expired",
+  revoked: "keys.revoked",
+} as const;
 
 function JoinKeys() {
+  const { t, listing, date } = useI18n();
   const utils = api.useUtils();
   const query = api.keys.join.useQuery();
   const revoke = api.keys.revokeJoin.useMutation({
@@ -90,23 +93,23 @@ function JoinKeys() {
 
   return (
     <Section
-      title="Beitrittsschlüssel"
-      description="Damit tritt ein Gerät ohne Rückfrage bei, zum Beispiel per Skript oder im Container."
+      title={t("keys.join")}
+      description={t("keys.joinText")}
       action={
         <Button variant="outline" onClick={() => setAdding(true)}>
           <Plus />
-          Schlüssel erstellen
+          {t("keys.create")}
         </Button>
       }
     >
       <Rows
         loading={query.isPending}
         error={query.error?.message}
-        empty="Kein gültiger Schlüssel."
+        empty={t("keys.none")}
         rows={(all ? keys : valid).map((k) => {
           const kind = [
-            k.reusable ? "Mehrfach" : "Einmal",
-            k.ephemeral && "für kurzlebige Geräte",
+            k.reusable ? t("keys.reusable") : t("keys.once"),
+            k.ephemeral && t("keys.forEphemeral"),
           ]
             .filter(Boolean)
             .join(", ");
@@ -116,15 +119,22 @@ function JoinKeys() {
             title:
               k.description ||
               (k.tags.length
-                ? `Für Geräte mit Tag ${listing(k.tags.map(tagName))}`
-                : `Für ${k.user ? personName(k.user) : "niemanden"}`),
+                ? t("keys.forTags", { tags: listing(k.tags.map(tagName)) })
+                : t("keys.forPerson", {
+                    name: k.user ? personName(k.user) : t("keys.noOne"),
+                  })),
             text: open
-              ? `${kind}. ${k.expiry ? `Gilt bis ${date(k.expiry)}` : "Läuft nie ab"}. Beginnt mit ${k.prefix}`
-              : `${STATE[k.state as keyof typeof STATE]}${k.created ? `, erstellt am ${date(k.created)}` : ""}`,
+              ? `${kind}. ${k.expiry ? t("keys.validUntil", { date: date(k.expiry) }) : t("keys.neverExpires")}. ${t("keys.startsWith", { prefix: k.prefix })}`
+              : [
+                  t(STATE[k.state as keyof typeof STATE]),
+                  k.created && t("keys.createdOn", { date: date(k.created) }),
+                ]
+                  .filter(Boolean)
+                  .join(", "),
             revoke: open
               ? {
-                  title: "Beitrittsschlüssel sperren?",
-                  text: "Damit kann kein neues Gerät mehr beitreten. Geräte im Netz bleiben.",
+                  title: t("keys.joinRevokeAsk"),
+                  text: t("keys.joinRevokeText"),
                   run: () => revoke.mutateAsync({ id: k.id }),
                 }
               : undefined,
@@ -137,7 +147,7 @@ function JoinKeys() {
           className="mt-2 -ml-3.5"
           onClick={() => setAll(!all)}
         >
-          {all ? "Nur gültige zeigen" : `Auch ${old} ungültige zeigen`}
+          {all ? t("keys.onlyValid") : t("keys.showInvalid", { n: old })}
         </Button>
       )}
       {adding && (
@@ -146,9 +156,9 @@ function JoinKeys() {
           onCreated={(value) => {
             void utils.keys.join.invalidate();
             setSecret({
-              title: "Beitrittsschlüssel",
-              text: "Kopiere ihn jetzt. Danach ist er nicht mehr zu sehen.",
-              values: [{ label: "Schlüssel", value }],
+              title: t("keys.joinOne"),
+              text: t("keys.copyNow"),
+              values: [{ label: t("keys.one"), value }],
             });
           }}
         />
@@ -158,13 +168,14 @@ function JoinKeys() {
   );
 }
 
+/** Tage, die ein Schlüssel gilt. */
 const DURATIONS = [
-  { value: "1", label: "Ein Tag" },
-  { value: "7", label: "Eine Woche" },
-  { value: "30", label: "30 Tage" },
-  { value: "90", label: "90 Tage" },
-  { value: "365", label: "Ein Jahr" },
-];
+  { days: 1, label: "keys.oneDay" },
+  { days: 7, label: "keys.oneWeek" },
+  { days: 30 },
+  { days: 90 },
+  { days: 365, label: "keys.oneYear" },
+] as const;
 
 function Duration({
   value,
@@ -173,16 +184,17 @@ function Duration({
   value: string;
   onChange: (v: string) => void;
 }) {
+  const { t } = useI18n();
   return (
-    <FormRow label="Gültig für" htmlFor="key-duration">
+    <FormRow label={t("keys.validFor")} htmlFor="key-duration">
       <Select value={value} onValueChange={onChange}>
         <SelectTrigger id="key-duration" className="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           {DURATIONS.map((d) => (
-            <SelectItem key={d.value} value={d.value}>
-              {d.label}
+            <SelectItem key={d.days} value={String(d.days)}>
+              {"label" in d ? t(d.label) : t("keys.days", { n: d.days })}
             </SelectItem>
           ))}
         </SelectContent>
@@ -200,6 +212,7 @@ function CreateJoinKey({
   onClose: () => void;
   onCreated: (key: string) => void;
 }) {
+  const { t } = useI18n();
   const users = api.users.list.useQuery().data;
   const { ensure } = useTags();
   const { generation } = useDraft();
@@ -216,8 +229,8 @@ function CreateJoinKey({
     <FormDialog
       open
       onOpenChange={onClose}
-      title="Beitrittsschlüssel erstellen"
-      submit="Erstellen"
+      title={t("keys.createJoin")}
+      submit={t("keys.createVerb")}
       disabled={nobody && !tags.length}
       onSubmit={async () => {
         if (nobody) await ensure(tags);
@@ -232,7 +245,7 @@ function CreateJoinKey({
         onCreated(key);
       }}
     >
-      <FormRow label="Wem gehören die Geräte?" htmlFor="key-owner">
+      <FormRow label={t("keys.joinOwner")} htmlFor="key-owner">
         <Select value={person} onValueChange={setOwner}>
           <SelectTrigger id="key-owner" className="w-full">
             <SelectValue />
@@ -243,23 +256,21 @@ function CreateJoinKey({
                 {personName(u)}
               </SelectItem>
             ))}
-            <SelectItem value={NOBODY}>
-              Niemandem, sie bekommen einen Tag
-            </SelectItem>
+            <SelectItem value={NOBODY}>{t("keys.joinNobody")}</SelectItem>
           </SelectContent>
         </Select>
       </FormRow>
       {nobody && (
-        <FormRow label="Tag">
+        <FormRow label={t("common.tag")}>
           <TagPicker value={tags} onChange={setTags} />
         </FormRow>
       )}
       <Duration value={days} onChange={setDays} />
       {generation !== "0.29" && (
-        <FormRow label="Notiz (optional)" htmlFor="key-note">
+        <FormRow label={t("keys.note")} htmlFor="key-note">
           <Input
             id="key-note"
-            placeholder="Wofür ist er?"
+            placeholder={t("keys.notePlaceholder")}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
           />
@@ -267,9 +278,9 @@ function CreateJoinKey({
       )}
       <div className="flex items-start justify-between gap-6">
         <label htmlFor="key-reusable">
-          Für mehrere Geräte
+          {t("keys.manyDevices")}
           <span className="text-muted-foreground block text-sm">
-            Sonst gilt er nur einmal.
+            {t("keys.manyDevicesText")}
           </span>
         </label>
         <Switch
@@ -280,9 +291,9 @@ function CreateJoinKey({
       </div>
       <div className="flex items-start justify-between gap-6">
         <label htmlFor="key-ephemeral">
-          Kurzlebige Geräte
+          {t("keys.ephemeral")}
           <span className="text-muted-foreground block text-sm">
-            Sie verschwinden von selbst, wenn sie offline gehen.
+            {t("keys.ephemeralText")}
           </span>
         </label>
         <Switch
@@ -296,6 +307,7 @@ function CreateJoinKey({
 }
 
 function ApiKeys() {
+  const { t, date, ago } = useI18n();
   const utils = api.useUtils();
   const query = api.keys.api.useQuery();
   const create = api.keys.createApi.useMutation();
@@ -308,33 +320,37 @@ function ApiKeys() {
   const valid = (query.data ?? []).filter((k) => k.state === "valid");
   return (
     <Section
-      title="API-Schlüssel"
-      description="Für Programme, die Headscale vollständig verwalten sollen. Gib sie nicht weiter."
+      title={t("keys.api")}
+      description={t("keys.apiText")}
       action={
         <Button variant="outline" onClick={() => setAdding(true)}>
           <Plus />
-          Schlüssel erstellen
+          {t("keys.create")}
         </Button>
       }
     >
       <Rows
         loading={query.isPending}
         error={query.error?.message}
-        empty="Kein gültiger Schlüssel."
+        empty={t("keys.none")}
         rows={valid.map((k) => ({
           id: k.id,
-          title: k.ours ? "Diese Oberfläche" : `Beginnt mit ${k.prefix}`,
+          title: k.ours
+            ? t("keys.thisUi")
+            : t("keys.startsWith", { prefix: k.prefix }),
           text: [
-            k.expiry ? `Gilt bis ${date(k.expiry)}` : "Läuft nie ab",
-            k.lastSeen ? `zuletzt benutzt ${ago(k.lastSeen)}` : "",
+            k.expiry
+              ? t("keys.validUntil", { date: date(k.expiry) })
+              : t("keys.neverExpires"),
+            k.lastSeen ? t("keys.lastUsed", { when: ago(k.lastSeen) }) : "",
           ]
             .filter(Boolean)
             .join(", "),
           revoke: k.ours
             ? undefined
             : {
-                title: "API-Schlüssel sperren?",
-                text: "Programme mit diesem Schlüssel verlieren sofort den Zugriff.",
+                title: t("keys.apiRevokeAsk"),
+                text: t("keys.apiRevokeText"),
                 run: () => revoke.mutateAsync({ id: k.id, prefix: k.prefix }),
               },
         }))}
@@ -343,18 +359,18 @@ function ApiKeys() {
         <FormDialog
           open
           onOpenChange={setAdding}
-          title="API-Schlüssel erstellen"
-          description="Wer ihn hat, darf in Headscale alles."
-          submit="Erstellen"
+          title={t("keys.createApi")}
+          description={t("keys.createApiText")}
+          submit={t("keys.createVerb")}
           onSubmit={async () => {
             const { key } = await create.mutateAsync({
               expiry: inDays(Number(days)),
             });
             void utils.keys.api.invalidate();
             setSecret({
-              title: "API-Schlüssel",
-              text: "Kopiere ihn jetzt. Danach ist er nicht mehr zu sehen.",
-              values: [{ label: "Schlüssel", value: key }],
+              title: t("keys.apiOne"),
+              text: t("keys.copyNow"),
+              values: [{ label: t("keys.one"), value: key }],
             });
           }}
         >
@@ -367,25 +383,28 @@ function ApiKeys() {
 }
 
 const SCOPES = [
-  { value: "devices:core", label: "Geräte" },
-  { value: "devices:routes", label: "Freigegebene Netze" },
-  { value: "devices:posture_attributes", label: "Geräteattribute" },
-  { value: "auth_keys", label: "Beitrittsschlüssel" },
-  { value: "users", label: "Personen" },
-  { value: "policy_file", label: "Zugriffsregeln" },
-  { value: "feature_settings", label: "Einstellungen" },
-  { value: "oauth_keys", label: "OAuth-Clients" },
-];
-const scopeText = (scope: string) => {
-  if (scope === "all") return "alles";
-  if (scope === "all:read") return "alles ansehen";
+  { value: "devices:core", label: "keys.scopes.devices" },
+  { value: "devices:routes", label: "keys.scopes.routes" },
+  { value: "devices:posture_attributes", label: "keys.scopes.attributes" },
+  { value: "auth_keys", label: "keys.scopes.authKeys" },
+  { value: "users", label: "keys.scopes.users" },
+  { value: "policy_file", label: "keys.scopes.policy" },
+  { value: "feature_settings", label: "keys.scopes.settings" },
+  { value: "oauth_keys", label: "keys.scopes.oauth" },
+] as const;
+const scopeText = (scope: string, { t }: I18n) => {
+  if (scope === "all") return t("keys.scopes.all");
+  if (scope === "all:read") return t("keys.scopes.allRead");
   const read = scope.endsWith(":read");
-  const label =
-    SCOPES.find((s) => s.value === scope.replace(/:read$/, ""))?.label ?? scope;
-  return read ? `${label} ansehen` : label;
+  const known = SCOPES.find((s) => s.value === scope.replace(/:read$/, ""));
+  if (!known) return scope;
+  const label = t(known.label);
+  return read ? t("keys.scopes.read", { scope: label }) : label;
 };
 
 function OAuthClients() {
+  const i18n = useI18n();
+  const { t, listing } = i18n;
   const utils = api.useUtils();
   const query = api.keys.oauth.useQuery();
   const create = api.keys.createOAuth.useMutation();
@@ -406,8 +425,8 @@ function OAuthClients() {
     scopes["devices:core"] === "write" || scopes.auth_keys === "write";
   return (
     <Section
-      title="OAuth-Clients"
-      description="Für Programme, die nur bestimmte Rechte bekommen sollen, etwa Terraform oder ein Kubernetes-Operator."
+      title={t("keys.oauth")}
+      description={t("keys.oauthText")}
       action={
         <Button
           variant="outline"
@@ -419,23 +438,25 @@ function OAuthClients() {
           }}
         >
           <Plus />
-          Client erstellen
+          {t("keys.createClient")}
         </Button>
       }
     >
       <Rows
         loading={query.isPending}
         error={query.error?.message}
-        empty="Kein Client."
+        empty={t("keys.noClient")}
         rows={(query.data ?? [])
           .filter((c) => c.state === "valid")
           .map((c) => ({
             id: c.id,
             title: c.description || c.id,
-            text: `Darf: ${listing(c.scopes.map(scopeText))}`,
+            text: t("keys.may", {
+              scopes: listing(c.scopes.map((s) => scopeText(s, i18n))),
+            }),
             revoke: {
-              title: "OAuth-Client entfernen?",
-              text: "Das Programm verliert sofort den Zugriff.",
+              title: t("keys.oauthRemoveAsk"),
+              text: t("keys.oauthRemoveText"),
               run: () => remove.mutateAsync({ id: c.id }),
             },
           }))}
@@ -444,8 +465,8 @@ function OAuthClients() {
         <FormDialog
           open
           onOpenChange={setAdding}
-          title="OAuth-Client erstellen"
-          submit="Erstellen"
+          title={t("keys.createOauth")}
+          submit={t("keys.createVerb")}
           className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
           disabled={!list.length || (needsTags && !tags.length)}
           onSubmit={async () => {
@@ -457,16 +478,16 @@ function OAuthClients() {
             });
             void utils.keys.oauth.invalidate();
             setSecret({
-              title: "OAuth-Client",
-              text: "Kopiere das Secret jetzt. Danach ist es nicht mehr zu sehen.",
+              title: t("keys.oauthOne"),
+              text: t("keys.copySecret"),
               values: [
-                { label: "Client-ID", value: created.id },
-                { label: "Client-Secret", value: created.key },
+                { label: t("accounts.clientId"), value: created.id },
+                { label: t("accounts.clientSecret"), value: created.key },
               ],
             });
           }}
         >
-          <FormRow label="Wofür ist er?" htmlFor="oauth-name">
+          <FormRow label={t("keys.notePlaceholder")} htmlFor="oauth-name">
             <Input
               id="oauth-name"
               autoFocus
@@ -476,7 +497,7 @@ function OAuthClients() {
             />
           </FormRow>
           <fieldset>
-            <legend className="font-medium">Was darf er?</legend>
+            <legend className="font-medium">{t("keys.scopesAsk")}</legend>
             <ul className="mt-1 divide-y">
               {SCOPES.map((s) => (
                 <li key={s.value} className="flex min-h-11 items-center gap-3">
@@ -490,7 +511,7 @@ function OAuthClients() {
                         );
                       }}
                     />
-                    {s.label}
+                    {t(s.label)}
                   </label>
                   {s.value in scopes && (
                     <Select
@@ -503,14 +524,16 @@ function OAuthClients() {
                       }
                     >
                       <SelectTrigger
-                        aria-label={`${s.label}: Umfang`}
+                        aria-label={t("keys.scopeLevel", { scope: t(s.label) })}
                         className="h-8 w-32"
                       >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="read">Ansehen</SelectItem>
-                        <SelectItem value="write">Ändern</SelectItem>
+                        <SelectItem value="read">{t("common.view")}</SelectItem>
+                        <SelectItem value="write">
+                          {t("common.change")}
+                        </SelectItem>
                       </SelectContent>
                     </Select>
                   )}
@@ -520,8 +543,8 @@ function OAuthClients() {
           </fieldset>
           {needsTags && (
             <FormRow
-              label="Tags für neue Geräte"
-              help="Geräte, die dieser Client hinzufügt, bekommen einen dieser Tags."
+              label={t("keys.newDeviceTags")}
+              help={t("keys.newDeviceTagsHelp")}
             >
               <TagPicker value={tags} onChange={setTags} />
             </FormRow>
@@ -544,6 +567,7 @@ function Rows({
   error?: string;
   empty: string;
 }) {
+  const { t } = useI18n();
   const [asking, setAsking] = useState<Row | null>(null);
   if (error) return <Notice tone="error">{error}</Notice>;
   if (loading) return <Skeleton className="h-14" />;
@@ -561,7 +585,7 @@ function Rows({
             </div>
             {row.revoke && (
               <Button variant="outline" onClick={() => setAsking(row)}>
-                Sperren
+                {t("keys.revoke")}
               </Button>
             )}
           </li>
@@ -571,7 +595,7 @@ function Rows({
         open={asking !== null}
         onOpenChange={() => setAsking(null)}
         title={asking?.revoke?.title ?? ""}
-        confirm="Sperren"
+        confirm={t("keys.revoke")}
         destructive
         onConfirm={async () => asking?.revoke?.run()}
       >
@@ -588,6 +612,7 @@ function SecretDialog({
   secret: Secret | null;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <Dialog open={secret !== null} onOpenChange={(open) => !open && onClose()}>
       {/* Ein Klick daneben soll den Schlüssel nicht verschwinden lassen. */}
@@ -601,11 +626,14 @@ function SecretDialog({
             {secret.values.length > 1 && (
               <p className="font-medium">{v.label}</p>
             )}
-            <CodeLine text={v.value} label={`${v.label} kopieren`} />
+            <CodeLine
+              text={v.value}
+              label={t("common.copyItem", { name: v.label })}
+            />
           </div>
         ))}
         <DialogFooter>
-          <Button onClick={onClose}>Fertig</Button>
+          <Button onClick={onClose}>{t("common.done")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

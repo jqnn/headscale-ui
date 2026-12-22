@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import * as client from "openid-client";
 import { parseDocument } from "yaml";
 
+import { getI18n } from "~/i18n/server";
 import { env } from "~/env";
 import { appUrl } from "~/server/auth/session";
 import { getSetting, type Settings } from "~/server/settings";
@@ -73,6 +74,7 @@ export type ProviderCheck =
 
 /** Prüft, ob unter der Adresse ein Identity Provider antwortet. */
 export async function checkProvider(issuer: string): Promise<ProviderCheck> {
+  const { t } = await getI18n();
   const url = `${issuer.replace(/\/+$/, "")}/.well-known/openid-configuration`;
   try {
     const response = await fetch(url, {
@@ -82,7 +84,7 @@ export async function checkProvider(issuer: string): Promise<ProviderCheck> {
     if (!response.ok)
       return {
         ok: false,
-        message: `Unter ${url} kommt Fehler ${response.status}. Prüfe die Adresse.`,
+        message: t("errors.providerStatus", { url, status: response.status }),
       };
     const meta = (await response.json()) as {
       issuer?: string;
@@ -93,7 +95,7 @@ export async function checkProvider(issuer: string): Promise<ProviderCheck> {
     if (meta.issuer !== issuer)
       return {
         ok: false,
-        message: `Der Anbieter nennt sich selbst ${meta.issuer}. Trage genau diese Adresse ein.`,
+        message: t("errors.providerIssuer", { issuer: String(meta.issuer) }),
       };
     return {
       ok: true,
@@ -102,6 +104,6 @@ export async function checkProvider(issuer: string): Promise<ProviderCheck> {
       claims: meta.claims_supported ?? [],
     };
   } catch {
-    return { ok: false, message: `Unter ${issuer} antwortet niemand.` };
+    return { ok: false, message: t("errors.providerSilent", { issuer }) };
   }
 }

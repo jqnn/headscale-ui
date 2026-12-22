@@ -2,6 +2,7 @@
 
 import { Plus, X } from "lucide-react";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import {
   SelectorIcon,
@@ -16,7 +17,7 @@ export function SelectorList({
   side,
   value,
   onChange,
-  add = "Hinzufügen",
+  add,
 }: {
   label: string;
   side: Side;
@@ -24,6 +25,7 @@ export function SelectorList({
   onChange: (next: string[]) => void;
   add?: string;
 }) {
+  const { t } = useI18n();
   const words = useSelectorText(side.endsWith("dst") ? "dst" : "src");
   return (
     <div
@@ -40,7 +42,7 @@ export function SelectorList({
           <span className="truncate">{words(selector)}</span>
           <button
             type="button"
-            aria-label={`${words(selector)} entfernen`}
+            aria-label={t("common.removeItem", { name: words(selector) })}
             className="text-muted-foreground hover:text-foreground grid size-7 place-items-center rounded-md"
             onClick={() => onChange(value.filter((v) => v !== selector))}
           >
@@ -59,7 +61,7 @@ export function SelectorList({
       >
         <Button type="button" variant="outline">
           <Plus />
-          {add}
+          {add ?? t("common.add")}
         </Button>
       </SelectorPicker>
     </div>

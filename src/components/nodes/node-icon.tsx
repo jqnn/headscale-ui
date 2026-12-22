@@ -11,6 +11,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { useI18n } from "~/i18n";
 import type { HsNode } from "~/lib/headscale-types";
 import { cn } from "~/lib/utils";
 
@@ -64,6 +65,7 @@ export function OnlineDot({
   online: boolean;
   className?: string;
 }) {
+  const { t } = useI18n();
   return (
     <span
       className={cn(
@@ -72,7 +74,9 @@ export function OnlineDot({
         className,
       )}
     >
-      <span className="sr-only">{online ? "Online" : "Offline"}</span>
+      <span className="sr-only">
+        {online ? t("device.online") : t("device.offline")}
+      </span>
     </span>
   );
 }

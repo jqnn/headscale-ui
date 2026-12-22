@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
+import { de } from "~/test/setup";
 import type { Policy } from "./model";
 import { rejectedBy30 } from "./upgrade";
 
@@ -21,7 +22,7 @@ describe("rejectedBy30", () => {
     ["Route", { autoApprovers: { routes: { "10.0.0.1/24": ["tag:s"] } } }],
   ];
   it.each(rejected)("meldet: %s", (_, policy) => {
-    expect(rejectedBy30(policy)).toHaveLength(1);
+    expect(rejectedBy30(policy, de)).toHaveLength(1);
   });
 
   const fine: [string, Policy][] = [
@@ -39,6 +40,6 @@ describe("rejectedBy30", () => {
     ["Route", { autoApprovers: { routes: { "10.0.0.0/24": ["tag:s"] } } }],
   ];
   it.each(fine)("lässt durch: %s", (_, policy) => {
-    expect(rejectedBy30(policy)).toEqual([]);
+    expect(rejectedBy30(policy, de)).toEqual([]);
   });
 });

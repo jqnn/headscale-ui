@@ -3,6 +3,7 @@
 import { Check, Loader2 } from "lucide-react";
 import { useState } from "react";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import { Switch } from "~/components/ui/switch";
 import { IDENTITY_PROVIDERS, OTHER } from "~/lib/providers";
@@ -18,12 +19,13 @@ import { BACK } from "./section-page";
 const CHOICES = [...IDENTITY_PROVIDERS, OTHER];
 
 export function OidcPage() {
+  const { t } = useI18n();
   return (
     <Page>
       <PageHeader
         back={BACK}
-        title="Anmeldung über Identity Provider"
-        description="Alle melden sich mit ihrem vorhandenen Konto an und fügen ihre Geräte selbst hinzu."
+        title={t("nav.oidc")}
+        description={t("oidc.text")}
       />
       <ConfigGate>
         <Oidc />
@@ -33,6 +35,7 @@ export function OidcPage() {
 }
 
 function Oidc() {
+  const { t, text } = useI18n();
   const draft = useDraft();
   const issuer = draft.get<string>("oidc.issuer") ?? "";
   const stored = draft.isSet("oidc.issuer");
@@ -77,12 +80,8 @@ function Oidc() {
   return (
     <>
       <Section
-        title={<label htmlFor="oidc-on">Anmeldung einschalten</label>}
-        description={
-          removing
-            ? "Nach dem Übernehmen kann sich niemand mehr darüber anmelden. Geräte im Netz bleiben, bis ihre Anmeldung abläuft."
-            : "Geräte im Netz bleiben angemeldet, wenn du das hier umschaltest."
-        }
+        title={<label htmlFor="oidc-on">{t("oidc.enable")}</label>}
+        description={removing ? t("oidc.removing") : t("oidc.toggleText")}
         action={
           <Switch
             id="oidc-on"
@@ -94,34 +93,37 @@ function Oidc() {
       />
       {on && (
         <>
-          <Section title="Welcher Anbieter?">
+          <Section title={t("oidc.which")}>
             <ChoiceCards
-              label="Anbieter"
+              label={t("oidc.provider")}
               value={provider?.id}
               disabled={!draft.editable}
               onChange={pick}
-              choices={CHOICES.map((p) => ({ value: p.id, title: p.title }))}
+              choices={CHOICES.map((p) => ({
+                value: p.id,
+                title: p.id === OTHER.id ? t("identity.other.title") : p.title,
+              }))}
             />
             {provider && (
               <div className="mt-5 space-y-3">
                 <ol className="list-decimal space-y-1 pl-5">
                   {provider.steps.map((step) => (
                     <li key={step} className="pl-1">
-                      {step}
+                      {text(step)}
                     </li>
                   ))}
                 </ol>
-                <p className="font-medium">Weiterleitungsadresse</p>
+                <p className="font-medium">{t("oidc.redirect")}</p>
                 <CodeLine
                   text={`${server}/oidc/callback`}
-                  label="Adresse kopieren"
+                  label={t("common.copyAddress")}
                 />
               </div>
             )}
           </Section>
           {provider && (
             <>
-              <Section title="Verbindung">
+              <Section title={t("oidc.connection")}>
                 <div className="-my-2 divide-y">
                   {!provider.fixed && (
                     <OptionField
@@ -142,13 +144,8 @@ function Oidc() {
               </Section>
               {provider.id === "google" && unrestricted && (
                 <Notice tone="warning">
-                  <p className="font-semibold">
-                    Jedes Google-Konto könnte beitreten
-                  </p>
-                  <p className="text-sm">
-                    Lege unten fest, welche Domains oder E-Mail-Adressen sich
-                    anmelden dürfen.
-                  </p>
+                  <p className="font-semibold">{t("oidc.googleOpen")}</p>
+                  <p className="text-sm">{t("oidc.googleOpenText")}</p>
                 </Notice>
               )}
               <OptionGroups
@@ -164,6 +161,7 @@ function Oidc() {
 }
 
 function TestProvider({ issuer }: { issuer: string }) {
+  const { t } = useI18n();
   const test = api.config.testProvider.useMutation();
   return (
     <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -173,7 +171,7 @@ function TestProvider({ issuer }: { issuer: string }) {
         onClick={() => test.mutate({ issuer })}
       >
         {test.isPending && <Loader2 className="animate-spin" />}
-        Adresse testen
+        {t("oidc.test")}
       </Button>
       {test.data?.ok && (
         <p
@@ -181,7 +179,7 @@ function TestProvider({ issuer }: { issuer: string }) {
           className="text-success flex items-center gap-2 font-medium"
         >
           <Check className="size-4" />
-          Anbieter gefunden
+          {t("oidc.found")}
         </p>
       )}
       {test.data && !test.data.ok && (

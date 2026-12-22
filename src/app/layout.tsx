@@ -2,14 +2,19 @@ import "~/styles/globals.css";
 
 import { type Metadata, type Viewport } from "next";
 import { IBM_Plex_Mono, Schibsted_Grotesk } from "next/font/google";
+import { NextIntlClientProvider } from "next-intl";
 
+import { getI18n } from "~/i18n/server";
 import { Providers } from "~/components/app/providers";
 
-export const metadata: Metadata = {
-  title: { default: "Headscale", template: "%s | Headscale" },
-  description: "Oberfläche für Headscale",
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return {
+    title: { default: "Headscale", template: "%s | Headscale" },
+    description: t("app.description"),
+    robots: { index: false, follow: false },
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: [
@@ -28,17 +33,20 @@ const mono = IBM_Plex_Mono({
   variable: "--font-plex-mono",
 });
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const { locale } = await getI18n();
   return (
     <html
-      lang="de"
+      lang={locale}
       className={`${sans.variable} ${mono.variable}`}
       suppressHydrationWarning
     >
       <body>
-        <Providers>{children}</Providers>
+        <NextIntlClientProvider>
+          <Providers>{children}</Providers>
+        </NextIntlClientProvider>
       </body>
     </html>
   );

@@ -4,8 +4,9 @@ import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
-import { OPTION } from "~/lib/config/catalog";
+import { labelOf } from "~/lib/config/text";
 import type { ConfigProblem } from "~/lib/config/document";
 import { api } from "~/trpc/react";
 import { Notice } from "../app/page";
@@ -18,6 +19,8 @@ import { useDraft } from "./draft";
  * wenn der Hinweis selbst schon verschwunden ist.
  */
 export function UpgradeNotice({ needed }: { needed: boolean }) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const { editable, isAdmin } = useDraft();
   const [problems, setProblems] = useState<ConfigProblem[]>([]);
   const { view, loading, busy, dialogs } = useApply({
@@ -40,31 +43,29 @@ export function UpgradeNotice({ needed }: { needed: boolean }) {
               }}
             >
               {loading && <Loader2 className="animate-spin" />}
-              Umstellung ansehen
+              {t("config.upgradeView")}
             </Button>
           )
         }
       >
-        <p className="font-semibold">
-          Die config.yaml passt noch nicht zu Headscale 0.30
-        </p>
+        <p className="font-semibold">{t("config.upgradeTitle")}</p>
         <p className="text-sm">
           {editable
-            ? "Headscale startet damit nicht, weil viele Einstellungen jetzt anders heißen. Die Umstellung behält deine Werte und Kommentare."
+            ? t("config.upgradeText")
             : isAdmin
-              ? "Headscale startet damit nicht. Zum Umstellen braucht die Oberfläche Schreibrechte auf die Datei."
-              : "Headscale startet damit nicht. Ein Admin kann sie hier umstellen."}
+              ? t("config.upgradeReadonly")
+              : t("config.upgradeViewer")}
         </p>
         {problems.length > 0 && (
           <div className="mt-3 text-sm" role="alert">
-            <p>Vorher musst du noch etwas ändern:</p>
+            <p>{t("config.upgradeFirst")}</p>
             <ul className="my-1 list-disc pl-5">
               {problems.map((p) => (
                 <li
                   key={`${p.key} ${p.message}`}
                   className="whitespace-pre-line"
                 >
-                  {p.key && `${OPTION[p.key]?.label ?? p.key}: `}
+                  {p.key && `${labelOf(p.key, i18n)}: `}
                   {p.message}
                 </li>
               ))}
@@ -73,7 +74,7 @@ export function UpgradeNotice({ needed }: { needed: boolean }) {
               href="/einstellungen/datei"
               className="font-medium underline underline-offset-4"
             >
-              Als Text bearbeiten
+              {t("config.editText")}
             </Link>
           </div>
         )}
@@ -85,6 +86,7 @@ export function UpgradeNotice({ needed }: { needed: boolean }) {
 
 /** Lässt sich die Version nicht feststellen, hilft nur nachfragen. */
 export function UpgradeQuestion() {
+  const { t } = useI18n();
   const { isAdmin } = useDraft();
   const utils = api.useUtils();
   const confirm = api.config.confirmUpgrade.useMutation({
@@ -100,15 +102,12 @@ export function UpgradeQuestion() {
             disabled={confirm.isPending}
             onClick={() => confirm.mutate()}
           >
-            Ja, auf 0.30
+            {t("config.upgradeYes")}
           </Button>
         }
       >
-        <p className="font-semibold">Hast du Headscale gerade aktualisiert?</p>
-        <p className="text-sm">
-          Ab Version 0.30 startet es erst wieder, wenn die config.yaml
-          umgestellt ist.
-        </p>
+        <p className="font-semibold">{t("config.upgradeQuestion")}</p>
+        <p className="text-sm">{t("config.upgradeQuestionText")}</p>
       </Notice>
     </div>
   );

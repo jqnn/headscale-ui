@@ -1,8 +1,7 @@
-import type { Metadata } from "next";
-
+import { titled } from "~/i18n/server";
 import { KeysPage } from "~/components/settings/keys-page";
 
-export const metadata: Metadata = { title: "Schlüssel" };
+export const generateMetadata = titled("nav.keys");
 
 export default function Page() {
   return <KeysPage />;

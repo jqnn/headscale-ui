@@ -1,12 +1,12 @@
-import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { titled } from "~/i18n/server";
 import { env } from "~/env";
 import { getViewer, isSetUp } from "~/server/auth/session";
 import { getConnection } from "~/server/settings";
 import { SetupForm } from "./setup-form";
 
-export const metadata: Metadata = { title: "Einrichten" };
+export const generateMetadata = titled("setup.title");
 
 export default async function SetupPage() {
   const [viewer, done, connection] = await Promise.all([

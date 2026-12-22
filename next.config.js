@@ -1,5 +1,7 @@
 import "./src/env.js";
 
+import createNextIntlPlugin from "next-intl/plugin";
+
 /** @type {import("next").NextConfig} */
 const config = {
   // Eigenständiges Paket für das Docker-Image, siehe Dockerfile.
@@ -15,4 +17,4 @@ const config = {
   eslint: { ignoreDuringBuilds: true },
 };
 
-export default config;
+export default createNextIntlPlugin("./src/i18n/request.ts")(config);

@@ -1,5 +1,6 @@
 import { hierarchy, pack } from "d3-hierarchy";
 
+import type { I18n } from "~/i18n";
 import type { HsNode } from "~/lib/headscale-types";
 import { isExitRoute } from "~/lib/ip";
 import { groupNodes } from "~/lib/nodes";
@@ -39,6 +40,7 @@ export function layoutMap(
   nodes: HsNode[],
   width: number,
   minHeight: number,
+  i18n: I18n,
 ): MapLayout {
   const ends = new Map<string, HsNode[]>();
   for (const node of nodes)
@@ -62,7 +64,7 @@ export function layoutMap(
     .padding((d) => (d.depth === 0 ? 36 : 0))(
     hierarchy<Datum>({
       id: "root",
-      children: groupNodes(nodes).map((g) => ({
+      children: groupNodes(nodes, i18n).map((g) => ({
         id: g.id,
         title: g.title,
         kind: g.kind,

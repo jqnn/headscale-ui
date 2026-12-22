@@ -4,6 +4,7 @@ import { MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import {
   DropdownMenu,
@@ -22,7 +23,7 @@ import {
 import { Skeleton } from "~/components/ui/skeleton";
 import { Switch } from "~/components/ui/switch";
 import { HIDDEN } from "~/lib/config/document";
-import { ago, date } from "~/lib/format";
+
 import { api, type RouterOutputs } from "~/trpc/react";
 import { Avatar } from "../app/avatar";
 import { Confirm } from "../app/confirm";
@@ -35,13 +36,14 @@ import { BACK } from "./section-page";
 type Account = RouterOutputs["auth"]["accounts"][number];
 
 export function AccountsPage() {
+  const { t } = useI18n();
   const { isAdmin } = useDraft();
   return (
     <Page>
       <PageHeader
         back={BACK}
-        title="Zugang"
-        description="Wer diese Oberfläche öffnen darf. Mit den Personen im Netz hat das nichts zu tun."
+        title={t("accounts.title")}
+        description={t("accounts.text")}
       />
       <OwnPassword />
       {isAdmin && (
@@ -56,11 +58,12 @@ export function AccountsPage() {
 }
 
 function OwnPassword() {
+  const { t } = useI18n();
   const me = api.auth.me.useQuery().data;
   const utils = api.useUtils();
   const change = api.auth.changePassword.useMutation({
     onSuccess: () => {
-      toast.success("Passwort geändert. Andere Geräte sind jetzt abgemeldet.");
+      toast.success(t("accounts.passwordChanged"));
       return utils.auth.me.invalidate();
     },
   });
@@ -68,11 +71,11 @@ function OwnPassword() {
   const [form, setForm] = useState({ current: "", next: "" });
   return (
     <Section
-      title="Dein Passwort"
+      title={t("accounts.yourPassword")}
       description={
         me && !me.hasPassword
-          ? "Du meldest dich über den Identity Provider an. Mit einem Passwort kommst du auch herein, wenn der ausfällt."
-          : `Du bist als ${me?.username ?? ""} angemeldet.`
+          ? t("accounts.noPassword")
+          : t("accounts.signedInAs", { name: me?.username ?? "" })
       }
       action={
         <Button
@@ -82,20 +85,25 @@ function OwnPassword() {
             setOpen(true);
           }}
         >
-          {me && !me.hasPassword ? "Passwort setzen" : "Passwort ändern"}
+          {me && !me.hasPassword
+            ? t("accounts.setPassword")
+            : t("accounts.changePassword")}
         </Button>
       }
     >
       <FormDialog
         open={open}
         onOpenChange={setOpen}
-        title="Passwort ändern"
-        submit="Ändern"
+        title={t("accounts.changePassword")}
+        submit={t("common.change")}
         disabled={form.next.length < 10}
         onSubmit={() => change.mutateAsync(form)}
       >
         {me?.hasPassword && (
-          <FormRow label="Bisheriges Passwort" htmlFor="current-password">
+          <FormRow
+            label={t("accounts.currentPassword")}
+            htmlFor="current-password"
+          >
             <Input
               id="current-password"
               type="password"
@@ -106,9 +114,9 @@ function OwnPassword() {
           </FormRow>
         )}
         <FormRow
-          label="Neues Passwort"
+          label={t("accounts.newPassword")}
           htmlFor="new-password"
-          help="Mindestens 10 Zeichen."
+          help={t("common.passwordHint")}
         >
           <Input
             id="new-password"
@@ -124,6 +132,7 @@ function OwnPassword() {
 }
 
 function Accounts() {
+  const { t, ago } = useI18n();
   const utils = api.useUtils();
   const me = api.auth.me.useQuery().data;
   const query = api.auth.accounts.useQuery();
@@ -134,11 +143,11 @@ function Accounts() {
   const [removing, setRemoving] = useState<Account | null>(null);
   return (
     <Section
-      title="Konten"
+      title={t("accounts.accounts")}
       action={
         <Button variant="outline" onClick={() => setEditing("new")}>
           <Plus />
-          Konto anlegen
+          {t("accounts.add")}
         </Button>
       }
     >
@@ -151,16 +160,21 @@ function Accounts() {
               <p className="font-medium">
                 {a.username}
                 {a.id === me?.id && (
-                  <span className="text-muted-foreground"> (du)</span>
+                  <span className="text-muted-foreground">
+                    {" "}
+                    {t("accounts.you")}
+                  </span>
                 )}
               </p>
               <p className="text-muted-foreground text-sm">
                 {[
-                  a.role === "admin" ? "Darf alles ändern" : "Darf nur ansehen",
+                  a.role === "admin"
+                    ? t("accounts.mayEdit")
+                    : t("accounts.mayView"),
                   a.email,
                   a.lastLoginAt
-                    ? `zuletzt angemeldet ${ago(a.lastLoginAt)}`
-                    : "noch nie angemeldet",
+                    ? t("accounts.lastLogin", { when: ago(a.lastLoginAt) })
+                    : t("accounts.neverLoggedIn"),
                 ]
                   .filter(Boolean)
                   .join(", ")}
@@ -171,7 +185,7 @@ function Accounts() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={`${a.username} bearbeiten`}
+                  aria-label={t("common.editItem", { name: a.username })}
                 >
                   <MoreHorizontal />
                 </Button>
@@ -179,7 +193,7 @@ function Accounts() {
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onSelect={() => setEditing(a)}>
                   <Pencil />
-                  Ändern
+                  {t("common.change")}
                 </DropdownMenuItem>
                 {a.id !== me?.id && (
                   <DropdownMenuItem
@@ -187,7 +201,7 @@ function Accounts() {
                     onSelect={() => setRemoving(a)}
                   >
                     <Trash2 />
-                    Entfernen
+                    {t("common.remove")}
                   </DropdownMenuItem>
                 )}
               </DropdownMenuContent>
@@ -205,14 +219,14 @@ function Accounts() {
       <Confirm
         open={removing !== null}
         onOpenChange={() => setRemoving(null)}
-        title={`Konto ${removing?.username ?? ""} entfernen?`}
-        confirm="Entfernen"
+        title={t("accounts.removeAsk", { name: removing?.username ?? "" })}
+        confirm={t("common.remove")}
         destructive
         onConfirm={async () => {
           if (removing) await remove.mutateAsync({ id: removing.id });
         }}
       >
-        Das Konto wird sofort abgemeldet. Geräte und Personen im Netz bleiben.
+        {t("accounts.removeText")}
       </Confirm>
     </Section>
   );
@@ -227,6 +241,7 @@ function AccountDialog({
   own: boolean;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const utils = api.useUtils();
   const done = { onSuccess: () => utils.auth.accounts.invalidate() };
   const create = api.auth.createAccount.useMutation(done);
@@ -246,8 +261,12 @@ function AccountDialog({
     <FormDialog
       open
       onOpenChange={onClose}
-      title={account ? `Konto ${account.username} ändern` : "Konto anlegen"}
-      submit={account ? "Speichern" : "Anlegen"}
+      title={
+        account
+          ? t("accounts.changeAccount", { name: account.username })
+          : t("accounts.add")
+      }
+      submit={account ? t("common.save") : t("common.create")}
       disabled={
         !username.trim() ||
         (password !== "" && password.length < 10) ||
@@ -260,7 +279,7 @@ function AccountDialog({
       }
     >
       {!account && (
-        <FormRow label="Benutzername" htmlFor="account-name">
+        <FormRow label={t("common.username")} htmlFor="account-name">
           <Input
             id="account-name"
             autoFocus
@@ -271,25 +290,23 @@ function AccountDialog({
           />
         </FormRow>
       )}
-      <FormRow label="Rechte" htmlFor="account-role">
+      <FormRow label={t("accounts.role")} htmlFor="account-role">
         <Select value={role} onValueChange={setRole} disabled={own}>
           <SelectTrigger id="account-role" className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="viewer">Darf nur ansehen</SelectItem>
-            <SelectItem value="admin">Darf alles ändern</SelectItem>
+            <SelectItem value="viewer">{t("accounts.mayView")}</SelectItem>
+            <SelectItem value="admin">{t("accounts.mayEdit")}</SelectItem>
           </SelectContent>
         </Select>
       </FormRow>
       {!own && (
         <FormRow
-          label={account ? "Neues Passwort" : "Passwort"}
+          label={account ? t("accounts.newPassword") : t("common.password")}
           htmlFor="account-password"
           help={
-            account
-              ? "Leer lässt das bisherige gelten."
-              : "Mindestens 10 Zeichen. Kann leer bleiben, wenn sich das Konto nur über den Identity Provider anmeldet."
+            account ? t("accounts.keepPassword") : t("accounts.passwordHelp")
           }
         >
           <Input
@@ -302,9 +319,9 @@ function AccountDialog({
         </FormRow>
       )}
       <FormRow
-        label="E-Mail"
+        label={t("accounts.email")}
         htmlFor="account-email"
-        help="Nötig für die Anmeldung über den Identity Provider."
+        help={t("accounts.emailHelp")}
       >
         <Input
           id="account-email"
@@ -318,6 +335,7 @@ function AccountDialog({
 }
 
 function Sso() {
+  const { t } = useI18n();
   const query = api.auth.sso.useQuery();
   const utils = api.useUtils();
   const save = api.auth.saveSso.useMutation({
@@ -325,7 +343,7 @@ function Sso() {
   });
   const [open, setOpen] = useState(false);
   const sso = query.data;
-  if (!sso) return <Section title="Anmeldung über Identity Provider" />;
+  if (!sso) return <Section title={t("nav.oidc")} />;
   const settings = {
     useHeadscale: sso.useHeadscale,
     issuer: sso.issuer,
@@ -334,8 +352,8 @@ function Sso() {
   };
   return (
     <Section
-      title={<label htmlFor="sso-on">Anmeldung über Identity Provider</label>}
-      description="Konten mit hinterlegter E-Mail-Adresse melden sich hier ohne Passwort an."
+      title={<label htmlFor="sso-on">{t("nav.oidc")}</label>}
+      description={t("accounts.ssoText")}
       action={
         <Switch
           id="sso-on"
@@ -352,12 +370,12 @@ function Sso() {
           <p className="flex-1">
             {sso.ready
               ? sso.useHeadscale
-                ? "Benutzt denselben Anbieter wie Headscale."
-                : `Benutzt ${sso.issuer}.`
-              : "Der Anbieter ist nicht vollständig eingerichtet. Anmelden geht zurzeit nur mit Passwort."}
+                ? t("accounts.ssoShared")
+                : t("accounts.ssoOwn", { issuer: sso.issuer })
+              : t("accounts.ssoIncomplete")}
           </p>
           <Button variant="outline" onClick={() => setOpen(true)}>
-            Ändern
+            {t("common.change")}
           </Button>
         </div>
       )}
@@ -391,6 +409,7 @@ function SsoDialog({
   onClose: () => void;
   onSave: (next: SsoSettings) => Promise<unknown>;
 }) {
+  const { t } = useI18n();
   const draft = useDraft();
   const available =
     !!draft.get<string>("oidc.issuer") && !draft.isChanged("oidc.issuer");
@@ -402,22 +421,22 @@ function SsoDialog({
     <FormDialog
       open
       onOpenChange={onClose}
-      title="Anmeldung über Identity Provider"
-      description="Trage zuerst diese Weiterleitungsadresse bei deinem Anbieter ein."
-      submit="Einschalten"
+      title={t("nav.oidc")}
+      description={t("accounts.ssoRedirect")}
+      submit={t("accounts.enable")}
       disabled={
         !form.useHeadscale &&
         !(form.issuer && form.clientId && form.clientSecret)
       }
       onSubmit={() => onSave(form)}
     >
-      <CodeLine text={redirectUri} label="Adresse kopieren" />
+      <CodeLine text={redirectUri} label={t("common.copyAddress")} />
       <div className="flex items-start justify-between gap-6">
         <label htmlFor="sso-shared">
-          Denselben Anbieter wie Headscale benutzen
+          {t("accounts.ssoUseShared")}
           {!available && (
             <span className="text-muted-foreground block text-sm">
-              In Headscale ist noch keiner eingerichtet.
+              {t("accounts.ssoNone")}
             </span>
           )}
         </label>
@@ -430,7 +449,7 @@ function SsoDialog({
       </div>
       {!form.useHeadscale && (
         <>
-          <FormRow label="Adresse des Anbieters" htmlFor="sso-issuer">
+          <FormRow label={t("accounts.issuer")} htmlFor="sso-issuer">
             <Input
               id="sso-issuer"
               type="url"
@@ -439,7 +458,7 @@ function SsoDialog({
               onChange={(e) => setForm({ ...form, issuer: e.target.value })}
             />
           </FormRow>
-          <FormRow label="Client-ID" htmlFor="sso-client">
+          <FormRow label={t("accounts.clientId")} htmlFor="sso-client">
             <Input
               id="sso-client"
               value={form.clientId}
@@ -447,13 +466,9 @@ function SsoDialog({
             />
           </FormRow>
           <FormRow
-            label="Client-Secret"
+            label={t("accounts.clientSecret")}
             htmlFor="sso-secret"
-            help={
-              initial.clientSecret
-                ? "Leer lässt das bisherige gelten."
-                : undefined
-            }
+            help={initial.clientSecret ? t("accounts.keepPassword") : undefined}
           >
             <Input
               id="sso-secret"
@@ -475,21 +490,22 @@ function SsoDialog({
 }
 
 function Connection() {
+  const { t, date } = useI18n();
   const utils = api.useUtils();
   const status = api.status.get.useQuery().data;
   const renew = api.keys.renewOwn.useMutation({
     onSuccess: ({ oldRevoked }) => {
       toast.success(
         oldRevoked
-          ? "Neuer API-Schlüssel ist aktiv, der alte ist gesperrt."
-          : "Neuer API-Schlüssel ist aktiv. Der alte ließ sich nicht sperren und bleibt bis zum Ablauf gültig.",
+          ? t("accounts.keyRenewed")
+          : t("accounts.keyRenewedOldStays"),
       );
       return utils.invalidate();
     },
   });
   const connect = api.setup.connect.useMutation({
     onSuccess: () => {
-      toast.success("Verbindung gespeichert.");
+      toast.success(t("accounts.connectionSaved"));
       return utils.invalidate();
     },
   });
@@ -499,12 +515,12 @@ function Connection() {
   if (!status) return null;
   return (
     <Section
-      title="Verbindung zu Headscale"
+      title={t("accounts.connection")}
       description={
         status.keyFromEnv
-          ? "Der API-Schlüssel kommt aus der Umgebungsvariable HEADSCALE_API_KEY."
+          ? t("accounts.keyFromEnv")
           : status.online && status.keyExpiry
-            ? `Der API-Schlüssel gilt bis ${date(status.keyExpiry)}.`
+            ? t("accounts.keyUntil", { date: date(status.keyExpiry) })
             : undefined
       }
     >
@@ -516,7 +532,7 @@ function Connection() {
             disabled={!status.online || renew.isPending}
             onClick={() => renew.mutate()}
           >
-            Schlüssel erneuern
+            {t("accounts.renewKey")}
           </Button>
         )}
         <Button
@@ -527,20 +543,20 @@ function Connection() {
             setOpen(true);
           }}
         >
-          Verbindung ändern
+          {t("accounts.changeConnection")}
         </Button>
       </div>
       <FormDialog
         open={open}
         onOpenChange={setOpen}
-        title="Verbindung ändern"
-        submit="Verbinden"
+        title={t("accounts.changeConnection")}
+        submit={t("setup.connect")}
         disabled={!url || (!apiKey && !status.canCheck)}
         onSubmit={() =>
           connect.mutateAsync({ url, apiKey: apiKey || undefined })
         }
       >
-        <FormRow label="Adresse von Headscale" htmlFor="connection-url">
+        <FormRow label={t("setup.url")} htmlFor="connection-url">
           <Input
             id="connection-url"
             type="url"
@@ -549,13 +565,9 @@ function Connection() {
           />
         </FormRow>
         <FormRow
-          label="API-Schlüssel"
+          label={t("accounts.apiKey")}
           htmlFor="connection-key"
-          help={
-            status.canCheck
-              ? "Leer lässt die Oberfläche selbst einen erstellen."
-              : undefined
-          }
+          help={status.canCheck ? t("accounts.apiKeyHelp") : undefined}
         >
           <Input
             id="connection-key"

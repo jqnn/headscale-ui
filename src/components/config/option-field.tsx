@@ -3,6 +3,7 @@
 import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import {
   Collapsible,
@@ -22,9 +23,11 @@ import {
   OPTION,
   optionsFor,
   type Option,
+  type OptionGroup,
   type SectionId,
 } from "~/lib/config/catalog";
 import { HIDDEN } from "~/lib/config/document";
+import { optionText } from "~/lib/config/text";
 import { plain } from "~/lib/format";
 import { cn } from "~/lib/utils";
 import { Section } from "../app/page";
@@ -51,6 +54,7 @@ export function Field({
   htmlFor?: string;
   children: React.ReactNode;
 }) {
+  const { t } = useI18n();
   return (
     <div
       className={cn(
@@ -66,7 +70,7 @@ export function Field({
           {changed && (
             <span
               className="bg-primary ml-2 inline-block size-1.5 rounded-full align-middle"
-              title="Noch nicht übernommen"
+              title={t("config.notApplied")}
             />
           )}
         </label>
@@ -97,6 +101,14 @@ export function Field({
 }
 
 export function OptionField({ option }: { option: Option }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const {
+    label,
+    help,
+    placeholder,
+    value: valueText,
+  } = optionText(option, i18n);
   const draft = useDraft();
   const id = useId();
   const [replacing, setReplacing] = useState(false);
@@ -112,7 +124,7 @@ export function OptionField({ option }: { option: Option }) {
     type === "secret" && !draft.isChanged(key) && text.startsWith("file:")
       ? text.slice(5)
       : null;
-  const describedBy = option.help ? `${id}-help` : undefined;
+  const describedBy = help ? `${id}-help` : undefined;
 
   let control: React.ReactNode;
   switch (type) {
@@ -130,10 +142,8 @@ export function OptionField({ option }: { option: Option }) {
     case "select": {
       const known = option.options ?? [];
       const items = (
-        known.some((o) => o.value === text) || !text
-          ? known
-          : [...known, { value: text, label: text }]
-      ).filter((o) => o.value !== "DNS-01" || draft.generation !== "0.29");
+        known.includes(text) || !text ? known : [...known, text]
+      ).filter((o) => o !== "DNS-01" || draft.generation !== "0.29");
       control = (
         <Select
           value={text}
@@ -145,12 +155,12 @@ export function OptionField({ option }: { option: Option }) {
             aria-describedby={describedBy}
             className="w-full"
           >
-            <SelectValue placeholder="Auswählen" />
+            <SelectValue placeholder={t("common.select")} />
           </SelectTrigger>
           <SelectContent>
             {items.map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                {o.label}
+              <SelectItem key={o} value={o}>
+                {valueText(o)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -161,10 +171,10 @@ export function OptionField({ option }: { option: Option }) {
     case "list":
       control = (
         <ListInput
-          label={option.label}
+          label={label}
           value={Array.isArray(value) ? value.map(String) : []}
           item={option.item}
-          placeholder={option.placeholder}
+          placeholder={placeholder}
           disabled={disabled}
           onChange={(next) => draft.set(key, next)}
         />
@@ -187,7 +197,7 @@ export function OptionField({ option }: { option: Option }) {
           />
         ) : (
           <MapInput
-            label={option.label}
+            label={label}
             value={(value ?? {}) as Record<string, unknown>}
             disabled={disabled}
             onChange={(next) => draft.set(key, next)}
@@ -199,11 +209,11 @@ export function OptionField({ option }: { option: Option }) {
         (value === HIDDEN || file) && !replacing ? (
           <div className="flex items-center gap-3">
             <span className="text-muted-foreground min-w-0 flex-1 break-all">
-              {file ? `Aus der Datei ${file}` : "Hinterlegt"}
+              {file ? t("common.fromFile", { path: file }) : t("common.stored")}
             </span>
             {!disabled && (
               <Button variant="outline" onClick={() => setReplacing(true)}>
-                Ersetzen
+                {t("common.replace")}
               </Button>
             )}
           </div>
@@ -239,10 +249,8 @@ export function OptionField({ option }: { option: Option }) {
           spellCheck={false}
           autoCapitalize="none"
           disabled={disabled}
-          placeholder={option.placeholder}
-          value={
-            type === "number" && value === 0 && option.placeholder ? "" : text
-          }
+          placeholder={placeholder}
+          value={type === "number" && value === 0 && placeholder ? "" : text}
           onChange={(e) => {
             const raw = e.target.value;
             if (type === "number")
@@ -258,8 +266,8 @@ export function OptionField({ option }: { option: Option }) {
 
   return (
     <Field
-      label={option.label}
-      help={option.help}
+      label={label}
+      help={help}
       error={error}
       changed={draft.isChanged(key)}
       inline={type === "bool"}
@@ -281,9 +289,10 @@ export function OptionGroups({
   hide = [],
 }: {
   section: SectionId;
-  only?: string[];
+  only?: OptionGroup[];
   hide?: string[];
 }) {
+  const { t } = useI18n();
   const { generation, isChanged, problem, get } = useDraft();
   const unused =
     get("database.type") === "postgres"
@@ -293,7 +302,7 @@ export function OptionGroups({
     (o) =>
       !hide.includes(o.key) &&
       !o.key.startsWith(unused) &&
-      (!only || only.includes(o.group)),
+      (!only || (o.group !== null && only.includes(o.group))),
   );
   const groups = [
     ...new Set(options.filter((o) => !o.rare).map((o) => o.group)),
@@ -306,7 +315,10 @@ export function OptionGroups({
   return (
     <>
       {groups.map((group) => (
-        <Section key={group} title={group || undefined}>
+        <Section
+          key={group}
+          title={group ? t(`optionGroups.${group}`) : undefined}
+        >
           <div className="-my-2 divide-y">
             {options
               .filter((o) => o.group === group && !o.rare)
@@ -320,7 +332,7 @@ export function OptionGroups({
         <Collapsible open={open || mustOpen} onOpenChange={setOpen}>
           <section className="border-t py-4">
             <CollapsibleTrigger className="group -mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 py-2 text-left font-semibold">
-              Selten gebraucht
+              {t("config.rare")}
               <ChevronDown className="text-muted-foreground size-4 transition-transform group-data-open:rotate-180" />
             </CollapsibleTrigger>
             <CollapsibleContent>
