@@ -27,56 +27,74 @@ function matchesUser(reference: string, user: HsUser): boolean {
   );
 }
 
-function resolve(
-  selector: string,
-  policy: Policy,
-  net: Network,
-  depth = 0,
-): Match {
-  const none: Match = { nodes: new Set(), prefixes: [] };
+type Resolve = (selector: string) => Match;
+
+/** Resolves each entry only once, no matter how many rules contain it. */
+function resolver(policy: Policy, net: Network): Resolve {
   const pick = (test: (n: HsNode) => boolean): Match => ({
     nodes: new Set(net.nodes.filter(test).map((n) => n.id)),
     prefixes: [],
   });
-  if (depth > 3) return none;
+  let addresses: { id: string; prefix: Prefix }[] | undefined;
+  const parsedAddresses = () =>
+    (addresses ??= net.nodes.flatMap((n) =>
+      n.addresses.flatMap((a) => {
+        const prefix = parsePrefix(a);
+        return prefix ? [{ id: n.id, prefix }] : [];
+      }),
+    ));
 
-  if (selector === "*" || selector === "autogroup:danger-all")
+  const single = (selector: string): Match => {
+    const none: Match = { nodes: new Set(), prefixes: [] };
+    if (selector === "*" || selector === "autogroup:danger-all")
+      return {
+        nodes: new Set(net.nodes.map((n) => n.id)),
+        prefixes: ["0.0.0.0/0", "::/0"].map((p) => parsePrefix(p)!),
+      };
+    if (selector === "autogroup:member") return pick((n) => n.owner !== null);
+    if (selector === "autogroup:tagged") return pick((n) => n.tags.length > 0);
+    if (selector.startsWith("autogroup:")) return none;
+    if (selector.startsWith("tag:"))
+      return pick((n) => n.tags.includes(selector));
+    if (selector.includes("@")) {
+      const ids = new Set(
+        net.users.filter((u) => matchesUser(selector, u)).map((u) => u.id),
+      );
+      return pick((n) => n.owner !== null && ids.has(n.owner.id));
+    }
+
+    const alias = policy.hosts?.[selector];
+    const prefix = parsePrefix(typeof alias === "string" ? alias : selector);
+    if (!prefix) return none;
     return {
-      nodes: new Set(net.nodes.map((n) => n.id)),
-      prefixes: ["0.0.0.0/0", "::/0"].map((p) => parsePrefix(p)!),
+      nodes: new Set(
+        parsedAddresses()
+          .filter((a) => contains(prefix, a.prefix))
+          .map((a) => a.id),
+      ),
+      prefixes: [prefix],
     };
-  if (selector === "autogroup:member") return pick((n) => n.owner !== null);
-  if (selector === "autogroup:tagged") return pick((n) => n.tags.length > 0);
-  if (selector.startsWith("autogroup:")) return none;
-  if (selector.startsWith("tag:"))
-    return pick((n) => n.tags.includes(selector));
-  if (selector.startsWith("group:")) {
-    const members = strings(policy.groups?.[selector]);
-    return merge(members.map((m) => resolve(m, policy, net, depth + 1)));
-  }
-  if (selector.includes("@")) {
-    const ids = new Set(
-      net.users.filter((u) => matchesUser(selector, u)).map((u) => u.id),
-    );
-    return pick((n) => n.owner !== null && ids.has(n.owner.id));
-  }
-
-  const alias = policy.hosts?.[selector];
-  const prefix = parsePrefix(typeof alias === "string" ? alias : selector);
-  if (!prefix) return none;
-  return {
-    nodes: new Set(
-      net.nodes
-        .filter((n) =>
-          n.addresses.some((a) => {
-            const address = parsePrefix(a);
-            return address !== null && contains(prefix, address);
-          }),
-        )
-        .map((n) => n.id),
-    ),
-    prefixes: [prefix],
   };
+
+  const known = new Map<string, Match>();
+  const resolve = (selector: string, depth = 0): Match => {
+    // Groups could contain each other.
+    if (depth > 3) return { nodes: new Set(), prefixes: [] };
+    const key = `${selector.startsWith("group:") ? depth : 0}/${selector}`;
+    let match = known.get(key);
+    if (!match) {
+      match = selector.startsWith("group:")
+        ? merge(
+            strings(policy.groups?.[selector]).map((m) =>
+              resolve(m, depth + 1),
+            ),
+          )
+        : single(selector);
+      known.set(key, match);
+    }
+    return match;
+  };
+  return (selector) => resolve(selector);
 }
 
 function merge(matches: Match[]): Match {
@@ -92,6 +110,167 @@ const portLabel = (entry: string) => {
   return proto ? `${port}/${proto}` : (port ?? "*");
 };
 
+type Rule = {
+  id: string;
+  from: Set<string>;
+  allows: { target: string; ports: string[] }[];
+};
+
+/** All rules that allow something, with the devices they apply to. */
+function rulesOf(policy: Policy, resolve: Resolve): Rule[] {
+  const sources = (src: unknown) => merge(strings(src).map(resolve)).nodes;
+  const acls = (Array.isArray(policy.acls) ? policy.acls : []).flatMap(
+    (rule, i): Rule[] => {
+      if (!rule || (rule.action && rule.action !== "accept")) return [];
+      const allows = strings(rule.dst).map((dst) => {
+        const { target, ports } = splitDst(dst);
+        const list = ports.split(",").map((p) => p.trim());
+        return {
+          target,
+          ports:
+            rule.proto && ports !== "*"
+              ? list.map((p) => `${p}/${rule.proto}`)
+              : list,
+        };
+      });
+      return [{ id: `acls/${i}`, from: sources(rule.src), allows }];
+    },
+  );
+  const grants = (Array.isArray(policy.grants) ? policy.grants : []).flatMap(
+    (rule, i): Rule[] => {
+      const ports = strings(rule?.ip).map(portLabel);
+      if (!rule || !ports.length) return [];
+      const allows = strings(rule.dst).map((target) => ({ target, ports }));
+      return [{ id: `grants/${i}`, from: sources(rule.src), allows }];
+    },
+  );
+  return [...acls, ...grants];
+}
+
+/** Targets by key. Can include the asking device itself. */
+type Reach = Map<string, Target>;
+type Reachability = {
+  of: (from: HsNode) => Reach;
+  /** Devices of the same kind reach the same targets. */
+  kindOf: (from: HsNode) => string;
+};
+
+const nodeKey = (id: string) => `node/${id}`;
+
+/**
+ * Calculates reachability for many devices. Most devices in a network share the
+ * same rules, so each kind of device is only calculated once.
+ */
+function reachability(policy: Policy, net: Network): Reachability {
+  const resolve = resolver(policy, net);
+  const open = policy.acls === undefined && policy.grants === undefined;
+  const rules: Rule[] = open
+    ? [
+        {
+          id: "",
+          from: new Set(net.nodes.map((n) => n.id)),
+          allows: [{ target: "*", ports: ["*"] }],
+        },
+      ]
+    : rulesOf(policy, resolve);
+  const personal = rules.some((r) =>
+    r.allows.some((a) => a.target === "autogroup:self"),
+  );
+  const routes = new Map<string, { prefix: Prefix | null; via: HsNode[] }>();
+  for (const node of net.nodes)
+    for (const route of node.enabledRoutes) {
+      const known = routes.get(route);
+      if (known) known.via.push(node);
+      else routes.set(route, { prefix: parsePrefix(route), via: [node] });
+    }
+  const exitNodes = net.nodes.filter((n) => n.enabledRoutes.some(isExitRoute));
+
+  const kindOf = (from: HsNode) =>
+    JSON.stringify([
+      rules.flatMap((r, i) => (r.from.has(from.id) ? [i] : [])),
+      personal ? from.owner?.id : null,
+      // A device reaches what it shares itself without a rule.
+      from.enabledRoutes.length ? from.id : null,
+    ]);
+
+  const calculate = (from: HsNode): Reach => {
+    const targets: Reach = new Map();
+    const add = (
+      key: string,
+      make: () => Target,
+      ports: string[],
+      rule: string,
+    ) => {
+      const target = targets.get(key) ?? make();
+      for (const port of ports)
+        if (!target.ports.includes(port)) target.ports.push(port);
+      if (target.ports.includes("*")) target.ports = ["*"];
+      if (rule && !target.rules.includes(rule)) target.rules.push(rule);
+      targets.set(key, target);
+    };
+    const addNode = (node: HsNode, ports: string[], rule: string) =>
+      add(
+        nodeKey(node.id),
+        () => ({ kind: "node", node, ports: [], rules: [] }),
+        ports,
+        rule,
+      );
+    const exits = exitNodes.filter((n) => n.id !== from.id);
+    const own = new Set(from.enabledRoutes);
+
+    const allow = (selector: string, ports: string[], rule: string) => {
+      if (selector === "autogroup:self") {
+        if (from.owner)
+          for (const node of net.nodes)
+            if (node.owner?.id === from.owner.id) addNode(node, ports, rule);
+        return;
+      }
+      const internet = () => {
+        if (exits.length)
+          add(
+            "internet",
+            () => ({ kind: "internet", via: exits, ports: [], rules: [] }),
+            ports,
+            rule,
+          );
+      };
+      if (selector === "autogroup:internet") return internet();
+
+      const match = resolve(selector);
+      for (const node of net.nodes)
+        if (match.nodes.has(node.id)) addNode(node, ports, rule);
+      for (const [route, { prefix, via }] of routes) {
+        if (isExitRoute(route) || own.has(route)) continue;
+        if (prefix && match.prefixes.some((p) => overlaps(p, prefix)))
+          add(
+            `subnet/${route}`,
+            () => ({ kind: "subnet", route, via, ports: [], rules: [] }),
+            ports,
+            rule,
+          );
+      }
+      if (match.prefixes.some((p) => p.length === 0)) internet();
+    };
+
+    for (const rule of rules)
+      if (rule.from.has(from.id))
+        for (const { target, ports } of rule.allows)
+          allow(target, ports, rule.id);
+    return targets;
+  };
+
+  const known = new Map<string, Reach>();
+  return {
+    kindOf,
+    of: (from) => {
+      const kind = kindOf(from);
+      let reach = known.get(kind);
+      if (!reach) known.set(kind, (reach = calculate(from)));
+      return reach;
+    },
+  };
+}
+
 /**
  * Everything `fromId` may reach according to the rules. Whether a device is
  * currently online does not matter.
@@ -103,109 +282,25 @@ export function reachFrom(
 ): Target[] {
   const from = net.nodes.find((n) => n.id === fromId);
   if (!from) return [];
+  const reach = reachability(policy, net).of(from);
+  return [...reach.values()].filter(
+    (t) => t.kind !== "node" || t.node.id !== fromId,
+  );
+}
 
-  const targets = new Map<string, Target>();
-  const add = (
-    key: string,
-    make: () => Target,
-    ports: string[],
-    rule: string,
-  ) => {
-    const target = targets.get(key) ?? make();
-    for (const port of ports)
-      if (!target.ports.includes(port)) target.ports.push(port);
-    if (target.ports.includes("*")) target.ports = ["*"];
-    if (rule && !target.rules.includes(rule)) target.rules.push(rule);
-    targets.set(key, target);
-  };
-
-  const routes = new Map<string, HsNode[]>();
-  // What a device shares itself, it reaches anyway, even without a rule.
-  const others = net.nodes.filter((n) => n.id !== from.id);
-  for (const node of others)
-    for (const route of node.enabledRoutes)
-      routes.set(route, [...(routes.get(route) ?? []), node]);
-  for (const route of from.enabledRoutes) routes.delete(route);
-  const exitNodes = others.filter((n) => n.enabledRoutes.some(isExitRoute));
-
-  const allow = (selector: string, ports: string[], rule: string) => {
-    if (selector === "autogroup:self") {
-      if (from.owner)
-        for (const node of net.nodes)
-          if (node.owner?.id === from.owner.id && node.id !== from.id)
-            add(
-              `node/${node.id}`,
-              () => ({ kind: "node", node, ports: [], rules: [] }),
-              ports,
-              rule,
-            );
-      return;
-    }
-    const internet = () => {
-      if (exitNodes.length)
-        add(
-          "internet",
-          () => ({ kind: "internet", via: exitNodes, ports: [], rules: [] }),
-          ports,
-          rule,
-        );
-    };
-    if (selector === "autogroup:internet") return internet();
-
-    const match = resolve(selector, policy, net);
-    for (const node of net.nodes)
-      if (match.nodes.has(node.id) && node.id !== from.id)
-        add(
-          `node/${node.id}`,
-          () => ({ kind: "node", node, ports: [], rules: [] }),
-          ports,
-          rule,
-        );
-    for (const [route, via] of routes) {
-      if (isExitRoute(route)) continue;
-      const prefix = parsePrefix(route);
-      if (prefix && match.prefixes.some((p) => overlaps(p, prefix)))
-        add(
-          `subnet/${route}`,
-          () => ({ kind: "subnet", route, via, ports: [], rules: [] }),
-          ports,
-          rule,
-        );
-    }
-    if (match.prefixes.some((p) => p.length === 0)) internet();
-  };
-
-  if (policy.acls === undefined && policy.grants === undefined) {
-    allow("*", ["*"], "");
-    return [...targets.values()];
-  }
-
-  const isSource = (src: unknown) =>
-    strings(src).some((s) => resolve(s, policy, net).nodes.has(from.id));
-
-  (Array.isArray(policy.acls) ? policy.acls : []).forEach((rule, i) => {
-    if (rule?.action && rule.action !== "accept") return;
-    if (!isSource(rule?.src)) return;
-    for (const dst of strings(rule.dst)) {
-      const { target, ports } = splitDst(dst);
-      const list = ports.split(",").map((p) => p.trim());
-      allow(
-        target,
-        rule.proto && ports !== "*"
-          ? list.map((p) => `${p}/${rule.proto}`)
-          : list,
-        `acls/${i}`,
-      );
-    }
-  });
-  (Array.isArray(policy.grants) ? policy.grants : []).forEach((rule, i) => {
-    const ip = strings(rule?.ip);
-    if (!ip.length || !isSource(rule.src)) return;
-    for (const dst of strings(rule.dst))
-      allow(dst, ip.map(portLabel), `grants/${i}`);
-  });
-
-  return [...targets.values()];
+/** The other direction: who may reach `nodeId`, and on which ports. */
+export function reachTo(
+  policy: Policy,
+  net: Network,
+  nodeId: string,
+): Map<string, string[]> {
+  const { of } = reachability(policy, net);
+  return new Map(
+    net.nodes.flatMap((from) => {
+      const target = of(from).get(nodeKey(nodeId));
+      return target && from.id !== nodeId ? [[from.id, target.ports]] : [];
+    }),
+  );
 }
 
 export const targetName = (t: Target) =>
@@ -225,22 +320,27 @@ export function compareReach(
   after: Policy,
   net: Network,
 ): ReachChange[] {
+  const [old, now] = [reachability(before, net), reachability(after, net)];
+  const index = (reach: Reach) =>
+    new Map(
+      [...reach.values()].map((t) => [
+        targetName(t),
+        [...t.ports].sort().join(", "),
+      ]),
+    );
+  const difference = (from: HsNode) => {
+    const [a, b] = [index(old.of(from)), index(now.of(from))];
+    return [...new Set([...a.keys(), ...b.keys()])]
+      .filter((to) => a.get(to) !== b.get(to))
+      .map((to) => ({ to, before: a.get(to) ?? "", after: b.get(to) ?? "" }));
+  };
+  const known = new Map<string, ReturnType<typeof difference>>();
   return net.nodes.flatMap((from) => {
-    const index = (policy: Policy) =>
-      new Map(
-        reachFrom(policy, net, from.id).map((t) => [
-          targetName(t),
-          [...t.ports].sort().join(", "),
-        ]),
-      );
-    const [old, now] = [index(before), index(after)];
-    return [...new Set([...old.keys(), ...now.keys()])]
-      .filter((to) => old.get(to) !== now.get(to))
-      .map((to) => ({
-        from,
-        to,
-        before: old.get(to) ?? "",
-        after: now.get(to) ?? "",
-      }));
+    const kind = `${old.kindOf(from)} ${now.kindOf(from)}`;
+    let changes = known.get(kind);
+    if (!changes) known.set(kind, (changes = difference(from)));
+    return changes
+      .filter(({ to }) => to !== from.name)
+      .map((change) => ({ from, ...change }));
   });
 }

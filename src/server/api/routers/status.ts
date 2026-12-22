@@ -11,9 +11,18 @@ export const statusRouter = createTRPCRouter({
   get: protectedProcedure.query(async ({ ctx }) => {
     const connection = await getConnection();
     const control = controller();
-    const [config, state] = await Promise.all([
+    const ask = async () => {
+      const client = await headscale();
+      const [health, keys] = await Promise.all([
+        client.health(),
+        client.apiKeys(),
+      ]);
+      return { version: client.version, health, keys };
+    };
+    const [config, state, answer] = await Promise.all([
       configAccess(),
       readState().catch(() => null),
+      ask().catch((error: unknown) => ({ error })),
     ]);
     const publicUrl = state?.file?.values.server_url?.value;
     const base = {
@@ -37,31 +46,25 @@ export const statusRouter = createTRPCRouter({
       config,
       keyFromEnv: env.HEADSCALE_API_KEY !== undefined,
     };
-    try {
-      const client = await headscale();
-      const [health, keys] = await Promise.all([
-        client.health(),
-        client.apiKeys(),
-      ]);
-      const own = keys.find((k) => isOurs(k.prefix, connection?.apiKey));
-      return {
-        ...base,
-        online: true as const,
-        version: client.version,
-        health,
-        keyExpiry: own?.expiry ?? null,
-      };
-    } catch (error) {
+    if ("error" in answer)
       return {
         ...base,
         online: false as const,
         /** From the log, in case Headscale aborts on startup. */
         reason: await crashReason().catch(() => null),
         problem:
-          error instanceof HeadscaleError
-            ? error.message
+          answer.error instanceof HeadscaleError
+            ? answer.error.message
             : ctx.i18n.t("errors.unexpected"),
       };
-    }
+    const { version, health, keys } = answer;
+    const own = keys.find((k) => isOurs(k.prefix, connection?.apiKey));
+    return {
+      ...base,
+      online: true as const,
+      version,
+      health,
+      keyExpiry: own?.expiry ?? null,
+    };
   }),
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import type { HsNode, HsUser } from "~/lib/headscale-types";
-import { compareReach, reachFrom, type Network } from "./evaluate";
+import { compareReach, reachFrom, reachTo, type Network } from "./evaluate";
 import { parsePolicy } from "./model";
 
 const user = (id: string, name: string, email = ""): HsUser => ({
@@ -207,5 +207,49 @@ describe("compareReach", () => {
       "pc-theo>nas:*=>443",
       "pc-theo>vps:*=>443",
     ]);
+  });
+});
+
+describe("Large networks", () => {
+  const users = Array.from({ length: 100 }, (_, i) =>
+    user(String(i + 1), `person${i + 1}`),
+  );
+  const large: Network = {
+    users,
+    nodes: Array.from({ length: 1000 }, (_, i) =>
+      node(String(i + 1), `device${i + 1}`, i % 5 ? users[i % 100]! : null, {
+        tags: i % 5 ? [] : ["tag:server"],
+        enabledRoutes: i % 50 ? [] : [`10.${i / 50}.0.0/16`],
+      }),
+    ),
+  };
+  const policy = {
+    groups: { "group:a": users.slice(0, 50).map((u) => `${u.name}@`) },
+    acls: [
+      { action: "accept", src: ["group:a"], dst: ["tag:server:22,443"] },
+      { action: "accept", src: ["*"], dst: ["autogroup:self:*"] },
+      { action: "accept", src: ["tag:server"], dst: ["10.0.0.0/8:443"] },
+    ],
+  };
+
+  it("stay responsive while editing", () => {
+    // Runs in the browser on every input. Calculated device by device, it took
+    // many seconds, so a generous limit is enough here.
+    const start = performance.now();
+    const changes = compareReach(policy, { acls: [] }, large);
+    expect(changes.length).toBeGreaterThan(10_000);
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
+  it("give the same result in both directions", () => {
+    for (const id of ["1", "2", "51", "700"]) {
+      const to = reachTo(policy, large, id);
+      for (const from of large.nodes.slice(0, 60)) {
+        const hit = reachFrom(policy, large, from.id).find(
+          (t) => t.kind === "node" && t.node.id === id,
+        );
+        expect(to.get(from.id)).toEqual(hit?.ports);
+      }
+    }
   });
 });

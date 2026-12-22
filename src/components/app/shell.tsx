@@ -88,6 +88,7 @@ export function Shell({
               <li key={href}>
                 <Link
                   href={href}
+                  prefetch
                   aria-current={active(href) ? "page" : undefined}
                   className={cn(
                     "flex h-10 items-center gap-3 rounded-[9px] px-2.5 font-medium",
@@ -135,6 +136,7 @@ export function Shell({
             <Link
               key={href}
               href={href}
+              prefetch
               aria-current={active(href) ? "page" : undefined}
               className={cn(
                 "flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium",

@@ -19,9 +19,19 @@ export function generationOf(version: string): Generation {
   return major === 0 && minor < 30 ? "0.29" : "0.30";
 }
 
-export async function fetchVersion(url: string): Promise<string> {
-  const { version } = await http(url)<{ version: string }>("/version", {
+let asked: { url: string; at: number; version: Promise<string> } | undefined;
+
+/** Requests that arrive at the same time share one answer. */
+export function fetchVersion(url: string): Promise<string> {
+  if (asked?.url === url && Date.now() - asked.at < 1000) return asked.version;
+  const version = http(url)<{ version: string }>("/version", {
     timeoutMs: 4000,
+  }).then((answer) => answer.version);
+  const request = { url, at: Date.now(), version };
+  asked = request;
+  // An error only applies to those already waiting.
+  version.catch(() => {
+    if (asked === request) asked = undefined;
   });
   return version;
 }
@@ -53,5 +63,6 @@ export async function headscale(): Promise<HeadscaleClient> {
 }
 
 export function forgetConnection() {
+  asked = undefined;
   cached = undefined;
 }
