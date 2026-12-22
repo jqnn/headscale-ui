@@ -77,7 +77,7 @@ export function NodeDetail({
         ? [...new Set([...node.enabledRoutes, ...route])]
         : node.enabledRoutes.filter((r) => !route.includes(r)),
     });
-  /** Zeigt schon den Zielzustand, solange die Anfrage läuft. */
+  /** Already shows the target state while the request is running. */
   const enabled = (route: string) =>
     (setRoutes.isPending
       ? setRoutes.variables.routes
@@ -427,7 +427,7 @@ function Access({ node }: { node: HsNode }) {
   return (
     <Row title={t("device.access")} text={text}>
       <Button asChild variant="outline">
-        <Link href={`/zugriff?ansicht=karte&geraet=${node.id}`}>
+        <Link href={`/access?view=map&device=${node.id}`}>
           {t("common.view")}
         </Link>
       </Button>

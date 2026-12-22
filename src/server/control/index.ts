@@ -9,12 +9,12 @@ import { docker } from "./docker";
 
 export type RunResult = { code: number; output: string };
 
-/** Wie die Oberfläche auf den laufenden Headscale-Dienst zugreift. */
+/** How the interface accesses the running Headscale service. */
 export interface Controller {
   kind: "docker" | "command" | "none";
   canRestart: boolean;
   restart(): Promise<void>;
-  /** Führt das headscale-Programm aus, oder null, wenn das nicht geht. */
+  /** Runs the headscale binary, or null if that is not possible. */
   run: ((args: string[]) => Promise<RunResult>) | null;
   logs: (() => Promise<string>) | null;
 }
@@ -49,7 +49,7 @@ export function controller(): Controller {
     };
   }
   if (env.HEADSCALE_CONTROL === "command" && env.HEADSCALE_RESTART_COMMAND) {
-    // Der Befehl kommt nur aus der Umgebung, nie aus der Oberfläche.
+    // The command only comes from the environment, never from the interface.
     const command = env.HEADSCALE_RESTART_COMMAND;
     return {
       kind: "command",
@@ -82,19 +82,19 @@ export function controller(): Controller {
   };
 }
 
-/** Pfad der config.yaml, wie Headscale ihn sieht. */
+/** Path of config.yaml as Headscale sees it. */
 export const headscaleConfigPath = () =>
   env.HEADSCALE_CONFIG_PATH_IN_HEADSCALE ?? env.HEADSCALE_CONFIG_PATH;
 
 const ANSI = /\u001b\[[0-9;]*m/g;
 
-/** Zieht aus der Ausgabe von Headscale den Satz, der den Fehler erklärt. */
+/** Extracts the sentence that explains the error from Headscale's output. */
 export function explain(output: string): string {
   const text = output.replace(ANSI, "").replaceAll("\r", "").trim();
   const at = [...text.matchAll(/^Error: /gm)].at(-1)?.index;
   if (at !== undefined) {
     const lines = text.slice(at + 7).split("\n");
-    // Danach folgt im Protokoll oft schon der nächste Startversuch.
+    // After that, the log often already contains the next start attempt.
     const end = lines.findIndex((line) =>
       /^(\d{4}-\d\d-\d\dT|\{"level"|\[)/.test(line),
     );
@@ -115,7 +115,9 @@ export function explain(output: string): string {
   return (errors.length ? errors : text.split("\n")).slice(-4).join("\n");
 }
 
-/** Lässt Headscale selbst eine Datei prüfen. null: ging nicht, sonst Ergebnis. */
+/**
+ * Has Headscale itself check a file. null: not possible, otherwise the result.
+ */
 export const checkConfigFile = (path: string, generation: Generation) =>
   check(
     generation === "0.29"
@@ -123,7 +125,7 @@ export const checkConfigFile = (path: string, generation: Generation) =>
       : ["check", "config", path],
   );
 
-/** Version des installierten Headscale, auch wenn es gerade nicht läuft. */
+/** Version of the installed Headscale, even if it is not running right now. */
 export async function installedVersions(): Promise<string[]> {
   const { logs, run } = controller();
   const [log, result] = await Promise.all([
@@ -136,7 +138,7 @@ export async function installedVersions(): Promise<string[]> {
   ].filter((version) => version != null);
 }
 
-/** Beim Start nennt Headscale seine Version, oder es lehnt die Datei ab. */
+/** On startup Headscale states its version, or it rejects the file. */
 export function versionInLog(log: string): string | null {
   const last = [
     ...log
@@ -145,11 +147,14 @@ export function versionInLog(log: string): string | null {
         /starting headscale\b.*\bversion=(v?\d+\.\d+\S*)|\b(?:configuration key \S+ was removed in|unknown configuration key) /g,
       ),
   ].at(-1);
-  // Diese Meldungen gibt es erst ab 0.30, auch wenn sie ältere Versionen nennen.
+  // These messages only exist from 0.30 on, even if they mention older
+  // versions.
   return last ? (last[1] ?? "0.30") : null;
 }
 
-/** Prüft die Datei mit eigenen DNS-Namen. Den Befehl gibt es erst ab 0.30. */
+/**
+ * Checks the file with custom DNS names. The command only exists from 0.30 on.
+ */
 export const checkRecordsFile = (path: string) =>
   check(["check", "extra-records", path]);
 
@@ -160,7 +165,7 @@ async function check(
   if (!run) return null;
   try {
     const { code, output } = await run(args);
-    // 126/127: Programm nicht ausführbar oder nicht gefunden.
+    // 126/127: program not executable or not found.
     if (code === 126 || code === 127) return null;
     return { ok: code === 0, message: code === 0 ? "" : explain(output) };
   } catch {
@@ -168,7 +173,7 @@ async function check(
   }
 }
 
-/** Erstellt einen API-Schlüssel über das headscale-Programm. */
+/** Creates an API key through the headscale binary. */
 export async function createApiKeyLocally(
   generation: Generation,
 ): Promise<string | null> {

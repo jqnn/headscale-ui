@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic";
 
-/** Lebenszeichen der Oberfläche, z. B. für den Docker-Healthcheck. */
+/** Sign of life of the interface, e.g. for the Docker health check. */
 export function GET() {
   return Response.json({ status: "ok" });
 }

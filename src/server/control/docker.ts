@@ -4,7 +4,7 @@ import { request } from "node:http";
 
 import { getI18n } from "~/i18n/server";
 
-/** Kleiner Client für die paar Docker-Aufrufe, die wir brauchen. */
+/** Small client for the few Docker calls we need. */
 export function docker(socketPath: string, container: string) {
   const call = async (
     method: string,
@@ -65,7 +65,7 @@ export function docker(socketPath: string, container: string) {
     try {
       message = (JSON.parse(message) as { message: string }).message;
     } catch {
-      // Antwort war kein JSON, dann eben den Text zeigen.
+      // The response was not JSON, so show the text instead.
     }
     throw new Error(
       r.status === 404
@@ -110,8 +110,8 @@ export function docker(socketPath: string, container: string) {
 }
 
 /**
- * Ohne TTY stellt Docker jedem Block 8 Byte voran: Kanal (0-2), drei Nullen,
- * Länge. Mit TTY kommt der Text unverändert.
+ * Without a TTY, Docker puts 8 bytes in front of each block: channel (0-2),
+ * three zeros, length. With a TTY the text arrives unchanged.
  */
 export function demux(raw: Buffer): string {
   const parts: Buffer[] = [];

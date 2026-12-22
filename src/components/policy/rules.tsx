@@ -167,7 +167,7 @@ export function Names({
         : "";
     return (
       <Fragment key={value}>
-        {/* Wer etwas darf, steht am Satzanfang. */}
+        {/* Whoever is allowed something comes at the start of the sentence. */}
         {i === 0 && side === "src" ? capital(prefix) : prefix}
         {prefix && " "}
         <strong className="font-semibold">{words(value)}</strong>

@@ -47,12 +47,12 @@ type V0Node = {
 const ref = (user: V0User | null): HsUserRef | null =>
   user && {
     id: user.id,
-    // Von OIDC angelegte Personen haben teils keinen Namen, nur eine Adresse.
+    // People created through OIDC sometimes have no name, only an address.
     name: user.name || user.loginName,
     displayName: user.displayName,
   };
 
-/** Headscale ab 0.30. */
+/** Headscale from 0.30 on. */
 export function v0Client(http: Http, version: string): HeadscaleClient {
   const base = "/api/headscale/v0";
 
@@ -144,7 +144,7 @@ export function v0Client(http: Http, version: string): HeadscaleClient {
     },
     async updateNodeClient(id) {
       try {
-        // Headscale wartet selbst bis zu 10 Sekunden auf das Gerät.
+        // Headscale itself waits up to 10 seconds for the device.
         await http(`${base}/nodes/${id}/update-client`, {
           method: "POST",
           timeoutMs: 20_000,
@@ -219,7 +219,7 @@ export function v0Client(http: Http, version: string): HeadscaleClient {
       const { key } = await send<{ key: string }>("POST", "/auth-keys", {
         ...input,
         ...(tags?.length ? { tags } : { userId }),
-        // Wer hier einen Schlüssel ausstellt, hat das Gerät damit freigegeben.
+        // Whoever issues a key here has thereby approved the device.
         preapproved: true,
       });
       return key;

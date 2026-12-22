@@ -1,11 +1,11 @@
 import type { MessageKey } from "~/i18n";
 
-/** Hilfen für gängige Identity Provider. */
+/** Help for common identity providers. */
 export type Provider = {
   id: string;
   title: string;
   issuer: string;
-  /** Adresse steht fest und muss nicht eingegeben werden. */
+  /** The address is fixed and does not have to be entered. */
   fixed?: boolean;
   matches: RegExp;
   steps: MessageKey[];

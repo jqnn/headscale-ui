@@ -35,7 +35,7 @@ import { useDraft } from "./draft";
 import { ListInput, MapInput } from "./list-input";
 import { ProviderInput } from "./provider-input";
 
-/** Beschriftung links, Bedienelement rechts. Auf dem Handy untereinander. */
+/** Label on the left, control on the right. Stacked on phones. */
 export function Field({
   label,
   help,
@@ -49,7 +49,7 @@ export function Field({
   help?: string;
   error?: string | null;
   changed?: boolean;
-  /** Schalter bleiben auch auf dem Handy neben der Beschriftung. */
+  /** Switches stay next to the label on phones too. */
   inline?: boolean;
   htmlFor?: string;
   children: React.ReactNode;
@@ -119,7 +119,7 @@ export function OptionField({ option }: { option: Option }) {
   const error = draft.problem(key);
   const disabled = !draft.editable;
   const text = plain(value);
-  /** Ab 0.30 kann ein Geheimnis auf eine Datei verweisen. */
+  /** From 0.30 on, a secret can refer to a file. */
   const file =
     type === "secret" && !draft.isChanged(key) && text.startsWith("file:")
       ? text.slice(5)
@@ -282,7 +282,7 @@ export function OptionField({ option }: { option: Option }) {
   );
 }
 
-/** Alle Einstellungen eines Bereichs, nach Gruppen; Seltenes eingeklappt. */
+/** All settings of a section, by group; rarely used ones are collapsed. */
 export function OptionGroups({
   section,
   only,
@@ -308,7 +308,7 @@ export function OptionGroups({
     ...new Set(options.filter((o) => !o.rare).map((o) => o.group)),
   ];
   const rare = options.filter((o) => o.rare);
-  // Offene Änderungen und Fehler dürfen nicht im Zugeklappten verschwinden.
+  // Pending changes and errors must not disappear inside the collapsed part.
   const mustOpen = rare.some((o) => isChanged(o.key) || problem(o.key));
   const [open, setOpen] = useState(false);
 

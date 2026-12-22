@@ -27,11 +27,14 @@ type Edit =
 type Preview = RouterOutputs["config"]["preview"];
 type Result = RouterOutputs["config"]["commit"];
 
-/** Ablauf vom Ansehen bis zum Ergebnis, für Formulare und Textansicht. */
+/** Flow from review to result, for forms and the text view. */
 export function useApply(options: {
   onDone: () => void;
   onProblems?: (problems: ConfigProblem[]) => void;
-  /** Fehler nur über onProblems melden, weil sie dort schon ganz dastehen. */
+  /**
+   * Report errors only through onProblems, because they are already shown there
+   * in full.
+   */
   quiet?: boolean;
 }) {
   const { t } = useI18n();
@@ -91,7 +94,7 @@ export function useApply(options: {
       setShown(preview);
       setEdit(target);
     },
-    /** Übernimmt sofort; nur bei riskanten Änderungen kommt erst die Ansicht. */
+    /** Applies immediately; only risky changes show the review first. */
     apply: async (target: Edit) => {
       const preview = await show(target);
       if (!preview) return;
@@ -179,7 +182,9 @@ export function useApply(options: {
   };
 }
 
-/** Leiste am unteren Rand, solange es nicht übernommene Änderungen gibt. */
+/**
+ * Bar at the bottom edge while there are changes that have not been applied.
+ */
 export function DraftBar() {
   const i18n = useI18n();
   const { t, listing } = i18n;

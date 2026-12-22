@@ -17,12 +17,12 @@ const frame = (channel: number, text: string) => {
 };
 
 describe("demux", () => {
-  it("setzt die Blöcke ohne ihre Köpfe zusammen", () => {
+  it("joins the blocks without their headers", () => {
     expect(
       demux(Buffer.concat([frame(1, "läuft\n"), frame(2, "Error: x\n")])),
     ).toBe("läuft\nError: x\n");
   });
-  it("reicht Ausgaben mit TTY durch", () => {
+  it("passes output with a TTY through", () => {
     expect(demux(Buffer.from("2026-12-22 INF bereit\n"))).toBe(
       "2026-12-22 INF bereit\n",
     );
@@ -61,7 +61,7 @@ describe("docker", () => {
     rmSync(dir, { recursive: true });
   });
 
-  it("startet neu, führt aus und liest das Protokoll", async () => {
+  it("restarts, executes and reads the log", async () => {
     const container = docker(socket, "headscale");
     await container.restart();
     expect(await container.exec(["headscale", "configtest"])).toEqual({
@@ -72,7 +72,7 @@ describe("docker", () => {
     expect(calls[0]).toBe("POST /containers/headscale/restart?t=10");
     expect(calls[1]).toContain('"Cmd":["headscale","configtest"]');
   });
-  it("erklärt, was fehlt", async () => {
+  it("explains what is missing", async () => {
     await expect(docker(socket, "anders").restart()).rejects.toThrow(
       "Docker kennt keinen Container namens anders.",
     );
@@ -83,7 +83,7 @@ describe("docker", () => {
 });
 
 describe("explain", () => {
-  it("nimmt den letzten Fehler ohne Vorspann und ohne das, was danach kommt", () => {
+  it("takes the last error without its prefix and without what follows", () => {
     expect(
       explain(
         [
@@ -95,7 +95,7 @@ describe("explain", () => {
       ),
     ).toBe("dns.base_domain fehlt");
   });
-  it("fällt auf Fehlerzeilen zurück", () => {
+  it("falls back to error lines", () => {
     expect(explain("INF alles gut\nFTL port belegt\nINF ende")).toBe(
       "FTL port belegt",
     );
@@ -105,20 +105,20 @@ describe("explain", () => {
 describe("versionInLog", () => {
   const start =
     "2026-12-22T12:58:57Z INF starting headscale commit=5aea version=v0.29.8\n";
-  it("nimmt den letzten Start", () => {
+  it("takes the last start", () => {
     expect(versionInLog(start)).toBe("v0.29.8");
     expect(versionInLog(start + start.replace("0.29.8", "0.30.0-beta.1"))).toBe(
       "v0.30.0-beta.1",
     );
   });
-  it("erkennt 0.30 daran, dass es die alte Datei ablehnt", () => {
+  it("recognizes 0.30 by it rejecting the old file", () => {
     expect(
       versionInLog(
         `${start}Error: loading config file /c.yaml: Fatal config error: configuration key acme_email was removed in 0.30\n`,
       ),
     ).toBe("0.30");
   });
-  it("rät nicht", () => {
+  it("does not guess", () => {
     expect(versionInLog("2026-12-22 INF bereit")).toBeNull();
   });
 });

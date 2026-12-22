@@ -33,7 +33,7 @@ export const PROVIDERS = [
   },
 ] as const;
 
-/** Anbieter, zu dem alle eingetragenen Server gehören. */
+/** Provider to which all configured servers belong. */
 export const providerOf = (servers: string[]) =>
   servers.length
     ? PROVIDERS.find((p) =>
@@ -45,11 +45,11 @@ export type OwnName = {
   name: string;
   values: string[];
   node: HsNode | null;
-  /** Warum Headscale diesen Namen nicht annimmt. */
+  /** Why Headscale does not accept this name. */
   problem: string | null;
 };
 
-/** Fasst A- und AAAA-Einträge zusammen und erkennt eigene Geräte. */
+/** Combines A and AAAA records and recognizes own devices. */
 export function ownNames(
   records: DnsRecord[],
   nodes: HsNode[],
@@ -78,7 +78,7 @@ export const recordsFor = (name: string, addresses: string[]): DnsRecord[] =>
     value,
   }));
 
-/** "fotos" wird zu "fotos.heim.internal", vollständige Namen bleiben. */
+/** "fotos" becomes "fotos.heim.internal", full names stay as they are. */
 export function fullName(text: string, domain: string): string {
   const name = text.trim().toLowerCase().replace(/\.$/, "");
   return name && !name.includes(".") && domain ? `${name}.${domain}` : name;

@@ -20,15 +20,15 @@ import { defaultOf, OPTION, OPTIONS, optionsFor, pathOf } from "./catalog";
 import { missingField, PUBLIC_FIELDS } from "./dns-providers";
 import { parseRecords, rejectedRecord, type DnsRecord } from "./records";
 
-/** Steht überall dort, wo ein Geheimnis gesetzt ist, aber nicht gezeigt wird. */
+/** Stands wherever a secret is set but not shown. */
 export const HIDDEN = "••••••••";
 
 export type Values = Record<string, { value: unknown; set: boolean }>;
-/** Einstellung zu neuem Wert. `null` entfernt sie, dann gilt die Voreinstellung. */
+/** Setting to new value. `null` removes it, then the default applies. */
 export type Changes = Record<string, unknown>;
 export type ConfigProblem = { key: string | null; message: string };
 
-/** Ein Fehler, dessen Text erst in der Sprache des Benutzers entsteht. */
+/** An error whose text is only produced in the user's language. */
 export class ConfigError extends Error {
   constructor(readonly explain: (t: I18n["t"]) => string) {
     super("invalid configuration");
@@ -45,7 +45,7 @@ const isSecretPath = (path: string) =>
   (path.startsWith("dns.challenge.provider.") &&
     !PUBLIC_FIELDS.has(path.slice("dns.challenge.provider.".length)));
 
-/** Ab 0.30 darf dort auch `file:<Pfad>` stehen. Der Pfad ist nicht geheim. */
+/** From 0.30 on, this may also be `file:<path>`. The path is not secret. */
 const isSecret = (path: string, value: unknown) =>
   isSecretPath(path) &&
   value !== "" &&
@@ -79,7 +79,7 @@ export function readValues(text: string, generation: Generation): Values {
   return values;
 }
 
-/** Einträge der Datei, die der Katalog nicht kennt. */
+/** Entries in the file that the catalog does not know. */
 export function unknownKeys(text: string, generation: Generation): string[] {
   const known = new Map(
     optionsFor(generation).map((o) => [pathOf(o, generation)!, o]),
@@ -129,7 +129,7 @@ export function applyChanges(
   return next;
 }
 
-/** Verdeckte Werte innerhalb einer Zuordnung kommen aus der Datei zurück. */
+/** Masked values inside a mapping are restored from the file. */
 function restoreDeep(path: string, value: unknown, text: string): unknown {
   if (value === HIDDEN) return parse(text).getIn(path.split("."));
   if (typeof value === "object" && value !== null && !Array.isArray(value))
@@ -143,9 +143,9 @@ function restoreDeep(path: string, value: unknown, text: string): unknown {
 }
 
 /**
- * Schreibt einen Wert direkt in den Text, damit der Rest der Datei Zeichen für
- * Zeichen bleibt, wie er war. Die YAML-Bibliothek würde beim Ausgeben fremde
- * Kommentare umrücken; sie dient nur zum Gegenprüfen und als Rückfall.
+ * Writes a value directly into the text, so that the rest of the file stays
+ * exactly as it was, character for character. The YAML library would re-indent
+ * unrelated comments on output; it only serves as a cross-check and fallback.
  */
 export function write(text: string, path: string[], value: unknown): string {
   const doc = parse(text);
@@ -169,7 +169,7 @@ type Json = Record<string, unknown>;
 const isDeepEqual = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 
-/** Kopie von `object` mit dem neuen Wert; leere Abschnitte fallen weg. */
+/** Copy of `object` with the new value; empty sections are dropped. */
 function setInObject(object: Json, path: string[], value: unknown): Json {
   const [head, ...rest] = path as [string, ...string[]];
   const copy = { ...object };
@@ -216,7 +216,7 @@ function splice(
       text.slice(current.range[1])
     );
 
-  // So tief wie möglich in vorhandene, eingerückte Abschnitte hinabsteigen.
+  // Descend as deep as possible into existing, indented sections.
   let map = root as YAMLMap<Scalar, Node | null> | null;
   let depth = 0;
   const parents: { map: YAMLMap<Scalar, Node | null>; pair: MapPair }[] = [];
@@ -241,7 +241,7 @@ function splice(
   }
 
   if (pair) {
-    // Ersetzt den ganzen Eintrag, samt bisherigem Inhalt.
+    // Replaces the whole entry, including its previous content.
     const old =
       isMap(pair.value) || isSeq(pair.value)
         ? (pair.value.toJS(doc) as Json)
@@ -279,7 +279,7 @@ function splice(
   );
 }
 
-/** Kommentare direkt unter einem Eintrag gehören noch zu ihm. */
+/** Comments directly below an entry still belong to it. */
 function afterComments(text: string, at: number, indent: string): number {
   while (text.startsWith(`${indent}#`, at)) {
     const newline = text.indexOf("\n", at);
@@ -297,7 +297,7 @@ function indentOf(text: string, pair: MapPair): string {
   return text.slice(line, start);
 }
 
-/** Bereich von der ersten bis zur letzten Zeile eines Eintrags. */
+/** Range from the first to the last line of an entry. */
 export function lines(text: string, pair: MapPair): [number, number] {
   const start = text.lastIndexOf("\n", pair.key.range![0] - 1) + 1;
   const newline = text.indexOf("\n", endOf(pair));
@@ -321,7 +321,7 @@ export function render(key: string, value: unknown, indent: string): string {
   return new Document(
     { [key]: value },
     {
-      // Texte wie "0770" bleiben Texte, wenn andere Programme die Datei lesen.
+      // Texts such as "0770" remain texts when other programs read the file.
       version: "1.1",
     },
   )
@@ -350,7 +350,7 @@ function pathString(path: readonly unknown[]): string {
     .join(".");
 }
 
-/** Ersetzt Geheimnisse, damit der Text im Browser gezeigt werden kann. */
+/** Replaces secrets, so that the text can be shown in the browser. */
 export function redact(text: string): string {
   const doc = parse(text);
   const cuts: [number, number, Scalar][] = [];
@@ -372,7 +372,7 @@ export function redact(text: string): string {
     );
 }
 
-/** Gegenstück zu `redact`: setzt nicht geänderte Geheimnisse wieder ein. */
+/** Counterpart to `redact`: restores secrets that were not changed. */
 export function restoreSecrets(edited: string, original: string): string {
   const doc = parse(edited);
   const source = parse(original);
@@ -400,7 +400,7 @@ export function restoreSecrets(edited: string, original: string): string {
     );
 }
 
-// --- Prüfung ---------------------------------------------------------------
+// --- Validation ------------------------------------------------------------
 
 const DURATION = /^-?(0|(\d+(\.\d+)?(ns|us|µs|ms|s|m|h|d|w|y))+)$/;
 const V4_RANGE = parsePrefix("100.64.0.0/10")!;
@@ -419,7 +419,7 @@ const isDomain = (text: string) =>
   );
 const isEmail = (text: string) => /^[^\s@]+@[^\s@]+$/.test(text);
 
-/** Prüft einen einzelnen Wert. Gibt den Fehler zurück, oder null. */
+/** Checks a single value. Returns the error, or null. */
 export function checkValue(
   key: string,
   value: unknown,
@@ -520,7 +520,7 @@ export function checkRecord(record: DnsRecord, i18n: I18n): string | null {
   return null;
 }
 
-/** Fängt die Fehler ab, an denen Headscale sonst beim Start scheitern würde. */
+/** Catches the errors that would otherwise make Headscale fail on startup. */
 export function validate(
   text: string,
   generation: Generation,
@@ -570,7 +570,7 @@ export function validate(
     else if (host === baseDomain || host.endsWith(`.${baseDomain}`))
       add("dns.base_domain", t("checks.domainOverlap", { host }));
   }
-  // Nur 0.29 verweigert den Start, 0.30 lässt den Geräten dann ihr eigenes DNS.
+  // Only 0.29 refuses to start; 0.30 then leaves devices with their own DNS.
   if (
     generation === "0.29" &&
     get("dns.override_local_dns") &&
@@ -634,9 +634,9 @@ export function validate(
 }
 
 /**
- * Probleme, die eine Änderung aufhalten. Was schon vorher in der Datei fehlte,
- * zählt nicht: Es kommt dann aus einer HEADSCALE_…-Variable, die wir nicht
- * sehen. Headscale prüft das bei sich selbst noch einmal.
+ * Problems that stop a change. What was already missing from the file does not
+ * count: it then comes from a HEADSCALE_… variable that we cannot see.
+ * Headscale checks this again on its side.
  */
 export function blockingProblems(
   before: string,
@@ -651,7 +651,7 @@ export function blockingProblems(
   return problems.filter(
     ({ key, message }) =>
       !key ||
-      // Beim Anbieter kann auch nur eine einzelne Angabe von dort kommen.
+      // For the provider, just a single field can come from there too.
       !(isMissing(values[key]?.value) || key === "dns.challenge.provider") ||
       !known.some((k) => k.key === key && k.message === message),
   );

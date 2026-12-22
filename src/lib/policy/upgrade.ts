@@ -5,7 +5,7 @@ import { strings, type Policy } from "./model";
 const TAILSCALE = ["100.64.0.0/10", "fd7a:115c:a1e0::/48"].map((range) =>
   parsePrefix(range)!,
 );
-/** Hier liegen übersetzte IPv4-Netze (4via6), die sind erlaubt. */
+/** Translated IPv4 networks (4via6) are located here; these are allowed. */
 const VIA6 = parsePrefix("fd7a:115c:a1e0:b1a::/64")!;
 
 const isTagged = (selector: string) =>
@@ -14,9 +14,9 @@ const list = <T>(value: T[] | undefined): T[] =>
   Array.isArray(value) ? value.filter(Boolean) : [];
 
 /**
- * Regeln, die 0.29 noch annimmt, mit denen 0.30 aber nicht startet. Nach dem
- * Update kommt man über die API nicht mehr an sie heran, deshalb die Warnung
- * vorher.
+ * Rules that 0.29 still accepts but that keep 0.30 from starting. After the
+ * update they are no longer reachable through the API, hence the warning
+ * beforehand.
  */
 export function rejectedBy30(policy: Policy, { t }: I18n): string[] {
   const found: string[] = [];

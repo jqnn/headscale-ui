@@ -17,7 +17,7 @@ export type SsoCredentials = {
   clientSecret: string;
 };
 
-/** Zugangsdaten für die Anmeldung an der Oberfläche, oder null wenn aus. */
+/** Credentials for signing in to the interface, or null if turned off. */
 export async function ssoCredentials(
   candidate?: Settings["sso"],
 ): Promise<SsoCredentials | null> {
@@ -59,8 +59,8 @@ export async function ssoCredentials(
 export async function configure(c: SsoCredentials) {
   const issuer = new URL(c.issuer);
   return client.discovery(issuer, c.clientId, c.clientSecret, undefined, {
-    // Anbieter im eigenen Netz laufen teils ohne HTTPS. Der Admin hat die
-    // Adresse bewusst so eingetragen.
+    // Providers on the local network sometimes run without HTTPS. The admin
+    // entered the address this way on purpose.
     execute:
       issuer.protocol === "http:" ? [client.allowInsecureRequests] : undefined,
   });
@@ -72,7 +72,7 @@ export type ProviderCheck =
   | { ok: false; message: string }
   | { ok: true; pkce: boolean; scopes: string[]; claims: string[] };
 
-/** Prüft, ob unter der Adresse ein Identity Provider antwortet. */
+/** Checks whether an identity provider responds at the address. */
 export async function checkProvider(issuer: string): Promise<ProviderCheck> {
   const { t } = await getI18n();
   const url = `${issuer.replace(/\/+$/, "")}/.well-known/openid-configuration`;

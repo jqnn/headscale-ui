@@ -3,7 +3,7 @@ import { isMap, isScalar, type Scalar, type YAMLMap } from "yaml";
 import { defaultOf, OPTIONS, pathOf } from "./catalog";
 import { lines, parse, render, unknownKeys, write } from "./document";
 
-/** Gibt es ab 0.30 nicht mehr; Headscale startet damit nicht. */
+/** No longer exists from 0.30 on; Headscale does not start with it. */
 const DROPPED = [
   "grpc_listen_addr",
   "grpc_allow_insecure",
@@ -11,7 +11,7 @@ const DROPPED = [
   "derp.auto_update_enabled",
   "oidc.client_secret_path",
 ];
-/** Las schon 0.29 nicht mehr, ab 0.30 verhindern sie den Start. */
+/** Already ignored by 0.29; from 0.30 on they prevent startup. */
 const IGNORED = [
   "derp.server.stun",
   "tuning.notifier_send_timeout",
@@ -22,12 +22,12 @@ const IGNORED = [
   "oidc.user",
   "tls_client_auth_mode",
 ];
-/** Vor diesem Namen warnt 0.29 nur. Der Wert war aber so gewollt. */
+/** 0.29 only warns about this name. But the value was intended. */
 const LEGACY_TIMEOUT = "ephemeral_node_inactivity_timeout";
 
 export type Upgrade = {
   text: string;
-  /** Entfernte Einträge, die Headscale auch bisher nicht beachtet hat. */
+  /** Removed entries that Headscale was already ignoring. */
   ignored: string[];
 };
 
@@ -41,7 +41,9 @@ const RENAMED = OPTIONS.flatMap((option) => {
   return from && to && from !== to ? [{ option, from, to }] : [];
 });
 
-/** Steht in der Datei noch etwas, womit Headscale 0.30 nicht startet? */
+/**
+ * Does the file still contain anything that keeps Headscale 0.30 from starting?
+ */
 export function needsUpgrade(text: string): boolean {
   const doc = parse(text);
   if (doc.errors.length || !isMap(doc.contents)) return false;
@@ -54,9 +56,9 @@ export function needsUpgrade(text: string): boolean {
 }
 
 /**
- * Schreibt eine config.yaml von 0.29 so um, dass 0.30 sie annimmt und sich
- * genauso verhält. Wo 0.30 etwas anderes voreinstellt, kommt der bisherige
- * Wert ausdrücklich in die Datei.
+ * Rewrites a config.yaml from 0.29 so that 0.30 accepts it and behaves the
+ * same. Where 0.30 has a different default, the previous value is written to
+ * the file explicitly.
  */
 export function upgrade(text: string): Upgrade {
   const old = parse(text);
@@ -70,7 +72,7 @@ export function upgrade(text: string): Upgrade {
     next = write(next, at(path), value);
   };
 
-  // Neue Namen können schon dastehen, wenn jemand von Hand angefangen hat.
+  // New names may already be there if someone has started by hand.
   const unknown30 = new Set(unknownKeys(text, "0.30"));
   const ignored = unknownKeys(text, "0.29").filter(
     (key) =>
@@ -80,14 +82,15 @@ export function upgrade(text: string): Upgrade {
   if (isEmpty(get("node.ephemeral.inactivity_timeout")))
     set("node.ephemeral.inactivity_timeout", get(LEGACY_TIMEOUT) ?? "120s");
 
-  // Steht nur einer der beiden Bereiche da, bekämen neue Geräte sonst beide.
+  // If only one of the two ranges is there, new devices would otherwise get
+  // both.
   const [v4, v6] = [get("prefixes.v4"), get("prefixes.v6")];
   if (isEmpty(v4) !== isEmpty(v6))
     set(isEmpty(v4) ? "prefixes.v4" : "prefixes.v6", "");
   if (get("derp.urls") === undefined) set("derp.urls", []);
   if (get("dns.magic_dns") === false && isEmpty(get("dns.base_domain")))
     set("dns.base_domain", "");
-  // YAML liest 0770 als Zahl; 0.30 verlangt den Text.
+  // YAML reads 0770 as a number; 0.30 requires the text.
   const mode = old.getIn(["unix_socket_permission"], true);
   if (isScalar(mode) && typeof mode.value === "number")
     set("unix_socket_permission", mode.source ?? String(mode.value));
@@ -97,8 +100,8 @@ export function upgrade(text: string): Upgrade {
       ? (get("derp.update_frequency") ?? "3h")
       : 0;
 
-  // Alles unter tls entsteht in einem Stück, dort wo bisher das Erste davon
-  // stand. So bleibt es bei seinen Kommentaren.
+  // Everything under tls is created in one piece, where the first part of it
+  // used to be. That way it stays with its comments.
   const tls: [string, unknown][] = [];
   for (const { option, from, to } of RENAMED) {
     const value = get(from);
@@ -144,7 +147,7 @@ export function upgrade(text: string): Upgrade {
   return { text: next, ignored };
 }
 
-/** Tauscht nur den Namen aus. Wert, Kommentare und Einrückung bleiben. */
+/** Replaces only the name. Value, comments and indentation stay. */
 function rename(text: string, from: string, to: string): string {
   const doc = parse(text);
   const map = parent(from)

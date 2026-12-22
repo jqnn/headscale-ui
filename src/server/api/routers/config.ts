@@ -83,7 +83,7 @@ export const configRouter = createTRPCRouter({
     await setSetting("config.restartPending", false);
   }),
 
-  /** Wenn sich die Version nicht feststellen lässt, sagt sie der Admin. */
+  /** If the version cannot be determined, the admin provides it. */
   confirmUpgrade: adminProcedure.mutation(() =>
     setSetting("headscale.generation", "0.30"),
   ),

@@ -79,7 +79,7 @@ export const setupRouter = createTRPCRouter({
       );
     }),
 
-  /** Was die Oberfläche von allein herausfindet. */
+  /** What the interface finds out on its own. */
   probe: adminProcedure.query(async () => {
     const candidates = env.HEADSCALE_URL
       ? [env.HEADSCALE_URL]
@@ -90,7 +90,7 @@ export const setupRouter = createTRPCRouter({
         found = { url, version: await fetchVersion(url) };
         break;
       } catch {
-        // nächste Adresse versuchen
+        // try the next address
       }
     }
     const control = controller();
@@ -116,7 +116,7 @@ export const setupRouter = createTRPCRouter({
           message: ctx.i18n.t("errors.noAutoKey"),
         });
       const client = await connect(input.url, apiKey);
-      // Erst ein echter Zugriff zeigt, ob der Schlüssel gilt.
+      // Only a real request shows whether the key is valid.
       await client.users();
       await setSetting("headscale.url", input.url);
       await setSetting("headscale.apiKey", apiKey);

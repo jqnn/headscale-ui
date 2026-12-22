@@ -1,11 +1,14 @@
-/** Sprachen der Oberfläche. Eine neue braucht nur einen Eintrag und ihre Datei in `messages`. */
+/**
+ * Languages of the interface. A new one only needs an entry and its file in
+ * `messages`.
+ */
 export const LOCALES = ["de", "en"] as const;
 export type Locale = (typeof LOCALES)[number];
 
-/** Für alle, deren Browser keine der Sprachen nennt. */
+/** For everyone whose browser names none of the languages. */
 const FALLBACK: Locale = "en";
 
-/** Die Sprache des Browsers: die erste passende aus "Accept-Language". */
+/** The browser's language: the first match from "Accept-Language". */
 export function pickLocale(accepted: string | null): Locale {
   return (
     (accepted ?? "")

@@ -23,7 +23,7 @@ type Props = {
   onConfirm: () => Promise<unknown>;
 };
 
-/** Rückfrage vor Schritten, die sich nicht zurücknehmen lassen. */
+/** Confirmation before steps that cannot be undone. */
 export function Confirm({
   open,
   onOpenChange,
@@ -61,7 +61,7 @@ export function Confirm({
                 await props.onConfirm();
                 onOpenChange(false);
               } catch {
-                // Die Meldung zeigt schon die zentrale Fehlerbehandlung.
+                // The central error handling already shows the message.
               } finally {
                 setBusy(false);
               }

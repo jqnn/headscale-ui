@@ -31,8 +31,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker build -t headscale-ui .
-      # Schlägt nur bei Lücken fehl, für die es schon eine Lösung gibt. Fester
-      # Commit statt Tag, weil Tags dieser Action schon einmal manipuliert waren.
+      # Only fails on vulnerabilities that already have a fix. Pinned to a commit
+      # instead of a tag, because this action's tags have been tampered with before.
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: v0.77.0

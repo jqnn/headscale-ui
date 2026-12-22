@@ -3,7 +3,7 @@ import { expect, it } from "bun:test";
 import { de } from "~/test/setup";
 import { explainPolicyError } from "./errors";
 
-it("erklärt bekannte Ablehnungen und kürzt den Rest", () => {
+it("explains known rejections and shortens the rest", () => {
   expect(
     explainPolicyError(
       'setting policy: validating policy user references: multiple users found: token "mira@" found: [ 1: mira, 4: mira,  ]',

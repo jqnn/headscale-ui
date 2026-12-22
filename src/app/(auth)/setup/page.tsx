@@ -14,9 +14,9 @@ export default async function SetupPage() {
     isSetUp(),
     getConnection(),
   ]);
-  if (done && !viewer) redirect("/anmelden");
+  if (done && !viewer) redirect("/login");
   if (done && (connection !== null || viewer?.role !== "admin"))
-    redirect("/geraete");
+    redirect("/devices");
   return (
     <SetupForm step={done ? "connect" : "account"} dataDir={env.DATA_DIR} />
   );

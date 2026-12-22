@@ -11,7 +11,7 @@ export type Choice<T extends string> = {
   icon?: React.ReactNode;
 };
 
-/** Auswahl aus wenigen Möglichkeiten, die alle sichtbar sein sollen. */
+/** Choice between a few options that should all be visible. */
 export function ChoiceCards<T extends string>({
   label,
   value,

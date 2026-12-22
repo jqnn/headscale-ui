@@ -21,7 +21,7 @@ const flatten = (node: object, path = ""): [string, string][] =>
       : flatten(value as object, `${path}${key}.`),
   );
 
-/** Namen der Platzhalter und Auszeichnungen in einem Text. */
+/** Names of the placeholders and markup tags in a text. */
 const names = (nodes: MessageFormatElement[]): string[] =>
   nodes.flatMap((n) => {
     if (n.type === TYPE.literal || n.type === TYPE.pound) return [];
@@ -43,7 +43,7 @@ const literals = (nodes: MessageFormatElement[]): string[] =>
     return [];
   });
 
-describe("Texte", () => {
+describe("Messages", () => {
   const source = new Map(flatten(MESSAGES.de));
 
   it.each(locales)("%s hat dieselben Schlüssel, keiner ist leer", (locale) => {
@@ -60,7 +60,7 @@ describe("Texte", () => {
     expect(unknown).toEqual([]);
   });
 
-  // ICU ersetzt "#" nur direkt in einem plural, nicht in einem select darin.
+  // ICU only replaces "#" directly inside a plural, not in a select within it.
   it.each(locales)("%s hat kein # ohne Wirkung", (locale) => {
     const idle = flatten(MESSAGES[locale]).filter(([, text]) =>
       literals(parse(text)).some((literal) => literal.includes("#")),
@@ -75,7 +75,7 @@ describe("Texte", () => {
   });
 });
 
-it("zählt Geräte in der Überschrift", () => {
+it("counts devices in the heading", () => {
   const headline = (total: number, online: number) =>
     en.t("devices.headline", {
       total,
@@ -102,14 +102,14 @@ describe("pickLocale", () => {
   });
 });
 
-describe("Verlauf", () => {
+describe("History", () => {
   const event = (action: string, target: string, detail: string) => ({
     action,
     target,
     detail,
   });
 
-  it("zeigt Änderungen in der Sprache des Lesers", () => {
+  it("shows changes in the reader's language", () => {
     const stored = writeSummary({ upgraded: true, changes: ["log.level"] });
     expect(summaryText(stored, de)).toStartWith("Auf Headscale 0.30");
     expect(summaryText(stored, en)).toStartWith("Converted to Headscale 0.30");
@@ -119,7 +119,7 @@ describe("Verlauf", () => {
     );
   });
 
-  it("versteht Einträge von vor der Übersetzung", () => {
+  it("understands entries from before the translation", () => {
     expect(summaryText("config.yaml von Hand bearbeitet", en)).toBe(
       "config.yaml von Hand bearbeitet",
     );

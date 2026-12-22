@@ -124,7 +124,7 @@ function SshEditor({
     users.filter((u) => u !== "root" && u !== "autogroup:nonroot"),
   );
   const [confirm, setConfirm] = useState(rule?.action === "check");
-  // Ein Gerät mit Tag gehört niemandem, der sich im Browser anmelden könnte.
+  // A tagged device belongs to nobody who could sign in through the browser.
   const tagged = src.some((s) => /^(tag:|autogroup:tagged$)/.test(s));
   const check = confirm && !tagged;
   const all = [

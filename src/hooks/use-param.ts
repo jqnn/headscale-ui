@@ -4,8 +4,8 @@ import { useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 
 /**
- * Ein Wert in der Adresszeile, damit Links und "Zurück" funktionieren.
- * Läuft über die History, nicht über den Router: Der Server muss dafür nichts tun.
+ * A value in the address bar, so that links and "Back" work. Uses the History
+ * API instead of the router: the server has nothing to do for it.
  */
 export function useParam(name: string) {
   const value = useSearchParams().get(name);

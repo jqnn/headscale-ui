@@ -18,7 +18,7 @@ import {
 const v29 = readFileSync("src/test/fixtures/config-0.29.yaml", "utf8");
 const v30 = readFileSync("src/test/fixtures/config-0.30.yaml", "utf8");
 
-/** Zeilen, die sich unterscheiden. */
+/** Lines that differ. */
 const changed = (a: string, b: string) => {
   const [left, right] = [a.split("\n"), b.split("\n")];
   return {
@@ -27,20 +27,20 @@ const changed = (a: string, b: string) => {
   };
 };
 
-describe("Katalog", () => {
-  it("hat eindeutige Schlüssel", () => {
+describe("catalog", () => {
+  it("has unique keys", () => {
     expect(new Set(OPTIONS.map((o) => o.key)).size).toBe(OPTIONS.length);
   });
-  it("kennt jede Einstellung, die Headscale 0.30 ausgibt", () => {
-    // Der Abschnitt cli gehört zum Kommandozeilenprogramm, nicht zum Server.
+  it("knows every setting that Headscale 0.30 outputs", () => {
+    // The cli section belongs to the command line program, not to the server.
     expect(
       unknownKeys(v30, "0.30").filter((k) => !k.startsWith("cli.")),
     ).toEqual([]);
   });
-  it("kennt jede Einstellung aus dem Beispiel von 0.29", () => {
+  it("knows every setting from the 0.29 example", () => {
     expect(unknownKeys(v29, "0.29")).toEqual([]);
   });
-  it("nennt für 0.30 nur Pfade, die es dort gibt", () => {
+  it("only lists paths for 0.30 that exist there", () => {
     const values = readValues(v30, "0.30");
     const missing = optionsFor("0.30").filter((o) => !values[o.key]?.set);
     expect(missing.map((o) => o.key)).toEqual([]);
@@ -48,7 +48,7 @@ describe("Katalog", () => {
 });
 
 describe("readValues", () => {
-  it("liest umbenannte und umgedrehte Einstellungen", () => {
+  it("reads renamed and inverted settings", () => {
     const values = readValues(
       "disable_check_updates: true\noidc:\n  allowed_users: [a@b.de]\n",
       "0.29",
@@ -59,7 +59,7 @@ describe("readValues", () => {
       set: true,
     });
   });
-  it("nimmt die Voreinstellung der jeweiligen Version", () => {
+  it("uses the default of the respective version", () => {
     expect(
       readValues("", "0.29")["node.ephemeral.inactivity_timeout"]?.value,
     ).toBe("120s");
@@ -67,7 +67,7 @@ describe("readValues", () => {
       readValues("", "0.30")["node.ephemeral.inactivity_timeout"]?.value,
     ).toBe("30m");
   });
-  it("gibt Geheimnisse nie heraus", () => {
+  it("never reveals secrets", () => {
     const values = readValues(
       "oidc:\n  client_secret: streng-geheim\n",
       "0.29",
@@ -77,17 +77,17 @@ describe("readValues", () => {
 });
 
 describe("applyChanges", () => {
-  it("ändert nur die betroffene Zeile und behält alle Kommentare", () => {
+  it("changes only the affected line and keeps all comments", () => {
     const next = applyChanges(v29, "0.29", { "log.level": "debug" });
     expect(changed(v29, next)).toEqual({
       removed: ["  level: info"],
       added: ["  level: debug"],
     });
   });
-  it("lässt die Datei ohne Änderungen unberührt", () => {
+  it("leaves the file untouched when there are no changes", () => {
     expect(applyChanges(v29, "0.29", {})).toBe(v29);
   });
-  it("legt fehlende Abschnitte an", () => {
+  it("creates missing sections", () => {
     const next = applyChanges(v29, "0.29", {
       "oidc.issuer": "https://id.example.com",
       "oidc.allowed_emails": ["a@example.com"],
@@ -99,7 +99,7 @@ describe("applyChanges", () => {
     expect(next).toContain("allowed_users:");
     expect(values["oidc.pkce.enabled"]?.value).toBe(true);
   });
-  it("trennt Beispiele nicht von ihrem Eintrag", () => {
+  it("does not separate examples from their entry", () => {
     const text = "dns:\n  extra_records: []\n  # - name: a\n\nlog: {}\n";
     expect(
       applyChanges(text, "0.30", { "dns.certificates.enabled": true }),
@@ -107,7 +107,7 @@ describe("applyChanges", () => {
       "dns:\n  extra_records: []\n  # - name: a\n  certificates:\n    enabled: true\n\nlog: {}\n",
     );
   });
-  it("ändert Listen und Abschnitte, ohne Nachbarn anzufassen", () => {
+  it("changes lists and sections without touching their neighbors", () => {
     const next = applyChanges(v29, "0.29", {
       "dns.nameservers.global": ["9.9.9.9"],
       "dns.nameservers.split": { "firma.example": ["10.0.0.53"] },
@@ -131,7 +131,7 @@ describe("applyChanges", () => {
     expect(diff.removed.filter((l) => l.trim().startsWith("#"))).toEqual([]);
     expect(validate(next, "0.29", de)).toEqual([]);
   });
-  it("kommt mit Abschnitten in geschweiften Klammern zurecht", () => {
+  it("handles sections in curly braces", () => {
     const next = applyChanges(
       "noise: { private_key_path: /a }\nlog: {}\n",
       "0.30",
@@ -144,14 +144,14 @@ describe("applyChanges", () => {
       "noise: { private_key_path: /b }\nlog:\n  level: debug\n",
     );
   });
-  it("kommt mit leerem Abschnitt und fehlendem Zeilenende zurecht", () => {
+  it("handles an empty section and a missing newline at the end", () => {
     expect(
       applyChanges("server_url: http://x\noidc:", "0.30", {
         "oidc.client_id": "ui",
       }),
     ).toBe("server_url: http://x\noidc:\n  client_id: ui\n");
   });
-  it("schreibt auch eine Konfiguration im JSON-Format", () => {
+  it("also writes a configuration in JSON format", () => {
     const next = applyChanges('{"log": {"level": "info"}}', "0.30", {
       "log.format": "json",
     });
@@ -160,7 +160,7 @@ describe("applyChanges", () => {
       set: true,
     });
   });
-  it("entfernt Werte und leere Abschnitte", () => {
+  it("removes values and empty sections", () => {
     const next = applyChanges(
       "server_url: http://x\noidc:\n  pkce:\n    enabled: true\n",
       "0.30",
@@ -170,7 +170,7 @@ describe("applyChanges", () => {
     );
     expect(next).toBe("server_url: http://x\n");
   });
-  it("entfernt den ganzen Abschnitt oidc", () => {
+  it("removes the entire oidc section", () => {
     const next = applyChanges(
       "oidc:\n  issuer: a\n  expiry: 180d\nlog:\n  level: info\n",
       "0.29",
@@ -178,14 +178,14 @@ describe("applyChanges", () => {
     );
     expect(next).toBe("log:\n  level: info\n");
   });
-  it("dreht umgedrehte Werte beim Schreiben zurück", () => {
+  it("inverts inverted values back when writing", () => {
     expect(
       applyChanges("disable_check_updates: false\n", "0.29", {
         check_updates: false,
       }),
     ).toBe("disable_check_updates: true\n");
   });
-  it("füllt leere Klammern lesbar", () => {
+  it("fills empty braces in a readable way", () => {
     const next = applyChanges("dns:\n  nameservers:\n    split: {}\n", "0.30", {
       "dns.nameservers.split": { "firma.example": ["10.0.0.53"] },
     });
@@ -193,28 +193,28 @@ describe("applyChanges", () => {
       "dns:\n  nameservers:\n    split:\n      firma.example:\n        - 10.0.0.53\n",
     );
   });
-  it("schreibt Rechte als Text, nicht als Zahl", () => {
+  it("writes permissions as text, not as a number", () => {
     expect(applyChanges("", "0.30", { unix_socket_permission: "0700" })).toBe(
       'unix_socket_permission: "0700"\n',
     );
   });
-  it("behält ein unverändertes Geheimnis", () => {
+  it("keeps an unchanged secret", () => {
     const text = "oidc:\n  client_secret: geheim\n";
     expect(applyChanges(text, "0.30", { "oidc.client_secret": HIDDEN })).toBe(
       text,
     );
   });
-  it("lehnt unbekannte Einstellungen ab", () => {
+  it("rejects unknown settings", () => {
     expect(() =>
       applyChanges("", "0.29", { "dns.certificates.enabled": true }),
     ).toThrow();
   });
 });
 
-describe("Geheimnisse in der Textansicht", () => {
+describe("secrets in the text view", () => {
   const text =
     'oidc:\n  client_secret: "geheim" # nicht zeigen\ndns:\n  challenge:\n    provider:\n      name: hetzner\n      api_token: abc\n';
-  it("werden verdeckt und beim Speichern wieder eingesetzt", () => {
+  it("are masked and restored when saving", () => {
     const hidden = redact(text);
     expect(hidden).not.toContain('geheim"');
     expect(hidden).not.toContain("abc");
@@ -226,7 +226,7 @@ describe("Geheimnisse in der Textansicht", () => {
     expect(restoreSecrets(hidden, text)).toContain("geheim");
     expect(restoreSecrets(hidden, text)).toContain("api_token: abc");
   });
-  it("lassen sich im Text ersetzen", () => {
+  it("can be replaced in the text", () => {
     const edited = redact(text).replace(HIDDEN, "neu");
     expect(restoreSecrets(edited, text)).toContain('client_secret: "neu"');
   });
@@ -237,12 +237,12 @@ describe("validate", () => {
     validate(text, generation, de).map((e) => e.key);
   const base = "server_url: https://hs.example.com\n";
 
-  it("akzeptiert die Beispiele beider Versionen", () => {
-    // Das 0.30-Beispiel lässt server_url leer, die ist Pflicht.
+  it("accepts the examples of both versions", () => {
+    // The 0.30 example leaves server_url empty, but it is required.
     expect(errors(v29, "0.29")).toEqual([]);
     expect(errors(v30, "0.30")).toEqual(["server_url"]);
   });
-  it("prüft einzelne Werte", () => {
+  it("checks individual values", () => {
     expect(errors(base + "prefixes:\n  v4: 100.64.0.0\n")).toEqual([
       "prefixes.v4",
     ]);
@@ -254,7 +254,7 @@ describe("validate", () => {
       errors(base + "dns:\n  nameservers:\n    global: [quad9]\n"),
     ).toEqual(["dns.nameservers.global"]);
   });
-  it("prüft Zusammenhänge", () => {
+  it("checks dependencies between values", () => {
     expect(errors(base + "dns:\n  base_domain: example.com\n")).toEqual([
       "dns.base_domain",
     ]);
@@ -278,7 +278,7 @@ describe("validate", () => {
       ),
     ).toEqual(["dns.nameservers.global"]);
   });
-  it("meldet kaputtes YAML mit Zeile", () => {
+  it("reports broken YAML with its line", () => {
     expect(validate("a: [1\nb: 2", "0.30", de)[0]?.message).toMatch(/Zeile/);
   });
 });
@@ -286,11 +286,11 @@ describe("validate", () => {
 describe("blockingProblems", () => {
   const oidc =
     "server_url: https://hs.example.com\noidc:\n  issuer: https://id.example.com\n  client_id: hs\n";
-  it("lässt durch, was schon vorher fehlte und aus der Umgebung kommt", () => {
+  it("lets through what was already missing and comes from the environment", () => {
     const after = applyChanges(oidc, "0.30", { "log.level": "debug" });
     expect(blockingProblems(oidc, after, "0.30", de)).toEqual([]);
   });
-  it("hält neue Lücken und falsche Werte auf", () => {
+  it("stops new gaps and wrong values", () => {
     const empty = "server_url: https://hs.example.com\n";
     expect(blockingProblems(empty, oidc, "0.30", de)).toEqual([
       { key: "oidc.client_secret", message: "Das Client-Secret fehlt." },
@@ -302,10 +302,10 @@ describe("blockingProblems", () => {
   });
 });
 
-describe("DNS-Anbieter", () => {
+describe("DNS providers", () => {
   const text =
     "server_url: https://hs.example.com\ndns:\n  challenge:\n    provider:\n      name: rfc2136\n      server: ns1:53\n      key: geheim\n      neu: unbekannt\n";
-  it("verdeckt alles außer bekannten, harmlosen Angaben", () => {
+  it("masks everything except known, harmless fields", () => {
     expect(readValues(text, "0.30")["dns.challenge.provider"]?.value).toEqual({
       name: "rfc2136",
       server: "ns1:53",
@@ -313,7 +313,7 @@ describe("DNS-Anbieter", () => {
       neu: HIDDEN,
     });
   });
-  it("behält verdeckte Angaben beim Ändern der übrigen", () => {
+  it("keeps masked fields when the others change", () => {
     const next = applyChanges(text, "0.30", {
       "dns.challenge.provider": {
         name: "rfc2136",
@@ -324,7 +324,7 @@ describe("DNS-Anbieter", () => {
     expect(next).toContain("server: ns2:53");
     expect(next).toContain("key: geheim");
   });
-  it("nennt die fehlende Angabe", () => {
+  it("names the missing field", () => {
     expect(validate(text, "0.30", de)).toEqual([
       {
         key: "dns.challenge.provider",

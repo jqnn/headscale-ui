@@ -75,7 +75,7 @@ const reach = (policy: string, from: string) =>
   );
 
 describe("reachFrom", () => {
-  it("lässt ohne Regeln alles zu", () => {
+  it("allows everything without rules", () => {
     const all = {
       telefon: "*",
       "pc-theo": "*",
@@ -89,11 +89,11 @@ describe("reachFrom", () => {
     expect(reach('{"groups":{}}', "1")).toEqual(all);
   });
 
-  it("sperrt alles bei leerer Regelliste", () => {
+  it("blocks everything with an empty list of rules", () => {
     expect(reach('{"acls":[]}', "1")).toEqual({});
   });
 
-  it("löst Personen über Name und E-Mail auf", () => {
+  it("resolves people by name and email", () => {
     const p = (src: string) =>
       `{"acls":[{"action":"accept","src":["${src}"],"dst":["tag:server:22,443"]}]}`;
     expect(reach(p("mira@"), "1")).toEqual({ nas: "22,443", vps: "22,443" });
@@ -105,7 +105,7 @@ describe("reachFrom", () => {
     expect(reach(p("mira"), "1")).toEqual({});
   });
 
-  it("löst Gruppen auf und erlaubt Kommentare und Endkommas", () => {
+  it("resolves groups and allows comments and trailing commas", () => {
     expect(
       reach(
         `{
@@ -118,7 +118,7 @@ describe("reachFrom", () => {
     ).toEqual({ laptop: "80", telefon: "80" });
   });
 
-  it("begrenzt autogroup:self auf eigene Geräte", () => {
+  it("limits autogroup:self to own devices", () => {
     const p =
       '{"acls":[{"action":"accept","src":["autogroup:member"],"dst":["autogroup:self:*"]}]}';
     expect(reach(p, "1")).toEqual({ telefon: "*" });
@@ -126,7 +126,7 @@ describe("reachFrom", () => {
     expect(reach(p, "4")).toEqual({});
   });
 
-  it("zeigt Subnetze über Host-Namen und Adressbereiche", () => {
+  it("shows subnets through host names and address ranges", () => {
     expect(
       reach(
         '{"hosts":{"drucker":"192.168.178.40"},"acls":[{"action":"accept","src":["*"],"dst":["drucker:9100"]}]}',
@@ -141,7 +141,7 @@ describe("reachFrom", () => {
     ).toEqual({ "192.168.178.0/24": "*" });
   });
 
-  it("gibt das Internet nur über autogroup:internet frei", () => {
+  it("allows the internet only through autogroup:internet", () => {
     expect(
       reach(
         '{"acls":[{"action":"accept","src":["theo@"],"dst":["autogroup:internet:*"]}]}',
@@ -150,7 +150,7 @@ describe("reachFrom", () => {
     ).toEqual({ internet: "*" });
   });
 
-  it("versteht einzelne Adressen, auch IPv6", () => {
+  it("understands single addresses, including IPv6", () => {
     expect(
       reach(
         '{"acls":[{"action":"accept","src":["100.64.0.1"],"dst":["100.64.0.3:22"]}]}',
@@ -165,7 +165,7 @@ describe("reachFrom", () => {
     ).toEqual({ "pc-theo": "22" });
   });
 
-  it("wertet grants aus und fasst Ports mehrerer Regeln zusammen", () => {
+  it("evaluates grants and combines ports of several rules", () => {
     expect(
       reach(
         `{"grants":[
@@ -181,7 +181,7 @@ describe("reachFrom", () => {
     ).toEqual({});
   });
 
-  it("nennt die Regel, die den Zugriff erlaubt", () => {
+  it("names the rule that allows access", () => {
     const p =
       '{"acls":[{"action":"accept","src":["theo@"],"dst":["*:*"]},{"action":"accept","src":["mira@"],"dst":["tag:server:22"]}]}';
     expect(reachFrom(parsePolicy(p).policy, net, "1")[0]?.rules).toEqual([
@@ -191,7 +191,7 @@ describe("reachFrom", () => {
 });
 
 describe("compareReach", () => {
-  it("nennt gewonnene und verlorene Zugriffe", () => {
+  it("names gained and lost access", () => {
     const before = parsePolicy(
       '{"acls":[{"action":"accept","src":["theo@"],"dst":["tag:server:*"]}]}',
     ).policy;

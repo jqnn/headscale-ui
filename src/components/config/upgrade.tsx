@@ -14,9 +14,9 @@ import { useApply } from "./apply";
 import { useDraft } from "./draft";
 
 /**
- * Nach dem Update von 0.29: Headscale startet erst mit umgestellter Datei.
- * Bleibt immer eingebunden, damit ein Fehler beim Start noch zu sehen ist,
- * wenn der Hinweis selbst schon verschwunden ist.
+ * After updating from 0.29: Headscale only starts once the file is converted.
+ * Always stays mounted, so that an error during startup is still visible when
+ * the notice itself is already gone.
  */
 export function UpgradeNotice({ needed }: { needed: boolean }) {
   const i18n = useI18n();
@@ -71,7 +71,7 @@ export function UpgradeNotice({ needed }: { needed: boolean }) {
               ))}
             </ul>
             <Link
-              href="/einstellungen/datei"
+              href="/settings/file"
               className="font-medium underline underline-offset-4"
             >
               {t("config.editText")}
@@ -84,7 +84,7 @@ export function UpgradeNotice({ needed }: { needed: boolean }) {
   );
 }
 
-/** Lässt sich die Version nicht feststellen, hilft nur nachfragen. */
+/** If the version cannot be determined, asking is the only option. */
 export function UpgradeQuestion() {
   const { t } = useI18n();
   const { isAdmin } = useDraft();

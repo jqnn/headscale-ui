@@ -22,16 +22,16 @@ export interface HeadscaleClient {
   renameNode(id: string, name: string): Promise<void>;
   setTags(id: string, tags: string[]): Promise<void>;
   setRoutes(id: string, routes: string[]): Promise<void>;
-  /** null: läuft nie ab. "now": sofort abmelden. */
+  /** null: never expires. "now": log out immediately. */
   setExpiry(id: string, expiry: string | null): Promise<void>;
   deleteNode(id: string): Promise<void>;
-  /** Trägt ein wartendes Gerät für eine Person ein. */
+  /** Registers a waiting device for a person. */
   registerNode(
     authId: string,
     user: { id: string; name: string },
   ): Promise<string>;
   approveNode(id: string): Promise<void>;
-  /** false: Das Gerät nimmt keine Updates aus der Ferne an. */
+  /** false: the device does not accept remote updates. */
   updateNodeClient(id: string): Promise<boolean>;
 
   users(): Promise<HsUser[]>;
@@ -60,7 +60,7 @@ export interface HeadscaleClient {
   deleteOAuthClient(id: string): Promise<void>;
 
   policy(): Promise<HsPolicy>;
-  /** Wirft mit der Begründung von Headscale, wenn die Regeln ungültig sind. */
+  /** Throws with Headscale's reason if the rules are invalid. */
   checkPolicy(text: string): Promise<void>;
   setPolicy(text: string): Promise<void>;
 }

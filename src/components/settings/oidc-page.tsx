@@ -61,7 +61,7 @@ function Oidc() {
     if (next.fixed) draft.set("oidc.issuer", next.issuer);
     else if (IDENTITY_PROVIDERS.some((p) => p.fixed && p.issuer === issuer))
       draft.set("oidc.issuer", "");
-    // Nur beim ersten Einrichten vorbelegen, nie über vorhandene Werte hinweg.
+    // Only prefill during the first setup, never over existing values.
     if (!stored)
       draft.setMany({
         "oidc.pkce.enabled": next.pkce ? true : null,
@@ -149,7 +149,7 @@ function Oidc() {
                 </Notice>
               )}
               <OptionGroups
-                section="anmeldung"
+                section="oidc"
                 hide={["oidc.issuer", "oidc.client_id", "oidc.client_secret"]}
               />
             </>

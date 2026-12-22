@@ -2,7 +2,7 @@ import { Tag } from "lucide-react";
 
 import { cn } from "~/lib/utils";
 
-/** Feste Farbe je Name, damit man Personen überall wiedererkennt. */
+/** Fixed color per name, so people are recognizable everywhere. */
 const COLORS = [
   "bg-[#e4d3f3] text-[#4a2470] dark:bg-[#4b3363] dark:text-[#e6d3f7]",
   "bg-[#cfe5f5] text-[#134a70] dark:bg-[#23465e] dark:text-[#cde6f8]",

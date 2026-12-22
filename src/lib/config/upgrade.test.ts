@@ -10,7 +10,7 @@ import { needsUpgrade, upgrade } from "./upgrade";
 const v29 = readFileSync("src/test/fixtures/config-0.29.yaml", "utf8");
 const v30 = readFileSync("src/test/fixtures/config-0.30.yaml", "utf8");
 
-/** Alles, was die Umstellung sonst ergänzen würde. */
+/** Everything the conversion would otherwise add. */
 const REST = `node:
   ephemeral:
     inactivity_timeout: 30m
@@ -21,7 +21,7 @@ derp:
 const run = (text: string) => parse(upgrade(text).text) as unknown;
 
 describe("needsUpgrade", () => {
-  it("erkennt alte Dateien und lässt neue in Ruhe", () => {
+  it("recognizes old files and leaves new ones alone", () => {
     expect(needsUpgrade(v29)).toBe(true);
     expect(needsUpgrade(v30)).toBe(false);
     expect(needsUpgrade(upgrade(v29).text)).toBe(false);
@@ -30,13 +30,13 @@ describe("needsUpgrade", () => {
 });
 
 describe("upgrade", () => {
-  it("macht aus dem Beispiel von 0.29 eine Datei, die 0.30 kennt", () => {
+  it("turns the 0.29 example into a file that 0.30 knows", () => {
     const { text, ignored } = upgrade(v29);
     expect(unknownKeys(text, "0.30")).toEqual([]);
     expect(validate(text, "0.30", de)).toEqual(validate(v29, "0.29", de));
     expect(ignored).toEqual([]);
   });
-  it("behält jeden Wert und jeden Kommentar", () => {
+  it("keeps every value and every comment", () => {
     const { text } = upgrade(v29);
     const [before, after] = [readValues(v29, "0.29"), readValues(text, "0.30")];
     for (const [key, entry] of Object.entries(before))
@@ -46,12 +46,12 @@ describe("upgrade", () => {
       t.split("\n").filter((l) => l.trim().startsWith("#"));
     expect(comments(text)).toEqual(comments(v29));
   });
-  it("kehrt die Versionsprüfung um", () => {
+  it("inverts the version check", () => {
     expect(run(`disable_check_updates: true # Ruhe\n${REST}`)).toMatchObject({
       check_updates: false,
     });
   });
-  it("schaltet das Neuladen der Relays nur ein, wenn es vorher an war", () => {
+  it("only turns on reloading of relays if it was on before", () => {
     const derp = (lines: string) =>
       (run(`derp:\n  urls: []\n${lines}`) as { derp: unknown }).derp;
     expect(
@@ -61,7 +61,7 @@ describe("upgrade", () => {
       derp("  auto_update_enabled: false\n  update_frequency: 6h\n"),
     ).toEqual({ urls: [], refresh_interval: 0 });
   });
-  it("verweist auf die Datei mit dem Client-Secret", () => {
+  it("refers to the file with the client secret", () => {
     const { text } = upgrade(
       `oidc:\n  client_secret_path: /run/secret # von systemd\n  allowed_users: [a@b.de]\n${REST}`,
     );
@@ -71,7 +71,7 @@ describe("upgrade", () => {
       "file:/run/secret",
     );
   });
-  it("sammelt die Zertifikate unter tls", () => {
+  it("collects the certificates under tls", () => {
     expect(
       run(
         `tls_letsencrypt_hostname: hs.example.com\nacme_email: a@b.de\ntls_cert_path: ""\n${REST}`,
@@ -86,7 +86,7 @@ describe("upgrade", () => {
       },
     });
   });
-  it("hält fest, was 0.30 anders voreinstellt", () => {
+  it("records what 0.30 defaults to differently", () => {
     expect(
       run("grpc_listen_addr: :50443\nprefixes:\n  v4: 100.64.0.0/10\n"),
     ).toEqual({
@@ -95,7 +95,7 @@ describe("upgrade", () => {
       derp: { urls: [], refresh_interval: 0 },
     });
   });
-  it("entfernt, was nie gewirkt hat, und nennt es", () => {
+  it("removes what never had any effect, and names it", () => {
     const { text, ignored } = upgrade(
       `sever_url: x\nunix_socket_permission: 0770\n${REST}`,
     );
@@ -103,7 +103,7 @@ describe("upgrade", () => {
     expect(parse(text)).not.toHaveProperty("sever_url");
     expect(text).toContain('unix_socket_permission: "0770"');
   });
-  it("rührt schon umgestellte Einträge nicht an", () => {
+  it("does not touch entries that are already converted", () => {
     const text = `check_updates: true\ndisable_check_updates: true\ntls:\n  cert_path: /neu\ntls_cert_path: /alt\ntls_key_path: /k\ncli:\n  timeout: 5s\n${REST}`;
     expect(run(text)).toMatchObject({
       check_updates: true,

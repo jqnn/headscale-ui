@@ -10,7 +10,7 @@ describe("distinguish", () => {
     displayName,
     email,
   });
-  it("unterscheidet gleichnamige Personen, lässt andere unberührt", () => {
+  it("distinguishes people with the same name, leaves others untouched", () => {
     const users = [
       user("1", "mira"),
       user("2", "mira", "", "mira@heim.test"),
@@ -28,13 +28,13 @@ describe("distinguish", () => {
   });
 });
 
-describe("API-Schlüssel", () => {
-  it("löst die Maske von 0.29 und behält Bindestriche im Präfix", () => {
+describe("API keys", () => {
+  it("resolves the 0.29 mask and keeps hyphens in the prefix", () => {
     expect(barePrefix("hskey-api-M7Ed_ZxPcaI2-***")).toBe("M7Ed_ZxPcaI2");
     expect(barePrefix("hskey-api-M7Ed_ZxPcaI--***")).toBe("M7Ed_ZxPcaI-");
     expect(barePrefix("M7Ed_ZxPcaI2")).toBe("M7Ed_ZxPcaI2");
   });
-  it("erkennt den eigenen Schlüssel", () => {
+  it("recognizes its own key", () => {
     const key = "hskey-api-M7Ed_ZxPcaI2-geheim";
     expect(isOurs("hskey-api-M7Ed_ZxPcaI2-***", key)).toBe(true);
     expect(isOurs("hskey-api-ZyiphX7xSrzK-***", key)).toBe(false);

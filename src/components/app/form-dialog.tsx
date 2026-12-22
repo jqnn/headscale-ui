@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 
-/** Formular im Dialog: schließt sich, sobald das Speichern geklappt hat. */
+/** Form in a dialog: closes as soon as saving has succeeded. */
 export function FormDialog({
   open,
   onOpenChange,
@@ -51,7 +51,7 @@ export function FormDialog({
               await onSubmit();
               onOpenChange(false);
             } catch {
-              // Die Meldung zeigt schon die zentrale Fehlerbehandlung.
+              // The central error handling already shows the message.
             } finally {
               setBusy(false);
             }

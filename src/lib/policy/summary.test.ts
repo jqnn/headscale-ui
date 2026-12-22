@@ -50,8 +50,8 @@ const user = (id: string, name: string) => ({
 });
 const net = { nodes, users: [user("1", "mira"), user("2", "theo")] };
 
-describe("Zusammenfassung", () => {
-  it("fasst nach Person zusammen", () => {
+describe("summary", () => {
+  it("groups by person", () => {
     const after = {
       acls: [
         { action: "accept", src: ["mira@"], dst: ["mira@:*", "tag:server:*"] },
@@ -66,7 +66,7 @@ describe("Zusammenfassung", () => {
     expect(texts).toHaveLength(5);
   });
 
-  it("nennt Dienste und die Richtung", () => {
+  it("names services and the direction", () => {
     const before = { acls: [{ src: ["theo@"], dst: ["tag:server:*"] }] };
     const after = { acls: [{ src: ["theo@"], dst: ["tag:server:22"] }] };
     expect(summarize(compareReach(before, after, net), nodes, de)).toEqual([
@@ -78,8 +78,8 @@ describe("Zusammenfassung", () => {
   });
 });
 
-describe("Worte", () => {
-  it("erkennt bekannte Dienste", () => {
+describe("words", () => {
+  it("recognizes known services", () => {
     expect(portsText("22,80,443,8080", de)).toBe(
       "SSH, Webseiten und Port 8080",
     );
@@ -87,7 +87,7 @@ describe("Worte", () => {
     expect(portsText("*", de)).toBe("alle Dienste");
   });
 
-  it("sagt, wer ein Gerät erreicht", () => {
+  it("says who reaches a device", () => {
     const policy = {
       acls: [
         { src: ["mira@"], dst: ["tag:server:*"] },
@@ -103,8 +103,8 @@ describe("Worte", () => {
   });
 });
 
-describe("Verweise", () => {
-  it("benennt Personen nur als ganzen Eintrag um", () => {
+describe("references", () => {
+  it("renames people only as a whole entry", () => {
     expect(
       renameSelector(
         '["mira@", "samira@", "mira@:22", "mira@x.de"]',
@@ -114,7 +114,7 @@ describe("Verweise", () => {
     ).toBe('["m$1@", "samira@", "m$1@:22", "mira@x.de"]');
   });
 
-  it("findet benutzte Gruppen und Tags", () => {
+  it("finds used groups and tags", () => {
     const policy = {
       groups: { "group:a": ["mira@"], "group:b": ["theo@"] },
       tagOwners: { "tag:x": ["group:b"], "tag:y": [] },

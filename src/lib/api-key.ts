@@ -1,9 +1,12 @@
-/** Headscale 0.29 zeigt "hskey-api-<Präfix>-***", neuere Fassungen nur das Präfix. */
+/**
+ * Headscale 0.29 shows "hskey-api-<prefix>-***", newer versions only the
+ * prefix.
+ */
 export function barePrefix(shown: string): string {
   return shown.replace(/^hskey-api-/, "").replace(/-?\*+$/, "");
 }
 
-/** Ob ein gekürzt angezeigter Schlüssel der ist, den die Oberfläche benutzt. */
+/** Whether a key shown in shortened form is the one the interface uses. */
 export function isOurs(shown: string, key: string | undefined): boolean {
   const prefix = barePrefix(shown);
   return (

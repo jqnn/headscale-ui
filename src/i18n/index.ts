@@ -7,7 +7,7 @@ import type de from "./messages/de";
 
 export type Messages = typeof de;
 type Shape<T> = { [K in keyof T]: T[K] extends string ? string : Shape<T[K]> };
-/** Gleiche Schlüssel wie im Deutschen, eigene Texte. */
+/** Same keys as in German, with its own texts. */
 export type Translation = Shape<Messages>;
 
 type Translate = ReturnType<typeof useTranslations<never>>;
@@ -26,16 +26,15 @@ declare module "next-intl" {
 }
 
 /**
- * Texte und Schreibweisen einer Sprache. Hilfsfunktionen, die Text erzeugen,
- * bekommen das übergeben, damit sie im Browser und auf dem Server gleich
- * arbeiten.
+ * Texts and formats of one language. Helper functions that produce text are
+ * given this, so that they work the same in the browser and on the server.
  */
 export const createI18n = (t: Translate, locale: Locale) => ({
   t,
   locale,
-  /** Für Schlüssel aus Tabellen, zu denen keine Angaben gehören. */
+  /** For keys from tables that take no arguments. */
   text: (key: MessageKey): string => t(key as never),
-  /** Für Schlüssel, die erst zur Laufzeit feststehen. null: gibt es nicht. */
+  /** For keys that are only known at runtime. null: does not exist. */
   lookup: (key: string): string | null =>
     t.has(key as never) ? t(key as never) : null,
   ...formats(locale, t("common.justNow")),

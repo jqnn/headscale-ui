@@ -168,7 +168,7 @@ function JoinKeys() {
   );
 }
 
-/** Tage, die ein Schlüssel gilt. */
+/** Days for which a key is valid. */
 const DURATIONS = [
   { days: 1, label: "keys.oneDay" },
   { days: 7, label: "keys.oneWeek" },
@@ -420,7 +420,7 @@ function OAuthClients() {
   const list = Object.entries(scopes).map(([s, level]) =>
     level === "read" ? `${s}:read` : s,
   );
-  // Geräte, die ein Programm anlegt, gehören keiner Person.
+  // Devices created by a program do not belong to any person.
   const needsTags =
     scopes["devices:core"] === "write" || scopes.auth_keys === "write";
   return (
@@ -615,7 +615,7 @@ function SecretDialog({
   const { t } = useI18n();
   return (
     <Dialog open={secret !== null} onOpenChange={(open) => !open && onClose()}>
-      {/* Ein Klick daneben soll den Schlüssel nicht verschwinden lassen. */}
+      {/* A click outside should not make the key disappear. */}
       <DialogContent onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>{secret?.title}</DialogTitle>

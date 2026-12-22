@@ -21,7 +21,7 @@ export function useCopy() {
       try {
         await navigator.clipboard.writeText(text);
       } catch {
-        // Ohne HTTPS sperrt der Browser die Zwischenablage.
+        // Without HTTPS the browser blocks the clipboard.
         const field = document.createElement("textarea");
         field.value = text;
         field.style.position = "fixed";
@@ -67,7 +67,7 @@ export function CopyButton({
   );
 }
 
-/** Befehl oder Schlüssel zum Abschreiben, mit Kopierknopf. */
+/** Command or key to copy down, with a copy button. */
 export function CodeLine({ text, label }: { text: string; label: string }) {
   return (
     <div className="bg-muted flex items-start gap-2 rounded-xl p-2 pl-4">

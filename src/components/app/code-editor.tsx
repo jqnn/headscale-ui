@@ -4,7 +4,7 @@ import { useRef } from "react";
 
 import { cn } from "~/lib/utils";
 
-/** Textfeld mit Zeilennummern. Höhe wächst mit dem Inhalt. */
+/** Text field with line numbers. Its height grows with the content. */
 export function CodeEditor({
   label,
   value,
@@ -28,7 +28,7 @@ export function CodeEditor({
         "bg-muted focus-within:border-ring focus-within:ring-ring/50 max-h-[65vh] overflow-auto rounded-xl border font-mono text-[0.8125rem] leading-6 focus-within:ring-3",
       )}
     >
-      {/* Eigene Ebene: sonst staucht die Höchsthöhe das Feld, und es rollt ohne Nummern. */}
+      {/* Separate layer: otherwise the maximum height squashes the field, and it scrolls without its numbers. */}
       <div className="flex min-w-full">
         <ol
           aria-hidden
@@ -60,7 +60,8 @@ export function CodeEditor({
           className="placeholder:text-muted-foreground field-sizing-content min-w-0 flex-1 resize-none overflow-hidden bg-transparent py-3 pr-4 outline-none"
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
-            // Tab rückt ein. Escape gibt den Fokus frei, sonst säße man fest.
+            // Tab indents. Escape releases the focus, otherwise you would be
+            // stuck.
             if (e.key === "Escape") return field.current?.blur();
             if (e.key !== "Tab" || e.shiftKey || readOnly) return;
             e.preventDefault();

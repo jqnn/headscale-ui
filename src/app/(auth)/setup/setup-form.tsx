@@ -150,7 +150,7 @@ function ConnectForm({ probe }: { probe: RouterOutputs["setup"]["probe"] }) {
   const connect = api.setup.connect.useMutation({
     meta: { quiet: true },
     onSuccess: () => {
-      router.push("/geraete");
+      router.push("/devices");
       router.refresh();
     },
   });
