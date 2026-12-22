@@ -97,7 +97,7 @@ bun run dev      # http://localhost:3000
 bun run check    # ESLint, TypeScript und Tests
 ```
 
-Ein Tag veröffentlicht das Docker-Image für `amd64` und `arm64` als `ghcr.io/jqnn/headscale-ui:0.1.0` und `:latest`. Vorabversionen wie `v0.2.0-beta.1` lassen `latest` unverändert. Der unveröffentlichte Stand von `main` erscheint jede Nacht als `:nightly`, sofern sich etwas geändert hat.
+Ein Tag veröffentlicht das Docker-Image für `amd64` und `arm64` als `ghcr.io/jqnn/headscale-ui:0.1.0` und `:latest`. Vorabversionen wie `v0.2.0-beta.1` lassen `latest` unverändert. Der unveröffentlichte Stand von `main` erscheint alle 4 Stunden ab 0 Uhr als `:nightly`, sofern sich etwas geändert hat.
 
 ```sh
 git tag v0.1.0 && git push origin v0.1.0
