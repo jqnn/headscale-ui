@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+
+import { de } from "~/test/setup";
 import { describe, expect, it } from "bun:test";
 
 import { OPTIONS, optionsFor } from "./catalog";
@@ -127,7 +129,7 @@ describe("applyChanges", () => {
       "extra_records: []",
     ]);
     expect(diff.removed.filter((l) => l.trim().startsWith("#"))).toEqual([]);
-    expect(validate(next, "0.29")).toEqual([]);
+    expect(validate(next, "0.29", de)).toEqual([]);
   });
   it("kommt mit Abschnitten in geschweiften Klammern zurecht", () => {
     const next = applyChanges(
@@ -232,7 +234,7 @@ describe("Geheimnisse in der Textansicht", () => {
 
 describe("validate", () => {
   const errors = (text: string, generation: "0.29" | "0.30" = "0.30") =>
-    validate(text, generation).map((e) => e.key);
+    validate(text, generation, de).map((e) => e.key);
   const base = "server_url: https://hs.example.com\n";
 
   it("akzeptiert die Beispiele beider Versionen", () => {
@@ -277,7 +279,7 @@ describe("validate", () => {
     ).toEqual(["dns.nameservers.global"]);
   });
   it("meldet kaputtes YAML mit Zeile", () => {
-    expect(validate("a: [1\nb: 2", "0.30")[0]?.message).toMatch(/Zeile/);
+    expect(validate("a: [1\nb: 2", "0.30", de)[0]?.message).toMatch(/Zeile/);
   });
 });
 
@@ -286,16 +288,16 @@ describe("blockingProblems", () => {
     "server_url: https://hs.example.com\noidc:\n  issuer: https://id.example.com\n  client_id: hs\n";
   it("lässt durch, was schon vorher fehlte und aus der Umgebung kommt", () => {
     const after = applyChanges(oidc, "0.30", { "log.level": "debug" });
-    expect(blockingProblems(oidc, after, "0.30")).toEqual([]);
+    expect(blockingProblems(oidc, after, "0.30", de)).toEqual([]);
   });
   it("hält neue Lücken und falsche Werte auf", () => {
     const empty = "server_url: https://hs.example.com\n";
-    expect(blockingProblems(empty, oidc, "0.30")).toEqual([
+    expect(blockingProblems(empty, oidc, "0.30", de)).toEqual([
       { key: "oidc.client_secret", message: "Das Client-Secret fehlt." },
     ]);
     const wrong = "server_url: https://hs.example.com\nlog:\n  level: laut\n";
     expect(
-      blockingProblems(wrong, wrong + "check_updates: true\n", "0.30"),
+      blockingProblems(wrong, wrong + "check_updates: true\n", "0.30", de),
     ).toHaveLength(1);
   });
 });
@@ -323,7 +325,7 @@ describe("DNS-Anbieter", () => {
     expect(next).toContain("key: geheim");
   });
   it("nennt die fehlende Angabe", () => {
-    expect(validate(text, "0.30")).toEqual([
+    expect(validate(text, "0.30", de)).toEqual([
       {
         key: "dns.challenge.provider",
         message: "Die Angabe „Name des TSIG-Schlüssels“ fehlt.",

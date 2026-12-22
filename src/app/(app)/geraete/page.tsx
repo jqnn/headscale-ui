@@ -1,8 +1,7 @@
-import type { Metadata } from "next";
-
+import { titled } from "~/i18n/server";
 import { Devices } from "~/components/nodes/devices";
 
-export const metadata: Metadata = { title: "Geräte" };
+export const generateMetadata = titled("nav.devices");
 
 export default function Page() {
   return <Devices />;

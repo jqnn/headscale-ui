@@ -1,3 +1,4 @@
+import type { I18n } from "~/i18n";
 import type { HsNode, HsUserRef } from "~/lib/headscale-types";
 import { isExitRoute } from "~/lib/ip";
 
@@ -40,7 +41,7 @@ export type NodeGroup = {
 };
 
 /** Geräte mit Tags zuerst nach Tag, dann alle anderen nach Person. */
-export function groupNodes(nodes: HsNode[]): NodeGroup[] {
+export function groupNodes(nodes: HsNode[], { t, byName }: I18n): NodeGroup[] {
   const groups = new Map<string, NodeGroup>();
   for (const node of nodes) {
     const tag = node.tags[0];
@@ -48,13 +49,11 @@ export function groupNodes(nodes: HsNode[]): NodeGroup[] {
       ? ([tag, tagName(tag), "tag"] as const)
       : node.owner
         ? ([node.owner.id, personName(node.owner), "person"] as const)
-        : (["-", "Ohne Besitzer", "tag"] as const);
+        : (["-", t("common.ownerless"), "tag"] as const);
     const group = groups.get(id) ?? { id, title, kind, nodes: [] };
     group.nodes.push(node);
     groups.set(id, group);
   }
-  const byName = (a: string, b: string) =>
-    a.localeCompare(b, "de", { numeric: true });
   for (const group of groups.values())
     group.nodes.sort((a, b) => byName(a.name, b.name));
   return [...groups.values()].sort(

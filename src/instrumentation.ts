@@ -4,6 +4,6 @@ export async function register() {
   const { setupCode } = await import("~/server/secrets");
   if (!(await isSetUp().catch(() => true)))
     console.log(
-      `\n  Einrichtungscode für die Headscale-Oberfläche: ${setupCode()}\n`,
+      `\n  Setup code for the Headscale UI (Einrichtungscode): ${setupCode()}\n`,
     );
 }

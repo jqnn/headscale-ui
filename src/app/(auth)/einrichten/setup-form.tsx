@@ -4,6 +4,7 @@ import { Check, Loader2, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { useI18n } from "~/i18n";
 import { Notice } from "~/components/app/page";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -25,6 +26,7 @@ export function SetupForm({
 }
 
 function AccountStep({ dataDir }: { dataDir: string }) {
+  const { t } = useI18n();
   const router = useRouter();
   const [form, setForm] = useState({ code: "", username: "", password: "" });
   const create = api.setup.createAdmin.useMutation({
@@ -48,18 +50,18 @@ function AccountStep({ dataDir }: { dataDir: string }) {
       }}
     >
       <div>
-        <p className="text-muted-foreground text-sm">Schritt 1 von 2</p>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Lege dein Konto an
-        </h1>
-        <p className="text-muted-foreground mt-1">
-          Mit diesem Konto verwaltest du Headscale.
+        <p className="text-muted-foreground text-sm">
+          {t("setup.step", { step: 1 })}
         </p>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {t("setup.accountTitle")}
+        </h1>
+        <p className="text-muted-foreground mt-1">{t("setup.accountText")}</p>
       </div>
       {create.error && <Notice tone="error">{create.error.message}</Notice>}
       <div className="space-y-1.5">
         <label htmlFor="code" className="font-medium">
-          Einrichtungscode
+          {t("setup.code")}
         </label>
         <Input
           {...field("code")}
@@ -68,16 +70,17 @@ function AccountStep({ dataDir }: { dataDir: string }) {
           autoFocus
         />
         <p className="text-muted-foreground text-sm">
-          Er steht im Protokoll dieser Oberfläche und in der Datei{" "}
-          <code className="font-mono text-[0.8125rem]">
-            {dataDir}/setup-code
-          </code>
-          .
+          {t.rich("setup.codeHelp", {
+            path: `${dataDir}/setup-code`,
+            code: (c) => (
+              <code className="font-mono text-[0.8125rem]">{c}</code>
+            ),
+          })}
         </p>
       </div>
       <div className="space-y-1.5">
         <label htmlFor="username" className="font-medium">
-          Benutzername
+          {t("common.username")}
         </label>
         <Input
           {...field("username")}
@@ -87,7 +90,7 @@ function AccountStep({ dataDir }: { dataDir: string }) {
       </div>
       <div className="space-y-1.5">
         <label htmlFor="password" className="font-medium">
-          Passwort
+          {t("common.password")}
         </label>
         <Input
           {...field("password")}
@@ -95,7 +98,9 @@ function AccountStep({ dataDir }: { dataDir: string }) {
           autoComplete="new-password"
           minLength={10}
         />
-        <p className="text-muted-foreground text-sm">Mindestens 10 Zeichen.</p>
+        <p className="text-muted-foreground text-sm">
+          {t("common.passwordHint")}
+        </p>
       </div>
       <Button
         size="lg"
@@ -103,20 +108,23 @@ function AccountStep({ dataDir }: { dataDir: string }) {
         disabled={create.isPending || create.isSuccess}
       >
         {create.isPending && <Loader2 className="animate-spin" />}
-        Konto anlegen
+        {t("setup.createAccount")}
       </Button>
     </form>
   );
 }
 
 function ConnectStep() {
+  const { t } = useI18n();
   const probe = api.setup.probe.useQuery();
   return (
     <div className="space-y-5">
       <div>
-        <p className="text-muted-foreground text-sm">Schritt 2 von 2</p>
+        <p className="text-muted-foreground text-sm">
+          {t("setup.step", { step: 2 })}
+        </p>
         <h1 className="text-2xl font-semibold tracking-tight">
-          Verbinde Headscale
+          {t("setup.connectTitle")}
         </h1>
       </div>
       {probe.data ? (
@@ -124,7 +132,7 @@ function ConnectStep() {
       ) : probe.error ? (
         <Notice tone="error">{probe.error.message}</Notice>
       ) : (
-        <div className="space-y-3" aria-label="Suche nach Headscale">
+        <div className="space-y-3" aria-label={t("setup.searching")}>
           <Skeleton className="h-10" />
           <Skeleton className="h-24" />
         </div>
@@ -134,6 +142,7 @@ function ConnectStep() {
 }
 
 function ConnectForm({ probe }: { probe: RouterOutputs["setup"]["probe"] }) {
+  const { t } = useI18n();
   const router = useRouter();
   const [url, setUrl] = useState(probe.found?.url ?? "");
   const [apiKey, setApiKey] = useState("");
@@ -157,7 +166,7 @@ function ConnectForm({ probe }: { probe: RouterOutputs["setup"]["probe"] }) {
       {connect.error && <Notice tone="error">{connect.error.message}</Notice>}
       <div className="space-y-1.5">
         <label htmlFor="url" className="font-medium">
-          Adresse von Headscale
+          {t("setup.url")}
         </label>
         <Input
           id="url"
@@ -170,7 +179,9 @@ function ConnectForm({ probe }: { probe: RouterOutputs["setup"]["probe"] }) {
         />
         {url === probe.found?.url && (
           <p className="text-success text-sm">
-            Headscale {probe.found.version.replace(/^v/, "")} gefunden.
+            {t("setup.found", {
+              version: probe.found.version.replace(/^v/, ""),
+            })}
           </p>
         )}
       </div>
@@ -178,7 +189,7 @@ function ConnectForm({ probe }: { probe: RouterOutputs["setup"]["probe"] }) {
       {manual ? (
         <div className="space-y-1.5">
           <label htmlFor="apiKey" className="font-medium">
-            API-Schlüssel
+            {t("accounts.apiKey")}
           </label>
           <Input
             id="apiKey"
@@ -189,42 +200,41 @@ function ConnectForm({ probe }: { probe: RouterOutputs["setup"]["probe"] }) {
             onChange={(e) => setApiKey(e.target.value)}
           />
           <p className="text-muted-foreground text-sm">
-            Erstelle ihn auf dem Server mit{" "}
-            <code className="font-mono text-[0.8125rem]">
-              headscale apikeys create --expiration 365d
-            </code>{" "}
-            (ab 0.30:{" "}
-            <code className="font-mono text-[0.8125rem]">
-              headscale api keys create -e 365d
-            </code>
-            ).
+            {t.rich("setup.keyHelp", {
+              code: (c) => (
+                <code className="font-mono text-[0.8125rem]">{c}</code>
+              ),
+            })}
           </p>
         </div>
       ) : (
         <p className="text-muted-foreground">
-          Den API-Schlüssel erstellt die Oberfläche selbst.{" "}
-          <button
-            type="button"
-            className="text-foreground underline underline-offset-4"
-            onClick={() => setManual(true)}
-          >
-            Eigenen eintragen
-          </button>
+          {t.rich("setup.keyAuto", {
+            button: (c) => (
+              <button
+                type="button"
+                className="text-foreground underline underline-offset-4"
+                onClick={() => setManual(true)}
+              >
+                {c}
+              </button>
+            ),
+          })}
         </p>
       )}
 
       <ul className="space-y-2 border-t pt-4">
         <Finding ok={probe.config.state === "ok"}>
           {probe.config.state === "ok"
-            ? "Die config.yaml lässt sich bearbeiten."
+            ? t("setup.configOk")
             : probe.config.state === "readonly"
-              ? "Die config.yaml ist nur lesbar. Einstellungen kannst du ansehen, aber nicht ändern."
-              : `Unter ${probe.config.path} liegt keine config.yaml. DNS, Anmeldung und andere Einstellungen bleiben gesperrt.`}
+              ? t("setup.configReadonly")
+              : t("setup.configMissing", { path: probe.config.path })}
         </Finding>
         <Finding ok={probe.control !== "none"}>
           {probe.control !== "none"
-            ? "Headscale lässt sich von hier neu starten."
-            : "Neustarts sind nicht eingerichtet. Nach Änderungen startest du Headscale selbst neu."}
+            ? t("setup.restartOk")
+            : t("setup.restartMissing")}
         </Finding>
       </ul>
 
@@ -234,7 +244,7 @@ function ConnectForm({ probe }: { probe: RouterOutputs["setup"]["probe"] }) {
         disabled={connect.isPending || connect.isSuccess}
       >
         {connect.isPending && <Loader2 className="animate-spin" />}
-        Verbinden
+        {t("setup.connect")}
       </Button>
     </form>
   );

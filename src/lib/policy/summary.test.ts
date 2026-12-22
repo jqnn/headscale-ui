@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
+import { de } from "~/test/setup";
 import type { HsNode } from "~/lib/headscale-types";
 import { portsText, visitorsOf, visitorsText } from "./describe";
 import { compareReach } from "./evaluate";
@@ -56,7 +57,7 @@ describe("Zusammenfassung", () => {
         { action: "accept", src: ["mira@"], dst: ["mira@:*", "tag:server:*"] },
       ],
     };
-    const texts = summarize(compareReach({}, after, net), nodes).map(
+    const texts = summarize(compareReach({}, after, net), nodes, de).map(
       (l) => l.text,
     );
     expect(texts).toContain("Alle Geräte von mira erreichen pc nicht mehr");
@@ -68,10 +69,10 @@ describe("Zusammenfassung", () => {
   it("nennt Dienste und die Richtung", () => {
     const before = { acls: [{ src: ["theo@"], dst: ["tag:server:*"] }] };
     const after = { acls: [{ src: ["theo@"], dst: ["tag:server:22"] }] };
-    expect(summarize(compareReach(before, after, net), nodes)).toEqual([
+    expect(summarize(compareReach(before, after, net), nodes, de)).toEqual([
       { text: "pc erreicht nas nur noch über SSH", gained: false },
     ]);
-    expect(summarize(compareReach(after, before, net), nodes)).toEqual([
+    expect(summarize(compareReach(after, before, net), nodes, de)).toEqual([
       { text: "pc erreicht nas jetzt über alle Dienste", gained: true },
     ]);
   });
@@ -79,9 +80,11 @@ describe("Zusammenfassung", () => {
 
 describe("Worte", () => {
   it("erkennt bekannte Dienste", () => {
-    expect(portsText("22,80,443,8080")).toBe("SSH, Webseiten und Port 8080");
-    expect(portsText("80")).toBe("Port 80");
-    expect(portsText("*")).toBe("alle Dienste");
+    expect(portsText("22,80,443,8080", de)).toBe(
+      "SSH, Webseiten und Port 8080",
+    );
+    expect(portsText("80", de)).toBe("Port 80");
+    expect(portsText("*", de)).toBe("alle Dienste");
   });
 
   it("sagt, wer ein Gerät erreicht", () => {
@@ -91,10 +94,12 @@ describe("Worte", () => {
         { src: ["theo@"], dst: ["tag:server:443,80"] },
       ],
     };
-    expect(visitorsText(visitorsOf(policy, net, "4"))).toBe(
+    expect(visitorsText(visitorsOf(policy, net, "4", de), de)).toBe(
       "mira: alle Dienste. theo: Webseiten.",
     );
-    expect(visitorsText(visitorsOf({ acls: [] }, net, "4"))).toMatch(/Niemand/);
+    expect(visitorsText(visitorsOf({ acls: [] }, net, "4", de), de)).toMatch(
+      /Niemand/,
+    );
   });
 });
 

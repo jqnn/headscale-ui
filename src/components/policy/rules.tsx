@@ -3,7 +3,9 @@
 import { Plus } from "lucide-react";
 import { Fragment, useState } from "react";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
+import { capital } from "~/lib/format";
 import { portsText } from "~/lib/policy/describe";
 import { listRules, setAt, type Rule } from "~/lib/policy/model";
 import { FormDialog } from "../app/form-dialog";
@@ -15,8 +17,8 @@ import { usePolicy } from "./use-policy";
 const TEMPLATES = [
   {
     id: "home",
-    title: "Eigene Geräte und gemeinsame Server",
-    text: "Jede Person erreicht ihre eigenen Geräte und alle Geräte mit Tag. Fremde Laptops und Telefone bleiben gesperrt. Exit-Nodes stehen allen offen.",
+    title: "rules.templates.home",
+    text: "rules.templates.homeText",
     rules: [
       {
         action: "accept",
@@ -32,8 +34,8 @@ const TEMPLATES = [
   },
   {
     id: "strict",
-    title: "Nur eigene Geräte",
-    text: "Jede Person erreicht nur, was ihr selbst gehört. Alles andere gibst du danach einzeln frei.",
+    title: "rules.templates.strict",
+    text: "rules.templates.strictText",
     rules: [
       {
         action: "accept",
@@ -51,6 +53,7 @@ export function Rules({
   editable: boolean;
   onText: () => void;
 }) {
+  const { t } = useI18n();
   const { policy, text, commit } = usePolicy();
   const [editing, setEditing] = useState<Rule | "new" | null>(null);
   const [template, setTemplate] = useState<(typeof TEMPLATES)[number] | null>(
@@ -65,15 +68,15 @@ export function Rules({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="max-w-[60ch] flex-1 basis-72">
           {open
-            ? "Zurzeit dürfen sich alle Geräte gegenseitig erreichen. Sobald es eine Regel gibt, ist alles andere gesperrt."
+            ? t("rules.open")
             : rules.length
-              ? "Erlaubt ist nur, was hier steht. Alles andere ist gesperrt."
-              : "Zurzeit ist jeder Zugriff gesperrt, weil es keine Regel gibt."}
+              ? t("rules.closed")
+              : t("rules.locked")}
         </p>
         {editable && (
           <Button onClick={() => setEditing("new")}>
             <Plus />
-            Zugriff erlauben
+            {t("rules.allow")}
           </Button>
         )}
       </div>
@@ -98,21 +101,21 @@ export function Rules({
       {editable && rules.length === 0 && (
         <section className="mt-8">
           <h2 className="text-[1.0625rem] font-semibold">
-            Oder fang mit einer Vorlage an
+            {t("rules.orTemplate")}
           </h2>
           <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-            {TEMPLATES.map((t) => (
-              <li key={t.id} className="flex flex-col rounded-xl border p-5">
-                <h3 className="font-semibold">{t.title}</h3>
+            {TEMPLATES.map((item) => (
+              <li key={item.id} className="flex flex-col rounded-xl border p-5">
+                <h3 className="font-semibold">{t(item.title)}</h3>
                 <p className="text-muted-foreground mt-1 mb-4 flex-1">
-                  {t.text}
+                  {t(item.text)}
                 </p>
                 <Button
                   variant="outline"
                   className="self-start"
-                  onClick={() => setTemplate(t)}
+                  onClick={() => setTemplate(item)}
                 >
-                  Verwenden
+                  {t("rules.use")}
                 </Button>
               </li>
             ))}
@@ -130,11 +133,11 @@ export function Rules({
         <FormDialog
           open
           onOpenChange={() => setTemplate(null)}
-          title={template.title}
-          description={template.text}
-          submit="Verwenden"
+          title={t(template.title)}
+          description={t(template.text)}
+          submit={t("rules.use")}
           className="sm:max-w-xl"
-          onSubmit={() => commit(templated, "Die Regeln gelten ab sofort.")}
+          onSubmit={() => commit(templated, t("rules.active"))}
         >
           <Effect next={templated} />
         </FormDialog>
@@ -153,30 +156,39 @@ export function Names({
   selectors: string[];
   side: "src" | "dst";
 }) {
+  const { t, listParts } = useI18n();
   const words = useSelectorText(side);
-  return selectors.map((selector, i) => (
-    <Fragment key={selector}>
-      {i > 0 && (i === selectors.length - 1 ? " und " : ", ")}
-      {selector.startsWith("tag:")
-        ? "Geräte mit Tag "
-        : selector.startsWith("group:") && "Gruppe "}
-      <strong className="font-semibold">{words(selector)}</strong>
-    </Fragment>
-  ));
+  return listParts(selectors).map(({ type, value }, i) => {
+    if (type === "literal") return value;
+    const prefix = value.startsWith("tag:")
+      ? t("rules.taggedPrefix")
+      : value.startsWith("group:")
+        ? t("rules.groupPrefix")
+        : "";
+    return (
+      <Fragment key={value}>
+        {/* Wer etwas darf, steht am Satzanfang. */}
+        {i === 0 && side === "src" ? capital(prefix) : prefix}
+        {prefix && " "}
+        <strong className="font-semibold">{words(value)}</strong>
+      </Fragment>
+    );
+  });
 }
 
 function Sentence({ rule }: { rule: Rule }) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const words = useSelectorText("dst");
   const ports = [...new Set(rule.dst.map((d) => d.ports))];
   const uniform = ports.length === 1;
   const services = rule.simple
     ? uniform
-      ? portsText(ports[0]!)
+      ? portsText(ports[0]!, i18n)
       : rule.dst
-          .map((d) => `${words(d.target)}: ${portsText(d.ports)}`)
+          .map((d) => `${words(d.target)}: ${portsText(d.ports, i18n)}`)
           .join(", ")
-    : "Mit besonderen Angaben, die du im Text bearbeitest";
-  const line = services.charAt(0).toUpperCase() + services.slice(1);
+    : t("rules.special");
   return (
     <span className="flex items-start gap-3">
       <span className="grid size-6 shrink-0 place-items-center">
@@ -184,17 +196,21 @@ function Sentence({ rule }: { rule: Rule }) {
       </span>
       <span className="min-w-0">
         <span className="block">
-          <Names selectors={rule.src} side="src" />{" "}
-          {isMany(rule.src) ? "dürfen" : "darf"} auf{" "}
-          <Names
-            selectors={[...new Set(rule.dst.map((d) => d.target))]}
-            side="dst"
-          />{" "}
-          zugreifen
+          {t.rich("rules.sentence", {
+            many: String(isMany(rule.src)),
+            src: () => <Names selectors={rule.src} side="src" />,
+            dst: () => (
+              <Names
+                selectors={[...new Set(rule.dst.map((d) => d.target))]}
+                side="dst"
+              />
+            ),
+          })}
         </span>
         <span className="text-muted-foreground block text-sm">
-          {line}
-          {rule.proto && `, nur ${rule.proto.toUpperCase()}`}
+          {capital(services)}
+          {rule.proto &&
+            t("rules.onlyProto", { proto: rule.proto.toUpperCase() })}
         </span>
       </span>
     </span>

@@ -43,18 +43,19 @@ export type Policy = {
   [key: string]: unknown;
 };
 
-export type PolicyError = { message: string; line: number; column: number };
+/** `code` steht in den Texten unter `policyErrors.syntax`. */
+export type PolicyError = { code: SyntaxCode; line: number; column: number };
 
-const ERRORS: Record<string, string> = {
-  InvalidSymbol: "Unbekanntes Zeichen",
-  PropertyNameExpected: "Hier fehlt ein Name in Anführungszeichen",
-  ValueExpected: "Hier fehlt ein Wert",
-  ColonExpected: "Hier fehlt ein Doppelpunkt",
-  CommaExpected: "Hier fehlt ein Komma",
-  CloseBraceExpected: "Hier fehlt eine schließende Klammer }",
-  CloseBracketExpected: "Hier fehlt eine schließende Klammer ]",
-  EndOfFileExpected: "Nach dem Ende steht noch Text",
-};
+const CODES = [
+  "PropertyNameExpected",
+  "ValueExpected",
+  "ColonExpected",
+  "CommaExpected",
+  "CloseBraceExpected",
+  "CloseBracketExpected",
+  "EndOfFileExpected",
+] as const;
+type SyntaxCode = (typeof CODES)[number] | "InvalidSymbol" | "NotAnObject";
 
 export function parsePolicy(text: string): {
   policy: Policy;
@@ -72,7 +73,7 @@ export function parsePolicy(text: string): {
     return {
       policy: isObject(value) ? value : {},
       error: {
-        message: ERRORS[code] ?? code,
+        code: CODES.find((c) => c === code) ?? "InvalidSymbol",
         line: before.length,
         column: before.at(-1)!.length + 1,
       },
@@ -82,7 +83,7 @@ export function parsePolicy(text: string): {
     return {
       policy: {},
       error: {
-        message: "Die Regeln müssen mit { beginnen",
+        code: "NotAnObject",
         line: 1,
         column: 1,
       },

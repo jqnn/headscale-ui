@@ -3,6 +3,8 @@
 import { ChevronsUpDown, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 
+import { useI18n } from "~/i18n";
+import { capital } from "~/lib/format";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import {
@@ -34,6 +36,7 @@ export function RuleEditor({
   rule: Rule | null;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const { text, commit } = usePolicy();
   const [src, setSrc] = useState(rule?.src ?? []);
   const [dst, setDst] = useState<Destination[]>(
@@ -55,25 +58,25 @@ export function RuleEditor({
       open
       onOpenChange={onClose}
       className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl"
-      title={rule ? "Regel ändern" : "Zugriff erlauben"}
-      submit={rule ? "Speichern" : "Erlauben"}
+      title={rule ? t("rules.change") : t("rules.allow")}
+      submit={rule ? t("common.save") : t("common.allow")}
       disabled={!valid || next === text}
       onSubmit={() =>
-        commit(next, rule ? "Regel geändert." : "Zugriff erlaubt.")
+        commit(next, rule ? t("rules.changed") : t("rules.allowed"))
       }
     >
       <div className="space-y-2">
-        <p className="font-medium">Wer?</p>
+        <p className="font-medium">{t("rules.whoAsk")}</p>
         <SelectorList
-          label="Wer"
+          label={t("rules.who")}
           side="src"
           value={src}
           onChange={setSrc}
-          add={src.length ? "Weitere" : "Auswählen"}
+          add={src.length ? t("rules.more") : t("common.select")}
         />
       </div>
       <div className="space-y-2">
-        <p className="font-medium">Darf worauf zugreifen?</p>
+        <p className="font-medium">{t("rules.whatAsk")}</p>
         <ul className="space-y-2">
           {dst.map((row, index) => (
             <DestinationRow
@@ -95,7 +98,7 @@ export function RuleEditor({
           onClick={() => setDst([...dst, { target: "", ports: "*" }])}
         >
           <Plus />
-          Weiteres Ziel
+          {t("rules.addTarget")}
         </Button>
       </div>
       {valid && next !== text && <Effect next={next} />}
@@ -107,12 +110,12 @@ export function RuleEditor({
           onClick={async () => {
             await commit(
               removeAt(text, [rule.kind, rule.index]),
-              "Regel entfernt.",
+              t("rules.removed"),
             ).then(onClose, () => undefined);
           }}
         >
           <Trash2 />
-          Regel entfernen
+          {t("rules.remove")}
         </Button>
       )}
     </FormDialog>
@@ -132,6 +135,7 @@ function DestinationRow({
   onChange: (patch: Partial<Destination>) => void;
   onRemove?: () => void;
 }) {
+  const { t } = useI18n();
   const words = useSelectorText("dst");
   const known =
     row.ports === "*" || SERVICES.some((s) => s.ports === row.ports);
@@ -154,7 +158,9 @@ function DestinationRow({
               <span className="truncate">{words(row.target)}</span>
             </>
           ) : (
-            <span className="text-muted-foreground">Ziel auswählen</span>
+            <span className="text-muted-foreground">
+              {t("rules.chooseTarget")}
+            </span>
           )}
           <ChevronsUpDown className="text-muted-foreground ml-auto" />
         </Button>
@@ -166,22 +172,22 @@ function DestinationRow({
           onChange({ ports: value === CUSTOM ? "" : value });
         }}
       >
-        <SelectTrigger aria-label="Dienste" className="w-44">
+        <SelectTrigger aria-label={t("rules.services")} className="w-44">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="*">Alle Dienste</SelectItem>
+          <SelectItem value="*">{t("rules.allServices")}</SelectItem>
           {SERVICES.map((s) => (
             <SelectItem key={s.ports} value={s.ports}>
-              {s.name}
+              {capital(t(`policy.services.${s.id}`))}
             </SelectItem>
           ))}
-          <SelectItem value={CUSTOM}>Eigene Ports</SelectItem>
+          <SelectItem value={CUSTOM}>{t("rules.ownPorts")}</SelectItem>
         </SelectContent>
       </Select>
       {custom && (
         <Input
-          aria-label="Ports"
+          aria-label={t("rules.ports")}
           placeholder="8080, 9000-9010"
           className="w-40"
           value={row.ports}
@@ -194,7 +200,7 @@ function DestinationRow({
           type="button"
           variant="ghost"
           size="icon"
-          aria-label="Ziel entfernen"
+          aria-label={t("rules.removeTarget")}
           onClick={onRemove}
         >
           <X />

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
+import { de } from "~/test/setup";
 import { newRecords, parseRecords, rejectedRecord } from "./records";
 
 const a = { name: "nas.heim.internal", type: "A", value: "100.64.0.2" };
@@ -42,7 +43,7 @@ describe("rejectedRecord", () => {
     { ...a, name: "xü.y" },
     { name: "x", type: "AAAA", value: "fd7a::1%eth0" },
   ])("lässt durch: %j", (record) => {
-    expect(rejectedRecord(record)).toBeNull();
+    expect(rejectedRecord(record, de)).toBeNull();
   });
   it.each([
     { ...a, type: "CNAME", value: "a.b" },
@@ -52,7 +53,7 @@ describe("rejectedRecord", () => {
     { ...a, name: "x y" },
     { ...a, name: "x..y" },
   ])("beanstandet: %j", (record) => {
-    expect(rejectedRecord(record)).toBeString();
+    expect(rejectedRecord(record, de)).toBeString();
   });
 });
 

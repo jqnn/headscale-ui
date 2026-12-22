@@ -38,7 +38,7 @@ function key(): Buffer {
   }
   cachedKey = Buffer.from(readFileSync(keyFile(), "utf8").trim(), "base64");
   if (cachedKey.length !== 32)
-    throw new Error(`${keyFile()} ist beschädigt (32 Byte erwartet).`);
+    throw new Error(`${keyFile()} is damaged (expected 32 bytes).`);
   return cachedKey;
 }
 

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import {
@@ -13,7 +14,7 @@ import {
   PopoverTrigger,
 } from "~/components/ui/popover";
 import { Switch } from "~/components/ui/switch";
-import { ago, date, inDays, listing, monthYear } from "~/lib/format";
+import { inDays } from "~/lib/format";
 import type { HsNode } from "~/lib/headscale-types";
 import { isExitRoute } from "~/lib/ip";
 import {
@@ -40,6 +41,7 @@ export function NodeDetail({
   node: HsNode;
   onClose: () => void;
 }) {
+  const { t, monthYear, listing, date, ago } = useI18n();
   const { isAdmin } = useDraft();
   const utils = api.useUtils();
   const status = api.status.get.useQuery().data;
@@ -50,7 +52,7 @@ export function NodeDetail({
   const update = api.nodes.updateClient.useMutation({
     onSuccess: ({ started }) => {
       if (!started) return;
-      toast.success(`${node.name} holt sich jetzt die neue Version.`);
+      toast.success(t("device.updating", { name: node.name }));
       return refresh();
     },
   });
@@ -93,18 +95,20 @@ export function NodeDetail({
             {node.name}
           </h2>
           <p className="text-muted-foreground">
-            {node.online
-              ? "Online"
-              : node.lastSeen
-                ? `Zuletzt online ${ago(node.lastSeen)}`
-                : "Noch nie online"}
-            , dabei seit {monthYear(node.created)}
+            {t("device.since", {
+              state: node.online
+                ? t("device.online")
+                : node.lastSeen
+                  ? t("device.lastOnline", { when: ago(node.lastSeen) })
+                  : t("device.neverOnline"),
+              date: monthYear(node.created),
+            })}
           </p>
         </div>
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Schließen"
+          aria-label={t("common.close")}
           onClick={onClose}
         >
           <X />
@@ -113,21 +117,18 @@ export function NodeDetail({
 
       <div className="mt-5">
         {!node.approved && (
-          <Row
-            title="Wartet auf Freigabe"
-            text="Das Gerät kommt erst ins Netz, wenn du es zulässt."
-          >
+          <Row title={t("device.pending")} text={t("device.pendingText")}>
             {isAdmin && (
               <Button
                 disabled={approve.isPending}
                 onClick={() => approve.mutate({ node: target })}
               >
-                Zulassen
+                {t("attention.approve")}
               </Button>
             )}
           </Row>
         )}
-        <Fact label="Erreichbar unter">
+        <Fact label={t("device.reachable")}>
           <ul className="space-y-1">
             {[fqdn, ...node.addresses]
               .filter((a) => a !== null)
@@ -143,7 +144,7 @@ export function NodeDetail({
                   </span>
                   <CopyButton
                     text={address}
-                    label={`${address} kopieren`}
+                    label={t("common.copyItem", { name: address })}
                     size="icon-sm"
                     variant="ghost"
                   />
@@ -154,12 +155,14 @@ export function NodeDetail({
 
         <Fact
           label={
-            node.owner && !node.tags.length ? "Gehört" : "Gekennzeichnet als"
+            node.owner && !node.tags.length
+              ? t("device.owner")
+              : t("device.tagged")
           }
           action={
             isAdmin && (
               <Button variant="outline" onClick={() => setDialog("tags")}>
-                {node.tags.length ? "Ändern" : "Tag geben"}
+                {node.tags.length ? t("common.change") : t("device.giveTag")}
               </Button>
             )
           }
@@ -168,12 +171,12 @@ export function NodeDetail({
             ? listing(node.tags.map(tagName))
             : node.owner
               ? personName(node.owner)
-              : "Niemandem"}
+              : t("device.ownerless")}
         </Fact>
 
         {node.clientVersion && (
           <Fact
-            label="System"
+            label={t("device.system")}
             action={
               isAdmin &&
               node.updateAvailable && (
@@ -182,7 +185,7 @@ export function NodeDetail({
                   disabled={update.isPending || !node.online}
                   onClick={() => update.mutate({ node: target })}
                 >
-                  Aktualisieren
+                  {t("device.update")}
                 </Button>
               )
             }
@@ -194,14 +197,10 @@ export function NodeDetail({
         )}
         {update.data?.started === false && node.updateAvailable && (
           <div role="status" className="space-y-3 pb-4">
-            <p>
-              Dieses Gerät nimmt noch keine Updates aus der Ferne an. Führe
-              darauf einmal diesen Befehl aus. Danach aktualisiert es sich auch
-              von selbst.
-            </p>
+            <p>{t("device.noRemoteUpdate")}</p>
             <CodeLine
               text="sudo tailscale set --auto-update"
-              label="Befehl kopieren"
+              label={t("common.copyCommand")}
             />
           </div>
         )}
@@ -209,11 +208,11 @@ export function NodeDetail({
         {routes.map((route) => (
           <Row
             key={route}
-            title={`${route} freigeben`}
+            title={t("device.shareRoute", { route })}
             text={
               node.advertisedRoutes.includes(route)
-                ? "Andere Geräte erreichen dieses Netz über dieses Gerät."
-                : "Erlaubt, aber das Gerät bietet das Netz gerade nicht an."
+                ? t("device.shareRouteText")
+                : t("device.routeGone")
             }
             htmlFor={`route-${route}`}
           >
@@ -227,35 +226,37 @@ export function NodeDetail({
         ))}
         {!routes.length && (
           <Row
-            title="Ein Netz freigeben"
-            text={
-              <>
-                Dieses Gerät bietet das nicht an.{" "}
+            title={t("device.shareNetwork")}
+            text={t.rich("device.notOffered", {
+              howto: () => (
                 <HowTo
-                  text="Führe auf dem Gerät diesen Befehl aus und setze den Adressbereich deines Netzes ein. Danach kannst du ihn hier erlauben."
+                  text={t("device.shareHowTo")}
                   command="sudo tailscale set --advertise-routes=192.168.178.0/24"
                 />
-              </>
-            }
+              ),
+            })}
           >
-            <Switch disabled checked={false} aria-label="Ein Netz freigeben" />
+            <Switch
+              disabled
+              checked={false}
+              aria-label={t("device.shareNetwork")}
+            />
           </Row>
         )}
         <Row
-          title="Als Exit-Node anbieten"
+          title={t("addDevice.exitNode")}
           htmlFor="exit"
           text={
-            exit ? (
-              "Andere Geräte können darüber ins Internet gehen."
-            ) : (
-              <>
-                Dieses Gerät bietet das nicht an.{" "}
-                <HowTo
-                  text="Führe auf dem Gerät diesen Befehl aus. Danach kannst du es hier erlauben."
-                  command="sudo tailscale set --advertise-exit-node"
-                />
-              </>
-            )
+            exit
+              ? t("addDevice.exitNodeHelp")
+              : t.rich("device.notOffered", {
+                  howto: () => (
+                    <HowTo
+                      text={t("device.exitHowTo")}
+                      command="sudo tailscale set --advertise-exit-node"
+                    />
+                  ),
+                })
           }
         >
           <Switch
@@ -275,14 +276,14 @@ export function NodeDetail({
 
         {node.tags.length === 0 && (
           <Row
-            title="Anmeldung läuft nie ab"
+            title={t("device.neverExpires")}
             htmlFor="expiry"
             text={
               node.expiry
                 ? node.expired
-                  ? "Die Anmeldung ist abgelaufen. Melde das Gerät neu an."
-                  : `Muss sich am ${date(node.expiry)} neu anmelden.`
-                : "Praktisch für Geräte ohne Bildschirm."
+                  ? t("device.expired")
+                  : t("device.expires", { date: date(node.expiry) })
+                : t("device.neverExpiresText")
             }
           >
             <Switch
@@ -304,15 +305,15 @@ export function NodeDetail({
         {isAdmin && (
           <div className="flex flex-wrap gap-2 border-t pt-5">
             <Button variant="outline" onClick={() => setDialog("rename")}>
-              Umbenennen
+              {t("common.rename")}
             </Button>
             {node.tags.length === 0 && !node.expired && (
               <Button variant="outline" onClick={() => setDialog("logout")}>
-                Abmelden
+                {t("app.signOut")}
               </Button>
             )}
             <Button variant="destructive" onClick={() => setDialog("delete")}>
-              Entfernen
+              {t("common.remove")}
             </Button>
           </div>
         )}
@@ -331,26 +332,24 @@ export function NodeDetail({
       <Confirm
         open={dialog === "logout"}
         onOpenChange={() => setDialog(null)}
-        title={`${node.name} abmelden?`}
-        confirm="Abmelden"
+        title={t("device.signOutAsk", { name: node.name })}
+        confirm={t("app.signOut")}
         onConfirm={() => setExpiry.mutateAsync({ node: target, expiry: "now" })}
       >
-        Das Gerät verliert sofort den Zugang. Name und Adresse bleiben
-        reserviert, bis es sich wieder anmeldet.
+        {t("device.signOutText")}
       </Confirm>
       <Confirm
         open={dialog === "delete"}
         onOpenChange={() => setDialog(null)}
-        title={`${node.name} entfernen?`}
-        confirm="Entfernen"
+        title={t("common.removeAsk", { name: node.name })}
+        confirm={t("common.remove")}
         destructive
         onConfirm={async () => {
           await remove.mutateAsync({ node: target });
           onClose();
         }}
       >
-        Das Gerät verliert sofort den Zugang und verschwindet aus der Liste. Um
-        es zurückzuholen, musst du es neu hinzufügen.
+        {t("device.removeText")}
       </Confirm>
     </div>
   );
@@ -401,31 +400,36 @@ function Row({
 }
 
 function HowTo({ text, command }: { text: string; command: string }) {
+  const { t } = useI18n();
   return (
     <Popover>
       <PopoverTrigger className="text-foreground rounded underline underline-offset-3">
-        So schaltest du es ein
+        {t("device.howTo")}
       </PopoverTrigger>
       <PopoverContent className="w-88 max-w-[calc(100vw-2rem)] space-y-3 p-4">
         <p>{text}</p>
-        <CodeLine text={command} label="Befehl kopieren" />
+        <CodeLine text={command} label={t("common.copyCommand")} />
       </PopoverContent>
     </Popover>
   );
 }
 
 function Access({ node }: { node: HsNode }) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const { query, policy, error } = usePolicy();
   const net = useNetwork();
   const text = useMemo(
-    () => visitorsText(visitorsOf(policy, net, node.id)),
-    [policy, net, node.id],
+    () => visitorsText(visitorsOf(policy, net, node.id, i18n), i18n),
+    [policy, net, node.id, i18n],
   );
   if (!query.data || error) return null;
   return (
-    <Row title="Wer darf zugreifen?" text={text}>
+    <Row title={t("device.access")} text={text}>
       <Button asChild variant="outline">
-        <Link href={`/zugriff?ansicht=karte&geraet=${node.id}`}>Ansehen</Link>
+        <Link href={`/zugriff?ansicht=karte&geraet=${node.id}`}>
+          {t("common.view")}
+        </Link>
       </Button>
     </Row>
   );
@@ -440,6 +444,7 @@ function RenameDialog({
   domain?: string;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const utils = api.useUtils();
   const rename = api.nodes.rename.useMutation({
     onSuccess: () => utils.nodes.list.invalidate(),
@@ -450,8 +455,8 @@ function RenameDialog({
     <FormDialog
       open
       onOpenChange={onClose}
-      title={`${node.name} umbenennen`}
-      submit="Umbenennen"
+      title={t("common.renameItem", { name: node.name })}
+      submit={t("common.rename")}
       disabled={!clean || clean === node.name}
       onSubmit={() =>
         rename.mutateAsync({
@@ -461,12 +466,12 @@ function RenameDialog({
       }
     >
       <FormRow
-        label="Name"
+        label={t("common.name")}
         htmlFor="node-name"
         help={
           domain && clean
-            ? `Danach erreichst du das Gerät unter ${clean}.${domain}. Der alte Name gilt nicht mehr.`
-            : "Kleinbuchstaben, Ziffern und Bindestriche."
+            ? t("device.renameText", { name: `${clean}.${domain}` })
+            : t("device.nameRules")
         }
       >
         <Input
@@ -483,6 +488,7 @@ function RenameDialog({
 }
 
 function TagsDialog({ node, onClose }: { node: HsNode; onClose: () => void }) {
+  const { t } = useI18n();
   const utils = api.useUtils();
   const { ensure } = useTags();
   const setTags = api.nodes.setTags.useMutation({
@@ -494,13 +500,11 @@ function TagsDialog({ node, onClose }: { node: HsNode; onClose: () => void }) {
     <FormDialog
       open
       onOpenChange={onClose}
-      title={`Tags für ${node.name}`}
+      title={t("device.tagsOf", { name: node.name })}
       description={
-        node.tags.length
-          ? "Tags sagen, wofür ein Gerät da ist. Zugriffsregeln können sich darauf beziehen."
-          : "Mit einem Tag gehört das Gerät niemandem mehr persönlich, zum Beispiel weil es ein Server für alle ist. Regeln für eine Person gelten dann nicht mehr. Zurück geht das nur, indem du das Gerät neu anmeldest."
+        node.tags.length ? t("device.tagsText") : t("device.tagsWarning")
       }
-      submit={node.tags.length ? "Speichern" : "Tag geben"}
+      submit={node.tags.length ? t("common.save") : t("device.giveTag")}
       disabled={same || tags.length === 0}
       onSubmit={async () => {
         await ensure(tags);
@@ -513,7 +517,7 @@ function TagsDialog({ node, onClose }: { node: HsNode; onClose: () => void }) {
       <TagPicker value={tags} onChange={setLocal} />
       {node.tags.length > 0 && tags.length === 0 && (
         <p className="text-muted-foreground text-sm">
-          Mindestens ein Tag muss bleiben.
+          {t("device.tagRequired")}
         </p>
       )}
     </FormDialog>
