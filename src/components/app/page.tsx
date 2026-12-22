@@ -1,6 +1,7 @@
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 
+import { useI18n, type MessageKey } from "~/i18n";
 import { cn } from "~/lib/utils";
 
 export function Page({
@@ -31,8 +32,9 @@ export function PageHeader({
   title: string;
   description?: string;
   actions?: React.ReactNode;
-  back?: { href: string; label: string };
+  back?: { href: string; label: MessageKey };
 }) {
+  const { text } = useI18n();
   return (
     <header className="mb-6">
       {back && (
@@ -41,7 +43,7 @@ export function PageHeader({
           className="text-muted-foreground hover:text-foreground mb-3 -ml-1 inline-flex items-center gap-1 rounded-md text-sm font-medium"
         >
           <ChevronLeft className="size-4" />
-          {back.label}
+          {text(back.label)}
         </Link>
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">

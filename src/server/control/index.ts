@@ -2,6 +2,7 @@ import "server-only";
 
 import { execFile } from "node:child_process";
 
+import { getI18n } from "~/i18n/server";
 import type { Generation } from "~/lib/headscale-types";
 import { env } from "~/env";
 import { docker } from "./docker";
@@ -57,7 +58,9 @@ export function controller(): Controller {
         const { code, output } = await exec("/bin/sh", ["-c", command]);
         if (code !== 0)
           throw new Error(
-            `Der Neustart-Befehl ist fehlgeschlagen: ${output.trim().slice(0, 500)}`,
+            (await getI18n()).t("errors.restartFailed", {
+              output: output.trim().slice(0, 500),
+            }),
           );
       },
       run: runLocal,
@@ -71,8 +74,9 @@ export function controller(): Controller {
   return {
     kind: "none",
     canRestart: false,
-    restart: () =>
-      Promise.reject(new Error("Für den Neustart ist nichts eingerichtet.")),
+    restart: async () => {
+      throw new Error((await getI18n()).t("errors.noRestart"));
+    },
     run: runLocal,
     logs: null,
   };

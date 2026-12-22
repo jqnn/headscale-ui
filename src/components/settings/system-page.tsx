@@ -4,8 +4,8 @@ import { Loader2, RotateCw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
-import { SECTIONS } from "~/lib/config/catalog";
 import { api } from "~/trpc/react";
 import { Confirm } from "../app/confirm";
 import { Page, PageHeader } from "../app/page";
@@ -15,20 +15,21 @@ import { OptionGroups } from "../config/option-field";
 import { BACK } from "./section-page";
 
 export function SystemPage() {
+  const { t } = useI18n();
   const { isAdmin } = useDraft();
   const utils = api.useUtils();
   const status = api.status.get.useQuery().data;
   const [asking, setAsking] = useState(false);
   const restart = api.config.restart.useMutation({
-    onSuccess: () => toast.success("Headscale ist neu gestartet."),
+    onSuccess: () => toast.success(t("system.restarted")),
     onSettled: () => utils.invalidate(),
   });
   const online = status?.online;
   return (
     <Page>
       <PageHeader
-        title={SECTIONS.system.title}
-        description={SECTIONS.system.description}
+        title={t("sections.system.title")}
+        description={t("sections.system.text")}
         back={BACK}
       />
       <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border px-5 py-4">
@@ -45,14 +46,21 @@ export function SystemPage() {
         <div className="min-w-0 flex-1 basis-60">
           <p className="font-semibold">
             {online === undefined
-              ? "Prüfe Headscale"
+              ? t("system.checking")
               : online
-                ? `Headscale ${status.online ? status.version.replace(/^v/, "") : ""} läuft`
-                : "Headscale antwortet nicht"}
+                ? t("system.running", {
+                    version: status.online
+                      ? status.version.replace(/^v/, "")
+                      : "",
+                  })
+                : t("system.down")}
           </p>
           <p className="text-muted-foreground text-sm break-all">
             {status?.online
-              ? `${status.url}, Datenbank ${status.health.database ? "in Ordnung" : "nicht erreichbar"}`
+              ? t("system.health", {
+                  url: status.url ?? "",
+                  ok: String(status.health.database),
+                })
               : status?.problem}
           </p>
         </div>
@@ -67,13 +75,13 @@ export function SystemPage() {
             ) : (
               <RotateCw />
             )}
-            Neu starten
+            {t("system.restart")}
           </Button>
         )}
       </div>
       {status && !status.online && status.reason && (
         <div className="mb-6">
-          <p className="mb-2 font-medium">Daran scheitert der Start</p>
+          <p className="mb-2 font-medium">{t("system.reason")}</p>
           <pre className="bg-muted max-h-64 overflow-auto rounded-xl p-4 font-mono text-[0.8125rem] whitespace-pre-wrap">
             {status.reason}
           </pre>
@@ -81,8 +89,7 @@ export function SystemPage() {
       )}
       {status && !status.canRestart && isAdmin && (
         <p className="text-muted-foreground mb-6 text-sm">
-          Neustarts sind nicht eingerichtet. Setze HEADSCALE_CONTROL auf docker
-          oder command, damit Änderungen von hier aus wirksam werden.
+          {t("system.noControl")}
         </p>
       )}
       <ConfigGate>
@@ -91,11 +98,11 @@ export function SystemPage() {
       <Confirm
         open={asking}
         onOpenChange={setAsking}
-        title="Headscale neu starten?"
-        confirm="Neu starten"
+        title={t("system.restartAsk")}
+        confirm={t("system.restart")}
         onConfirm={() => restart.mutateAsync()}
       >
-        Das dauert wenige Sekunden. Verbundene Geräte erreichen sich weiter.
+        {t("system.restartText")}
       </Confirm>
     </Page>
   );

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
@@ -20,9 +21,11 @@ import { PolicyText } from "./text";
 import { usePolicy } from "./use-policy";
 
 export function AccessPage() {
+  const i18n = useI18n();
+  const { t } = i18n;
   const { isAdmin, generation } = useDraft();
   const { query, policy, error, writable } = usePolicy();
-  const outdated = generation === "0.29" ? rejectedBy30(policy) : [];
+  const outdated = generation === "0.29" ? rejectedBy30(policy, i18n) : [];
   const [view, setView] = useParam("ansicht");
   const tab = view ?? "regeln";
   const editable = isAdmin && writable;
@@ -32,12 +35,12 @@ export function AccessPage() {
   return (
     <Page wide={tab === "karte"}>
       <PageHeader
-        title="Zugriff"
-        description="Wer in deinem Netz was erreichen darf."
+        title={t("nav.access")}
+        description={t("access.description")}
       />
       {query.error && <Notice tone="error">{query.error.message}</Notice>}
       {query.isPending && (
-        <div className="space-y-4" aria-label="Lade Regeln">
+        <div className="space-y-4" aria-label={t("access.loading")}>
           <Skeleton className="h-10 w-96 max-w-full" />
           <Skeleton className="h-40" />
         </div>
@@ -50,13 +53,8 @@ export function AccessPage() {
           {outdated.length > 0 && (
             <div className="mb-6">
               <Notice tone="warning">
-                <p className="font-semibold">
-                  Ändere das vor dem Update auf Headscale 0.30
-                </p>
-                <p className="text-sm">
-                  Mit diesen Regeln startet 0.30 nicht, und dann lassen sie sich
-                  hier auch nicht mehr ändern.
-                </p>
+                <p className="font-semibold">{t("access.fixFirst")}</p>
+                <p className="text-sm">{t("access.fixFirstText")}</p>
                 <ul className="mt-2 list-disc pl-5 text-sm">
                   {outdated.map((text) => (
                     <li key={text}>{text}</li>
@@ -69,18 +67,18 @@ export function AccessPage() {
             <div className="-mx-4 mb-5 overflow-x-auto px-4">
               <TabsList>
                 <TabsTrigger value="regeln" disabled={broken}>
-                  Regeln
+                  {t("access.rules")}
                 </TabsTrigger>
                 <TabsTrigger value="karte" disabled={broken}>
-                  Karte
+                  {t("access.map")}
                 </TabsTrigger>
                 <TabsTrigger value="gruppen" disabled={broken}>
-                  Gruppen und Tags
+                  {t("access.groups")}
                 </TabsTrigger>
                 <TabsTrigger value="ssh" disabled={broken}>
-                  SSH
+                  {t("access.ssh")}
                 </TabsTrigger>
-                <TabsTrigger value="text">Text</TabsTrigger>
+                <TabsTrigger value="text">{t("access.text")}</TabsTrigger>
               </TabsList>
             </div>
             <TabsContent value="regeln">
@@ -106,6 +104,7 @@ export function AccessPage() {
 }
 
 function FileNotice({ canSwitch }: { canSwitch: boolean }) {
+  const { t } = useI18n();
   const [asking, setAsking] = useState(false);
   const utils = api.useUtils();
   const move = api.policy.moveToDatabase.useMutation();
@@ -115,44 +114,37 @@ function FileNotice({ canSwitch }: { canSwitch: boolean }) {
         action={
           canSwitch && (
             <Button variant="outline" onClick={() => setAsking(true)}>
-              Bearbeiten einschalten
+              {t("access.enable")}
             </Button>
           )
         }
       >
-        <p className="font-semibold">
-          Regeln lassen sich noch nicht bearbeiten
-        </p>
+        <p className="font-semibold">{t("access.readonly")}</p>
         <p className="text-sm">
-          {canSwitch
-            ? "Headscale liest sie aus einer Datei. Damit du sie hier ändern kannst, müssen sie in die Datenbank."
-            : "Headscale liest sie aus einer Datei. Stell in der config.yaml policy.mode auf database, um sie hier zu ändern."}
+          {canSwitch ? t("access.readonlyMove") : t("access.readonlyManual")}
         </p>
       </Notice>
       <Confirm
         open={asking}
         onOpenChange={setAsking}
-        title="Regeln in die Datenbank übernehmen?"
-        confirm="Übernehmen"
+        title={t("access.moveAsk")}
+        confirm={t("common.apply")}
         onConfirm={async () => {
           const result = await move.mutateAsync();
           await utils.invalidate();
-          if (result.outcome === "applied")
-            toast.success("Du kannst die Regeln jetzt hier bearbeiten.");
+          if (result.outcome === "applied") toast.success(t("access.moved"));
           else
-            toast.error("Die Umstellung hat nicht geklappt.", {
+            toast.error(t("access.moveFailed"), {
               description:
                 "reason" in result
                   ? result.reason
                   : result.outcome === "invalid"
                     ? result.problems[0]?.message
-                    : "Starte Headscale neu und trage die Regeln danach im Reiter Text ein.",
+                    : t("access.moveManual"),
             });
         }}
       >
-        Headscale startet dafür neu, und deine Regeln ziehen mit um. In den
-        wenigen Sekunden bis dahin dürfen sich alle Geräte gegenseitig
-        erreichen. Die alte Datei bleibt liegen, gilt aber nicht mehr.
+        {t("access.moveText")}
       </Confirm>
     </div>
   );

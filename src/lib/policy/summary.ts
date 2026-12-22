@@ -1,3 +1,4 @@
+import type { I18n } from "~/i18n";
 import type { HsNode } from "~/lib/headscale-types";
 import { groupNodes } from "~/lib/nodes";
 import { portsText } from "./describe";
@@ -10,8 +11,10 @@ import type { ReachChange } from "./evaluate";
 export function summarize(
   changes: ReachChange[],
   nodes: HsNode[],
+  i18n: I18n,
 ): { text: string; gained: boolean }[] {
-  const groups = groupNodes(nodes);
+  const { t } = i18n;
+  const groups = groupNodes(nodes, i18n);
   const groupOf = (name: string) =>
     groups.find((g) => g.nodes.some((n) => n.name === name));
   const buckets = new Map<
@@ -48,31 +51,36 @@ export function summarize(
     const all = group.nodes.length === names.size;
     // Innerhalb derselben Gruppe erreicht jedes Gerät nur die anderen.
     const inner = group.nodes.some((n) => other.has(n.name));
-    const size = all
-      ? start
-        ? "Alle Geräte"
-        : inner
-          ? "sich gegenseitig"
-          : "alle Geräte"
-      : `${names.size} Geräte`;
-    if (size === "sich gegenseitig") return size;
-    return `${size} ${group.kind === "person" ? "von" : "mit Tag"} ${group.title}`;
+    if (all && inner && !start) return t("policy.eachOther");
+    return t("policy.groupOf", {
+      size: all ? (start ? "start" : "middle") : "some",
+      n: names.size,
+      kind: group.kind,
+      name: group.title,
+    });
   };
 
   return [...buckets.values()]
     .map(({ from, to, change: { before, after } }) => {
       const gained = widens(before, after);
-      const how = !after
-        ? " nicht mehr"
+      const change = !after
+        ? "lost"
         : before
-          ? ` ${gained ? "jetzt" : "nur noch"} über ${portsText(after)}`
+          ? gained
+            ? "more"
+            : "less"
           : after === "*"
-            ? ""
-            : ` über ${portsText(after)}`;
+            ? "newAll"
+            : "new";
       return {
         gained,
         size: from.size * to.size,
-        text: `${name(from, true, to)} ${from.size === 1 ? "erreicht" : "erreichen"} ${name(to, false, from)}${how}`,
+        text: t(`policy.change.${change}`, {
+          n: from.size,
+          from: name(from, true, to),
+          to: name(to, false, from),
+          ports: portsText(after, i18n),
+        }),
       };
     })
     .sort((a, b) => Number(b.gained) - Number(a.gained) || b.size - a.size)

@@ -1,5 +1,7 @@
 import "server-only";
 
+import { getI18n } from "~/i18n/server";
+
 export class HeadscaleError extends Error {
   constructor(
     message: string,
@@ -52,7 +54,7 @@ export function http(baseUrl: string, apiKey?: string): Http {
       });
     } catch {
       throw new HeadscaleError(
-        `Headscale antwortet nicht unter ${baseUrl}.`,
+        (await getI18n()).t("errors.noAnswer", { url: baseUrl }),
         0,
       );
     }
@@ -77,14 +79,15 @@ export function http(baseUrl: string, apiKey?: string): Http {
         | undefined;
       if (response.status === 401)
         throw new HeadscaleError(
-          "Headscale lehnt den API-Schlüssel ab. Hinterlege unter Einstellungen, Zugang einen neuen.",
+          (await getI18n()).t("errors.keyRejected"),
           401,
         );
       const extra = problem?.errors?.map((e) => e.message).join("; ");
       throw new HeadscaleError(
         [problem?.detail ?? problem?.message ?? text.slice(0, 300), extra]
           .filter(Boolean)
-          .join(": ") || `Headscale meldet Fehler ${response.status}.`,
+          .join(": ") ||
+          (await getI18n()).t("errors.status", { status: response.status }),
         response.status,
         typeof problem?.code === "string" ? problem.code : undefined,
         problem?.details,

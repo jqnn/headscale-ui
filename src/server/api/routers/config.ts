@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
+import type { MessageKey } from "~/i18n";
 import {
   adminProcedure,
   createTRPCRouter,
@@ -60,7 +61,11 @@ export const configRouter = createTRPCRouter({
   prepareRecordsFile: adminProcedure.mutation(() => prepareRecordsFile()),
 
   testProvider: adminProcedure
-    .input(z.object({ issuer: z.string().url("Das ist keine Webadresse.") }))
+    .input(
+      z.object({
+        issuer: z.string().url("errors.notUrl" satisfies MessageKey),
+      }),
+    )
     .mutation(({ input }) => checkProvider(input.issuer)),
 
   restart: adminProcedure.mutation(async ({ ctx }) => {

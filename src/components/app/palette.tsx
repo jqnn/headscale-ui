@@ -3,6 +3,7 @@
 import { Plus, Settings2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 
+import { useI18n } from "~/i18n";
 import {
   Command,
   CommandDialog,
@@ -14,6 +15,7 @@ import {
 } from "~/components/ui/command";
 import { personName, tagName } from "~/lib/nodes";
 import { optionsFor } from "~/lib/config/catalog";
+import { labelOf } from "~/lib/config/text";
 import { api } from "~/trpc/react";
 import { useDraft } from "../config/draft";
 import { NodeIcon } from "../nodes/node-icon";
@@ -38,6 +40,8 @@ export function Palette({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const router = useRouter();
   const { generation } = useDraft();
   const nodes = api.nodes.list.useQuery(undefined, { enabled: open });
@@ -51,19 +55,19 @@ export function Palette({
     <CommandDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Suchen"
-      description="Suche nach Geräten, Personen und Einstellungen"
+      title={t("common.search")}
+      description={t("palette.description")}
       className="sm:max-w-xl"
     >
       <Command filter={match}>
-        <CommandInput placeholder="Gerät, Person oder Einstellung" />
+        <CommandInput placeholder={t("palette.placeholder")} />
         <CommandList className="max-h-[24rem]">
-          <CommandEmpty>Nichts gefunden.</CommandEmpty>
-          <CommandGroup heading="Geräte">
+          <CommandEmpty>{t("common.nothingFound")}</CommandEmpty>
+          <CommandGroup heading={t("nav.devices")}>
             {nodes.data?.map((n) => (
               <CommandItem
                 key={n.id}
-                value={`${n.name} gerät-${n.id}`}
+                value={`${n.name} device-${n.id}`}
                 keywords={[...n.addresses, ...n.tags, n.owner?.name ?? ""]}
                 onSelect={() => go(`/geraete?geraet=${n.id}`)}
               >
@@ -77,14 +81,14 @@ export function Palette({
               </CommandItem>
             ))}
             <CommandItem
-              value="Gerät hinzufügen"
+              value={t("devices.add")}
               onSelect={() => go("/geraete?neu=1")}
             >
               <Plus />
-              Gerät hinzufügen
+              {t("devices.add")}
             </CommandItem>
           </CommandGroup>
-          <CommandGroup heading="Personen">
+          <CommandGroup heading={t("nav.people")}>
             {users.data?.map((u) => (
               <CommandItem
                 key={u.id}
@@ -102,34 +106,34 @@ export function Palette({
               </CommandItem>
             ))}
           </CommandGroup>
-          <CommandGroup heading="Seiten">
+          <CommandGroup heading={t("palette.pages")}>
             {NAV.map((page) => (
               <CommandItem
                 key={page.href}
-                value={page.label}
+                value={t(page.label)}
                 onSelect={() => go(page.href)}
               >
                 <page.icon />
-                {page.label}
+                {t(page.label)}
               </CommandItem>
             ))}
             {SETTINGS_PAGES.map((page) => (
               <CommandItem
                 key={page.href}
-                value={page.label}
-                keywords={[page.hint]}
+                value={t(page.label)}
+                keywords={[t(page.hint)]}
                 onSelect={() => go(page.href)}
               >
                 <Settings2 />
-                {page.label}
+                {t(page.label)}
               </CommandItem>
             ))}
           </CommandGroup>
-          <CommandGroup heading="Einstellungen">
+          <CommandGroup heading={t("nav.settings")}>
             {optionsFor(generation).map((o) => (
               <CommandItem
                 key={o.key}
-                value={`${o.label} ${o.key}`}
+                value={`${labelOf(o.key, i18n)} ${o.key}`}
                 onSelect={() =>
                   go(
                     o.section === "dns"
@@ -139,7 +143,7 @@ export function Palette({
                 }
               >
                 <Settings2 />
-                <span className="truncate">{o.label}</span>
+                <span className="truncate">{labelOf(o.key, i18n)}</span>
                 <span className="text-muted-foreground ml-auto truncate font-mono text-xs">
                   {o.key}
                 </span>

@@ -3,9 +3,10 @@
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
+import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import { count, listing } from "~/lib/format";
+
 import { isCidr, isIp } from "~/lib/ip";
 import { tagName } from "~/lib/nodes";
 import { isUsed, removeAt, setAt, strings } from "~/lib/policy/model";
@@ -25,6 +26,7 @@ type Removal = {
 };
 
 export function Groups({ editable }: { editable: boolean }) {
+  const { t, listing } = useI18n();
   const { policy, text, commit } = usePolicy();
   const { nodes } = useNetwork();
   const { known } = useTags();
@@ -42,14 +44,14 @@ export function Groups({ editable }: { editable: boolean }) {
   const auto = Object.entries(policy.autoApprovers?.routes ?? {});
   const autoExit = strings(policy.autoApprovers?.exitNode);
   const names = (list: string[]) =>
-    list.length ? listing(list.map(words)) : "Niemand";
+    list.length ? listing(list.map(words)) : t("common.nobody");
 
   return (
     <div className="-mt-2">
       <Section
         className="border-t-0"
-        title="Gruppen"
-        description="Fasse Personen zusammen, um sie in Regeln gemeinsam zu nennen."
+        title={t("groups.title")}
+        description={t("groups.text")}
         action={
           editable && (
             <Button
@@ -57,7 +59,7 @@ export function Groups({ editable }: { editable: boolean }) {
               onClick={() => setGroup({ key: "", members: [] })}
             >
               <Plus />
-              Gruppe anlegen
+              {t("groups.add")}
             </Button>
           )
         }
@@ -69,21 +71,23 @@ export function Groups({ editable }: { editable: boolean }) {
             title: key.replace(/^group:/, ""),
             text: names(strings(members)),
             edit: () => setGroup({ key, members: strings(members) }),
-            blocked: isUsed(policy, key) && "Wird in Regeln benutzt",
+            blocked: isUsed(policy, key) && t("groups.used"),
             remove: () =>
               setRemoval({
                 path: ["groups", key],
-                title: `Gruppe ${key.replace(/^group:/, "")} entfernen?`,
-                text: "Die Personen selbst bleiben.",
-                done: "Gruppe entfernt.",
+                title: t("groups.removeAsk", {
+                  name: key.replace(/^group:/, ""),
+                }),
+                text: t("groups.removeText"),
+                done: t("groups.removed"),
               }),
           }))}
         />
       </Section>
 
       <Section
-        title="Tags"
-        description="Ein Tag sagt, wofür ein Gerät da ist. Geräte mit Tag gehören niemandem persönlich."
+        title={t("groups.tags")}
+        description={t("groups.tagsText")}
         action={
           editable && (
             <Button
@@ -91,7 +95,7 @@ export function Groups({ editable }: { editable: boolean }) {
               onClick={() => setTag({ key: "", members: [] })}
             >
               <Plus />
-              Tag anlegen
+              {t("groups.addTag")}
             </Button>
           )
         }
@@ -104,21 +108,17 @@ export function Groups({ editable }: { editable: boolean }) {
             return {
               key,
               title: tagName(key),
-              text: `${used ? count(used, "Gerät", "Geräte") : "Kein Gerät"}. ${
-                owners.length
-                  ? `Vergeben dürfen ihn auch: ${names(owners)}.`
-                  : "Vergeben nur Admins."
-              }`,
+              text: `${used ? t("common.devices", { n: used }) : t("common.noDevice")}. ${owners.length ? t("groups.ownersToo", { names: names(owners) }) : t("groups.ownersAdmins")}`,
               edit: () => setTag({ key, members: owners }),
               blocked:
-                (used > 0 && "Geräte tragen diesen Tag") ||
-                (isUsed(policy, key) && "Wird in Regeln benutzt"),
+                (used > 0 && t("groups.tagWorn")) ||
+                (isUsed(policy, key) && t("groups.used")),
               remove: () =>
                 setRemoval({
                   path: ["tagOwners", key],
-                  title: `Tag ${tagName(key)} entfernen?`,
-                  text: "Danach kann ihn kein Gerät mehr bekommen.",
-                  done: "Tag entfernt.",
+                  title: t("groups.removeTagAsk", { name: tagName(key) }),
+                  text: t("groups.removeTagText"),
+                  done: t("groups.tagRemoved"),
                 }),
             };
           })}
@@ -126,8 +126,8 @@ export function Groups({ editable }: { editable: boolean }) {
       </Section>
 
       <Section
-        title="Benannte Adressen"
-        description="Gib einer Adresse oder einem Netz einen Namen, damit Regeln lesbar bleiben."
+        title={t("groups.hosts")}
+        description={t("groups.hostsText")}
         action={
           editable && (
             <Button
@@ -135,7 +135,7 @@ export function Groups({ editable }: { editable: boolean }) {
               onClick={() => setHost({ name: "", address: "" })}
             >
               <Plus />
-              Adresse benennen
+              {t("groups.addHost")}
             </Button>
           )
         }
@@ -147,21 +147,21 @@ export function Groups({ editable }: { editable: boolean }) {
             title: name,
             text: String(address),
             edit: () => setHost({ name, address: String(address) }),
-            blocked: isUsed(policy, name) && "Wird in Regeln benutzt",
+            blocked: isUsed(policy, name) && t("groups.used"),
             remove: () =>
               setRemoval({
                 path: ["hosts", name],
-                title: `${name} entfernen?`,
-                text: "Die Adresse selbst bleibt erreichbar.",
-                done: "Benannte Adresse entfernt.",
+                title: t("common.removeAsk", { name }),
+                text: t("groups.removeHostText"),
+                done: t("groups.hostRemoved"),
               }),
           }))}
         />
       </Section>
 
       <Section
-        title="Ohne Nachfrage freigeben"
-        description="Bietet ein Gerät ein Netz oder einen Exit-Node an, musst du das sonst einzeln erlauben."
+        title={t("groups.auto")}
+        description={t("groups.autoText")}
         action={
           editable && (
             <Button
@@ -169,7 +169,7 @@ export function Groups({ editable }: { editable: boolean }) {
               onClick={() => setRoute({ key: "", members: [] })}
             >
               <Plus />
-              Netz hinzufügen
+              {t("groups.addRoute")}
             </Button>
           )
         }
@@ -179,7 +179,7 @@ export function Groups({ editable }: { editable: boolean }) {
           entries={[
             {
               key: "exit",
-              title: "Exit-Nodes",
+              title: t("groups.exitNodes"),
               text: names(autoExit),
               edit: () => setRoute({ key: "exit", members: autoExit }),
             },
@@ -191,9 +191,9 @@ export function Groups({ editable }: { editable: boolean }) {
               remove: () =>
                 setRemoval({
                   path: ["autoApprovers", "routes", key],
-                  title: `${key} nicht mehr automatisch erlauben?`,
-                  text: "Bereits erlaubte Freigaben bleiben bestehen.",
-                  done: "Automatische Freigabe entfernt.",
+                  title: t("groups.removeAutoAsk", { name: key }),
+                  text: t("groups.removeAutoText"),
+                  done: t("groups.autoRemoved"),
                 }),
             })),
           ]}
@@ -202,22 +202,30 @@ export function Groups({ editable }: { editable: boolean }) {
 
       {group && (
         <MembersDialog
-          title={group.key ? `Gruppe ${group.key.slice(6)}` : "Gruppe anlegen"}
-          label="Wer gehört dazu?"
+          title={
+            group.key
+              ? t("groups.groupName", { name: group.key.slice(6) })
+              : t("groups.add")
+          }
+          label={t("groups.members")}
           prefix="group:"
           entry={group}
           taken={groups.map(([k]) => k)}
-          placeholder="familie"
+          placeholder={t("groups.groupPlaceholder")}
           onClose={() => setGroup(null)}
           onSave={(key, members) =>
-            commit(setAt(text, ["groups", key], members), "Gruppe gespeichert.")
+            commit(setAt(text, ["groups", key], members), t("groups.saved"))
           }
         />
       )}
       {tag && (
         <MembersDialog
-          title={tag.key ? `Tag ${tagName(tag.key)}` : "Tag anlegen"}
-          label="Wer darf ihn neben Admins vergeben?"
+          title={
+            tag.key
+              ? t("groups.tagTitle", { name: tagName(tag.key) })
+              : t("groups.addTag")
+          }
+          label={t("groups.tagOwners")}
           prefix="tag:"
           entry={tag}
           taken={known}
@@ -225,7 +233,10 @@ export function Groups({ editable }: { editable: boolean }) {
           optional
           onClose={() => setTag(null)}
           onSave={(key, members) =>
-            commit(setAt(text, ["tagOwners", key], members), "Tag gespeichert.")
+            commit(
+              setAt(text, ["tagOwners", key], members),
+              t("groups.tagSaved"),
+            )
           }
         />
       )}
@@ -234,10 +245,7 @@ export function Groups({ editable }: { editable: boolean }) {
           host={host}
           onClose={() => setHost(null)}
           onSave={(name, address) =>
-            commit(
-              setAt(text, ["hosts", name], address),
-              "Adresse gespeichert.",
-            )
+            commit(setAt(text, ["hosts", name], address), t("groups.hostSaved"))
           }
         />
       )}
@@ -254,7 +262,7 @@ export function Groups({ editable }: { editable: boolean }) {
                   : ["autoApprovers", "routes", key],
                 members,
               ),
-              "Automatische Freigabe gespeichert.",
+              t("groups.autoSaved"),
             )
           }
         />
@@ -263,7 +271,7 @@ export function Groups({ editable }: { editable: boolean }) {
         open={removal !== null}
         onOpenChange={() => setRemoval(null)}
         title={removal?.title ?? ""}
-        confirm="Entfernen"
+        confirm={t("common.remove")}
         destructive
         onConfirm={async () => {
           if (removal) await commit(removeAt(text, removal.path), removal.done);
@@ -289,6 +297,7 @@ function Entries({
     blocked?: string | false;
   }[];
 }) {
+  const { t } = useI18n();
   if (!entries.length) return null;
   return (
     <ul className="divide-y">
@@ -305,7 +314,7 @@ function Entries({
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={`${e.title} ändern`}
+                aria-label={t("common.changeItem", { name: e.title })}
                 onClick={e.edit}
               >
                 <Pencil />
@@ -316,7 +325,7 @@ function Entries({
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={`${e.title} entfernen`}
+                    aria-label={t("common.removeItem", { name: e.title })}
                     aria-description={e.blocked || undefined}
                     disabled={!!e.blocked}
                     onClick={e.remove}
@@ -354,6 +363,7 @@ function MembersDialog({
   onClose: () => void;
   onSave: (key: string, members: string[]) => Promise<void>;
 }) {
+  const { t } = useI18n();
   const [name, setName] = useState("");
   const [members, setMembers] = useState(entry.members);
   const key = entry.key || `${prefix}${name.trim().toLowerCase()}`;
@@ -365,19 +375,15 @@ function MembersDialog({
       open
       onOpenChange={onClose}
       title={title}
-      submit={entry.key ? "Speichern" : "Anlegen"}
+      submit={entry.key ? t("common.save") : t("common.create")}
       disabled={!valid || exists || (!optional && !members.length)}
       onSubmit={() => onSave(key, members)}
     >
       {!entry.key && (
         <FormRow
-          label="Name"
+          label={t("common.name")}
           htmlFor="entry-name"
-          help={
-            exists
-              ? "Den Namen gibt es schon."
-              : "Beginnt mit einem Buchstaben, danach Buchstaben, Ziffern und Bindestriche."
-          }
+          help={exists ? t("groups.nameTaken") : t("groups.nameRules")}
         >
           <Input
             id="entry-name"
@@ -411,14 +417,19 @@ function HostDialog({
   onClose: () => void;
   onSave: (name: string, address: string) => Promise<void>;
 }) {
+  const { t } = useI18n();
   const [name, setName] = useState(host.name);
   const [address, setAddress] = useState(host.address);
   return (
     <FormDialog
       open
       onOpenChange={onClose}
-      title={host.name ? `${host.name} ändern` : "Adresse benennen"}
-      submit="Speichern"
+      title={
+        host.name
+          ? t("common.changeItem", { name: host.name })
+          : t("groups.addHost")
+      }
+      submit={t("common.save")}
       disabled={
         !/^[a-zA-Z][a-zA-Z0-9-]*$/.test(name.trim()) ||
         !(isIp(address.trim()) || isCidr(address.trim()))
@@ -426,18 +437,18 @@ function HostDialog({
       onSubmit={() => onSave(name.trim(), address.trim())}
     >
       {!host.name && (
-        <FormRow label="Name" htmlFor="host-name">
+        <FormRow label={t("common.name")} htmlFor="host-name">
           <Input
             id="host-name"
             autoFocus
             autoCapitalize="none"
-            placeholder="heimnetz"
+            placeholder={t("groups.hostPlaceholder")}
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
         </FormRow>
       )}
-      <FormRow label="Adresse oder Bereich" htmlFor="host-address">
+      <FormRow label={t("groups.hostAddress")} htmlFor="host-address">
         <Input
           id="host-address"
           placeholder="192.168.178.0/24"
@@ -458,6 +469,7 @@ function RouteDialog({
   onClose: () => void;
   onSave: (key: string, members: string[]) => Promise<void>;
 }) {
+  const { t } = useI18n();
   const [route, setRoute] = useState(entry.key);
   const [members, setMembers] = useState(entry.members);
   const exit = entry.key === "exit";
@@ -465,18 +477,16 @@ function RouteDialog({
     <FormDialog
       open
       onOpenChange={onClose}
-      title={
-        exit ? "Exit-Nodes automatisch erlauben" : "Netz automatisch erlauben"
-      }
-      submit="Speichern"
+      title={exit ? t("groups.autoExit") : t("groups.autoRoute")}
+      submit={t("common.save")}
       disabled={!exit && (!isCidr(route.trim()) || !members.length)}
       onSubmit={() => onSave(route.trim(), members)}
     >
       {!exit && (
         <FormRow
-          label="Netz"
+          label={t("groups.network")}
           htmlFor="auto-route"
-          help="Gilt auch für kleinere Netze innerhalb dieses Bereichs."
+          help={t("groups.networkHelp")}
         >
           <Input
             id="auto-route"
@@ -488,9 +498,9 @@ function RouteDialog({
           />
         </FormRow>
       )}
-      <FormRow label="Auf Geräten von">
+      <FormRow label={t("groups.onDevicesOf")}>
         <SelectorList
-          label="Auf Geräten von"
+          label={t("groups.onDevicesOf")}
           side="approver"
           value={members}
           onChange={setMembers}

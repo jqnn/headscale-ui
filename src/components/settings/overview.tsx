@@ -3,7 +3,8 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 
-import { date, plain } from "~/lib/format";
+import { useI18n } from "~/i18n";
+import { plain } from "~/lib/format";
 import { api } from "~/trpc/react";
 import { Page, PageHeader } from "../app/page";
 import { useDraft } from "../config/draft";
@@ -17,6 +18,7 @@ const host = (url: unknown) => {
 };
 
 export function SettingsOverview() {
+  const { t, date, listing } = useI18n();
   const draft = useDraft();
   const status = api.status.get.useQuery().data;
   const ready = !!draft.state?.file;
@@ -31,27 +33,23 @@ export function SettingsOverview() {
     items: [string, string, string][];
   }[] = [
     {
-      title: "Dein Netz",
+      title: t("settings.network"),
       items: [
         [
           "/einstellungen/anmeldung",
-          "Anmeldung über Identity Provider",
+          t("nav.oidc"),
           issuer
-            ? `An, über ${host(issuer)}`
-            : "Aus. Geräte fügst du von Hand hinzu.",
+            ? t("settings.oidcOn", { issuer: host(issuer) })
+            : t("settings.oidcOff"),
         ],
         [
           "/einstellungen/geraete",
-          "Geräteverhalten",
+          t("nav.deviceSettings"),
           /^0[a-z]*$/.test(expiry)
-            ? "Geräte bleiben dauerhaft angemeldet"
-            : `Neue Geräte melden sich nach ${expiry} neu an`,
+            ? t("settings.noExpiry")
+            : t("settings.expiry", { expiry }),
         ],
-        [
-          "/einstellungen/schluessel",
-          "Schlüssel",
-          "Für den Beitritt ohne Rückfrage und für andere Programme",
-        ],
+        ["/einstellungen/schluessel", t("nav.keys"), t("settings.keysText")],
       ],
     },
     {
@@ -59,54 +57,52 @@ export function SettingsOverview() {
       items: [
         [
           "/einstellungen/server",
-          "Server und HTTPS",
-          host(get("server_url")) || "Adresse und Zertifikat",
+          t("nav.server"),
+          host(get("server_url")) || t("settings.serverText"),
         ],
         [
           "/einstellungen/relays",
-          "Relays",
+          t("nav.relays"),
           get("derp.server.enabled")
-            ? "Eigenes Relay ist an"
-            : "Nur fremde Relays",
+            ? t("settings.relayOwn")
+            : t("settings.relayOthers"),
         ],
         [
           "/einstellungen/adressen",
-          "Adressbereiche",
-          [get("prefixes.v4"), get("prefixes.v6")]
-            .filter(Boolean)
-            .join(" und ") || "IPv4 und IPv6",
+          t("nav.addresses"),
+          listing(
+            [plain(get("prefixes.v4")), plain(get("prefixes.v6"))].filter(
+              Boolean,
+            ),
+          ) || t("settings.addressesText"),
         ],
         [
           "/einstellungen/system",
-          "System",
+          t("nav.system"),
           status?.online
-            ? `Headscale ${status.version.replace(/^v/, "")} läuft`
-            : "Datenbank, Protokoll und Neustart",
+            ? t("system.running", { version: status.version.replace(/^v/, "") })
+            : t("settings.systemText"),
         ],
         [
           "/einstellungen/datei",
-          "config.yaml bearbeiten",
+          t("nav.file"),
           problems
-            ? `${problems === 1 ? "Ein Fehler" : `${problems} Fehler`} in der Datei`
-            : "Alle Einstellungen als Text",
+            ? t("settings.fileErrors", { n: problems })
+            : t("settings.fileText"),
         ],
       ],
     },
     {
-      title: "Diese Oberfläche",
+      title: t("keys.thisUi"),
       items: [
         [
           "/einstellungen/zugang",
-          "Zugang",
+          t("accounts.title"),
           status?.online && status.keyExpiry
-            ? `Konten und Passwörter. API-Schlüssel gilt bis ${date(status.keyExpiry)}.`
-            : "Konten, Passwörter und Verbindung zu Headscale",
+            ? t("settings.accountsKey", { date: date(status.keyExpiry) })
+            : t("settings.accountsText"),
         ],
-        [
-          "/einstellungen/verlauf",
-          "Verlauf",
-          "Wer was geändert hat, und frühere Stände",
-        ],
+        ["/einstellungen/verlauf", t("nav.history"), t("settings.historyText")],
       ],
     },
   ];
@@ -114,7 +110,7 @@ export function SettingsOverview() {
 
   return (
     <Page>
-      <PageHeader title="Einstellungen" />
+      <PageHeader title={t("nav.settings")} />
       <div className="space-y-8">
         {groups.map((group) => (
           <section key={group.title}>

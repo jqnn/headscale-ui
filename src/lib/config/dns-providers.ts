@@ -1,14 +1,16 @@
+import type { MessageKey } from "~/i18n";
+
 /**
  * Anbieter, über die Headscale ab 0.30 Prüfeinträge für Zertifikate anlegt.
  * Namen und Pflichtangaben stammen aus "headscale check config".
  */
 export type DnsProviderField = {
   key: string;
-  label: string;
+  label: MessageKey;
   secret?: boolean;
   optional?: boolean;
   placeholder?: string;
-  help?: string;
+  help?: MessageKey;
   options?: string[];
 };
 export type DnsProvider = {
@@ -17,7 +19,7 @@ export type DnsProvider = {
   fields: DnsProviderField[];
 };
 
-const secret = (key: string, label: string, help?: string) => ({
+const secret = (key: string, label: MessageKey, help?: MessageKey) => ({
   key,
   label,
   help,
@@ -29,22 +31,18 @@ export const DNS_PROVIDERS: DnsProvider[] = [
     name: "cloudflare",
     label: "Cloudflare",
     fields: [
-      secret(
-        "api_token",
-        "API-Token",
-        "Braucht für deine Zone die Rechte Zone lesen und DNS bearbeiten.",
-      ),
+      secret("api_token", "dnsProvider.apiToken", "dnsProvider.cloudflareHelp"),
     ],
   },
   {
     name: "hetzner",
     label: "Hetzner",
-    fields: [secret("api_token", "API-Token")],
+    fields: [secret("api_token", "dnsProvider.apiToken")],
   },
   {
     name: "digitalocean",
     label: "DigitalOcean",
-    fields: [secret("auth_token", "API-Token")],
+    fields: [secret("auth_token", "dnsProvider.apiToken")],
   },
   {
     name: "ovh",
@@ -52,44 +50,40 @@ export const DNS_PROVIDERS: DnsProvider[] = [
     fields: [
       {
         key: "endpoint",
-        label: "Region",
+        label: "dnsProvider.region",
         options: ["ovh-eu", "ovh-ca", "ovh-us"],
       },
-      secret("application_key", "Application Key"),
-      secret("application_secret", "Application Secret"),
-      secret(
-        "consumer_key",
-        "Consumer Key",
-        "Braucht GET, POST und DELETE auf /domain/zone/deine-domain/*.",
-      ),
+      secret("application_key", "dnsProvider.applicationKey"),
+      secret("application_secret", "dnsProvider.applicationSecret"),
+      secret("consumer_key", "dnsProvider.consumerKey", "dnsProvider.ovhHelp"),
     ],
   },
   {
     name: "porkbun",
     label: "Porkbun",
     fields: [
-      secret("api_key", "API-Schlüssel"),
+      secret("api_key", "dnsProvider.apiKey"),
       secret(
         "api_secret_key",
-        "Geheimer API-Schlüssel",
-        "Schalte bei Porkbun für die Domain auch „API Access“ ein.",
+        "dnsProvider.secretApiKey",
+        "dnsProvider.porkbunHelp",
       ),
     ],
   },
   {
     name: "gigahost",
     label: "Gigahost",
-    fields: [secret("api_key", "API-Schlüssel")],
+    fields: [secret("api_key", "dnsProvider.apiKey")],
   },
   {
     name: "googleclouddns",
     label: "Google Cloud DNS",
     fields: [
-      { key: "gcp_project", label: "Projekt" },
+      { key: "gcp_project", label: "dnsProvider.project" },
       {
         key: "gcp_application_default",
-        label: "Datei mit Zugangsdaten",
-        help: "Pfad, wie Headscale ihn sieht. Leer gilt die Anmeldung des Servers.",
+        label: "dnsProvider.credentialsFile",
+        help: "dnsProvider.credentialsFileHelp",
         optional: true,
       },
     ],
@@ -100,13 +94,13 @@ export const DNS_PROVIDERS: DnsProvider[] = [
     fields: [
       {
         key: "server_url",
-        label: "Adresse der API",
+        label: "dnsProvider.apiUrl",
         placeholder: "http://powerdns:8081",
       },
-      secret("api_token", "API-Schlüssel"),
+      secret("api_token", "dnsProvider.apiKey"),
       {
         key: "server_id",
-        label: "Server-ID",
+        label: "dnsProvider.serverId",
         placeholder: "localhost",
         optional: true,
       },
@@ -114,20 +108,20 @@ export const DNS_PROVIDERS: DnsProvider[] = [
   },
   {
     name: "rfc2136",
-    label: "Eigener DNS-Server (RFC 2136)",
+    label: "RFC 2136",
     fields: [
       {
         key: "server",
-        label: "Adresse",
+        label: "dnsProvider.address",
         placeholder: "ns1.example.com:53",
       },
-      { key: "key_name", label: "Name des TSIG-Schlüssels" },
+      { key: "key_name", label: "dnsProvider.keyName" },
       {
         key: "key_alg",
-        label: "Verfahren",
+        label: "dnsProvider.algorithm",
         options: ["hmac-sha256", "hmac-sha512", "hmac-sha384", "hmac-sha1"],
       },
-      secret("key", "TSIG-Schlüssel"),
+      secret("key", "dnsProvider.tsigKey"),
     ],
   },
 ];
@@ -141,7 +135,7 @@ export const PUBLIC_FIELDS = new Set([
 ]);
 
 /** Beschriftung der ersten Pflichtangabe, die fehlt. */
-export function missingField(value: unknown): string | null {
+export function missingField(value: unknown): MessageKey | null {
   const given = (value ?? {}) as Record<string, unknown>;
   const provider = DNS_PROVIDERS.find((p) => p.name === given.name);
   return (

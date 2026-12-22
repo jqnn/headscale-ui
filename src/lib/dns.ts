@@ -1,3 +1,4 @@
+import type { I18n } from "~/i18n";
 import { rejectedRecord, type DnsRecord } from "~/lib/config/records";
 import type { HsNode } from "~/lib/headscale-types";
 
@@ -5,7 +6,7 @@ export const PROVIDERS = [
   {
     id: "cloudflare",
     title: "Cloudflare",
-    text: "Schnell",
+    text: "dns.fast",
     servers: [
       "1.1.1.1",
       "1.0.0.1",
@@ -16,13 +17,13 @@ export const PROVIDERS = [
   {
     id: "quad9",
     title: "Quad9",
-    text: "Blockiert Schadseiten",
+    text: "dns.blocksMalware",
     servers: ["9.9.9.9", "149.112.112.112", "2620:fe::fe", "2620:fe::9"],
   },
   {
     id: "adguard",
     title: "AdGuard",
-    text: "Blockiert Werbung",
+    text: "dns.blocksAds",
     servers: [
       "94.140.14.14",
       "94.140.15.15",
@@ -49,7 +50,11 @@ export type OwnName = {
 };
 
 /** Fasst A- und AAAA-Einträge zusammen und erkennt eigene Geräte. */
-export function ownNames(records: DnsRecord[], nodes: HsNode[]): OwnName[] {
+export function ownNames(
+  records: DnsRecord[],
+  nodes: HsNode[],
+  i18n: I18n,
+): OwnName[] {
   const names = new Map<string, string[]>();
   for (const { name, value } of records)
     names.set(name, [...(names.get(name) ?? []), value]);
@@ -61,7 +66,7 @@ export function ownNames(records: DnsRecord[], nodes: HsNode[]): OwnName[] {
     problem:
       records
         .filter((r) => r.name === name)
-        .map(rejectedRecord)
+        .map((r) => rejectedRecord(r, i18n))
         .find(Boolean) ?? null,
   }));
 }

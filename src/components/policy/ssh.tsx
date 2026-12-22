@@ -3,9 +3,10 @@
 import { Plus, Terminal, Trash2 } from "lucide-react";
 import { useState } from "react";
 
+import { useI18n, type I18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import { Switch } from "~/components/ui/switch";
-import { listing } from "~/lib/format";
+
 import {
   insertAt,
   removeAt,
@@ -20,28 +21,25 @@ import { Names } from "./rules";
 import { SelectorList } from "./selector-list";
 import { usePolicy } from "./use-policy";
 
-function usersText(users: string[]): string {
+function usersText(users: string[], { t, listing }: I18n): string {
   if (!users.includes("autogroup:nonroot")) return listing(users);
-  return users.includes("root")
-    ? "jeder Benutzer, auch root"
-    : "jeder Benutzer außer root";
+  return users.includes("root") ? t("ssh.anyUserRoot") : t("ssh.anyUser");
 }
 
 export function Ssh({ editable }: { editable: boolean }) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const { policy } = usePolicy();
   const rules = Array.isArray(policy.ssh) ? policy.ssh : [];
   const [editing, setEditing] = useState<number | "new" | null>(null);
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="max-w-[60ch] flex-1 basis-72">
-          Mit Tailscale SSH meldest du dich ohne Passwort und ohne
-          Schlüsseldateien an. Wer wohin darf, steht hier.
-        </p>
+        <p className="max-w-[60ch] flex-1 basis-72">{t("ssh.text")}</p>
         {editable && (
           <Button onClick={() => setEditing("new")}>
             <Plus />
-            SSH erlauben
+            {t("ssh.allow")}
           </Button>
         )}
       </div>
@@ -58,18 +56,24 @@ export function Ssh({ editable }: { editable: boolean }) {
                 <Terminal className="text-muted-foreground mt-0.5 size-5 shrink-0" />
                 <span className="min-w-0">
                   <span className="block">
-                    <Names selectors={strings(rule.src)} side="src" />{" "}
-                    {strings(rule.src).length > 1 ||
-                    /^(autogroup:|tag:)/.test(strings(rule.src)[0] ?? "")
-                      ? "dürfen"
-                      : "darf"}{" "}
-                    sich auf <Names selectors={strings(rule.dst)} side="dst" />{" "}
-                    anmelden
+                    {t.rich("ssh.sentence", {
+                      many: String(
+                        strings(rule.src).length > 1 ||
+                          /^(autogroup:|tag:)/.test(strings(rule.src)[0] ?? ""),
+                      ),
+                      src: () => (
+                        <Names selectors={strings(rule.src)} side="src" />
+                      ),
+                      dst: () => (
+                        <Names selectors={strings(rule.dst)} side="dst" />
+                      ),
+                    })}
                   </span>
                   <span className="text-muted-foreground block text-sm">
-                    Als {usersText(strings(rule.users))}
-                    {rule.action === "check" &&
-                      ", mit erneuter Anmeldung im Browser"}
+                    {t("ssh.as", {
+                      users: usersText(strings(rule.users), i18n),
+                      check: String(rule.action === "check"),
+                    })}
                   </span>
                 </span>
               </button>
@@ -78,11 +82,11 @@ export function Ssh({ editable }: { editable: boolean }) {
         </ul>
       )}
       <div className="mt-8 space-y-2">
-        <p className="text-muted-foreground">
-          SSH muss auf dem Zielgerät eingeschaltet sein. Das geht mit diesem
-          Befehl:
-        </p>
-        <CodeLine text="sudo tailscale set --ssh" label="Befehl kopieren" />
+        <p className="text-muted-foreground">{t("ssh.enable")}</p>
+        <CodeLine
+          text="sudo tailscale set --ssh"
+          label={t("common.copyCommand")}
+        />
       </div>
       {editing !== null && (
         <SshEditor
@@ -107,6 +111,7 @@ function SshEditor({
   count: number;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const { text, commit } = usePolicy();
   const [src, setSrc] = useState(strings(rule?.src));
   const [dst, setDst] = useState(strings(rule?.dst));
@@ -149,37 +154,42 @@ function SshEditor({
       open
       onOpenChange={onClose}
       className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl"
-      title={rule ? "SSH-Regel ändern" : "SSH erlauben"}
-      submit={rule ? "Speichern" : "Erlauben"}
+      title={rule ? t("ssh.change") : t("ssh.allow")}
+      submit={rule ? t("common.save") : t("common.allow")}
       disabled={!src.length || !dst.length || !all.length}
       onSubmit={() =>
-        commit(next(), rule ? "SSH-Regel geändert." : "SSH erlaubt.")
+        commit(next(), rule ? t("ssh.changed") : t("ssh.allowed"))
       }
     >
-      <FormRow label="Wer?">
+      <FormRow label={t("rules.whoAsk")}>
         <SelectorList
-          label="Wer"
+          label={t("rules.who")}
           side="ssh-src"
           value={src}
           onChange={setSrc}
         />
       </FormRow>
-      <FormRow label="Darf sich wo anmelden?">
-        <SelectorList label="Wo" side="ssh-dst" value={dst} onChange={setDst} />
+      <FormRow label={t("ssh.whereAsk")}>
+        <SelectorList
+          label={t("ssh.where")}
+          side="ssh-dst"
+          value={dst}
+          onChange={setDst}
+        />
       </FormRow>
       <div className="space-y-3">
-        <p className="font-medium">Als welcher Benutzer?</p>
+        <p className="font-medium">{t("ssh.asAsk")}</p>
         <Toggle
           id="ssh-nonroot"
-          label="Jeder Benutzer außer root"
+          label={t("ssh.anyUserOption")}
           checked={nonroot}
           onChange={setNonroot}
         />
         <Toggle id="ssh-root" label="root" checked={root} onChange={setRoot} />
         {(!nonroot || named.length > 0) && (
           <ListInput
-            label="Benutzer"
-            placeholder="Bestimmter Benutzer, zum Beispiel deploy"
+            label={t("ssh.user")}
+            placeholder={t("ssh.userPlaceholder")}
             value={named}
             onChange={setNamed}
           />
@@ -187,12 +197,8 @@ function SshEditor({
       </div>
       <Toggle
         id="ssh-check"
-        label="Vorher im Browser bestätigen"
-        help={
-          tagged
-            ? "Geht nicht, wenn sich Geräte mit Tag anmelden dürfen. Lege für sie eine eigene Regel an."
-            : "Verlangt regelmäßig eine neue Anmeldung über deinen Identity Provider. Ohne einen solchen bestätigst du auf dem Server mit headscale auth approve."
-        }
+        label={t("ssh.check")}
+        help={tagged ? t("ssh.checkTagged") : t("ssh.checkText")}
         disabled={tagged}
         checked={check}
         onChange={setConfirm}
@@ -203,14 +209,14 @@ function SshEditor({
           variant="ghost"
           className="text-destructive hover:text-destructive -ml-3.5"
           onClick={() =>
-            commit(removeAt(text, ["ssh", index]), "SSH-Regel entfernt.").then(
+            commit(removeAt(text, ["ssh", index]), t("ssh.removed")).then(
               onClose,
               () => undefined,
             )
           }
         >
           <Trash2 />
-          Regel entfernen
+          {t("rules.remove")}
         </Button>
       )}
     </FormDialog>

@@ -12,6 +12,7 @@ import {
   type YAMLMap,
 } from "yaml";
 
+import type { I18n } from "~/i18n";
 import { plain } from "~/lib/format";
 import type { Generation } from "~/lib/headscale-types";
 import { contains, parsePrefix } from "~/lib/ip";
@@ -26,6 +27,13 @@ export type Values = Record<string, { value: unknown; set: boolean }>;
 /** Einstellung zu neuem Wert. `null` entfernt sie, dann gilt die Voreinstellung. */
 export type Changes = Record<string, unknown>;
 export type ConfigProblem = { key: string | null; message: string };
+
+/** Ein Fehler, dessen Text erst in der Sprache des Benutzers entsteht. */
+export class ConfigError extends Error {
+  constructor(readonly explain: (t: I18n["t"]) => string) {
+    super("invalid configuration");
+  }
+}
 
 export const parse = (text: string) =>
   parseDocument(text, { keepSourceTokens: true, strict: true });
@@ -106,8 +114,8 @@ export function applyChanges(
     const option = OPTION[key];
     const path = option && pathOf(option, generation);
     if (!path)
-      throw new Error(
-        `Headscale ${generation} kennt die Einstellung ${key} nicht.`,
+      throw new ConfigError((t) =>
+        t("checks.unknownOption", { generation, key }),
       );
     if (input === HIDDEN) continue;
     const value =
@@ -141,8 +149,7 @@ function restoreDeep(path: string, value: unknown, text: string): unknown {
  */
 export function write(text: string, path: string[], value: unknown): string {
   const doc = parse(text);
-  if (doc.errors.length)
-    throw new Error("Die config.yaml ist kein gültiges YAML.");
+  if (doc.errors.length) throw new ConfigError((t) => t("checks.invalidYaml"));
   const expected = setInObject((doc.toJS() ?? {}) as Json, path, value);
   if (isDeepEqual(doc.toJS() ?? {}, expected)) return text;
 
@@ -376,7 +383,7 @@ export function restoreSecrets(edited: string, original: string): string {
       const at = pathString(path);
       const old = source.getIn(at.split("."), true);
       if (!isScalar(old) || !old.range)
-        throw new Error(`Für ${at} gibt es kein gespeichertes Geheimnis.`);
+        throw new ConfigError((t) => t("checks.noSecret", { at }));
       cuts.push([
         node.range[0],
         node.range[1],
@@ -413,58 +420,54 @@ const isDomain = (text: string) =>
 const isEmail = (text: string) => /^[^\s@]+@[^\s@]+$/.test(text);
 
 /** Prüft einen einzelnen Wert. Gibt den Fehler zurück, oder null. */
-export function checkValue(key: string, value: unknown): string | null {
+export function checkValue(
+  key: string,
+  value: unknown,
+  i18n: I18n,
+): string | null {
+  const { t } = i18n;
   const option = OPTION[key];
   if (!option || value === HIDDEN || value === null || value === "")
     return null;
   const text = plain(value);
   switch (option.type) {
     case "bool":
-      return typeof value === "boolean"
-        ? null
-        : "Hier geht nur true oder false.";
+      return typeof value === "boolean" ? null : t("checks.bool");
     case "number":
       return typeof value === "number" && Number.isInteger(value) && value >= 0
         ? null
-        : "Gib eine ganze Zahl ein.";
+        : t("checks.number");
     case "duration":
-      return DURATION.test(text)
-        ? null
-        : "Gib eine Dauer an, zum Beispiel 30m, 12h oder 180d.";
+      return DURATION.test(text) ? null : t("checks.duration");
     case "url":
-      return isUrl(text)
-        ? null
-        : "Die Adresse muss mit http:// oder https:// beginnen.";
+      return isUrl(text) ? null : t("checks.url");
     case "email":
-      return isEmail(text) ? null : "Das ist keine E-Mail-Adresse.";
+      return isEmail(text) ? null : t("checks.email");
     case "ip":
-      return parsePrefix(text) && !text.includes("/")
-        ? null
-        : "Das ist keine IP-Adresse.";
+      return parsePrefix(text) && !text.includes("/") ? null : t("checks.ip");
     case "address":
       return /^(\[[0-9a-f:]+\]|[^\s:]*):([1-9]\d{0,4}|[a-z]+)$/i.test(text)
         ? null
-        : "Gib Adresse und Port an, zum Beispiel 0.0.0.0:8080.";
+        : t("checks.address");
     case "cidr": {
       const prefix = parsePrefix(text);
-      if (!prefix || !text.includes("/"))
-        return "Gib einen Bereich an, zum Beispiel 100.64.0.0/10.";
+      if (!prefix || !text.includes("/")) return t("checks.cidr");
       if (key === "prefixes.v4" && !contains(V4_RANGE, prefix))
-        return "Der Bereich muss innerhalb von 100.64.0.0/10 liegen.";
+        return t("checks.within", { range: "100.64.0.0/10" });
       if (key === "prefixes.v6" && !contains(V6_RANGE, prefix))
-        return "Der Bereich muss innerhalb von fd7a:115c:a1e0::/48 liegen.";
+        return t("checks.within", { range: "fd7a:115c:a1e0::/48" });
       return null;
     }
     case "select":
-      return option.options?.some((o) => o.value === text) ||
+      return option.options?.includes(text) ||
         (key === "database.type" && text === "sqlite3") ||
         (key === "log.level" && ["fatal", "panic", "disabled"].includes(text))
         ? null
-        : `${text} ist hier nicht möglich.`;
+        : t("checks.notPossible", { text });
     case "list": {
-      if (!Array.isArray(value)) return "Hier wird eine Liste erwartet.";
+      if (!Array.isArray(value)) return t("checks.list");
       for (const entry of value) {
-        const problem = checkItem(option.item, String(entry));
+        const problem = checkItem(option.item, String(entry), i18n);
         if (problem) return problem;
       }
       return null;
@@ -477,35 +480,43 @@ export function checkValue(key: string, value: unknown): string | null {
 export function checkItem(
   kind: string | undefined,
   entry: string,
+  { t }: I18n,
 ): string | null {
   switch (kind) {
     case "ip-or-url":
       return (parsePrefix(entry) && !entry.includes("/")) || isUrl(entry)
         ? null
-        : `${entry} ist weder eine IP-Adresse noch eine https-Adresse.`;
+        : t("checks.notIpOrUrl", { entry });
     case "cidr":
-      return parsePrefix(entry) ? null : `${entry} ist kein Adressbereich.`;
+      return parsePrefix(entry) ? null : t("errors.notCidr", { value: entry });
     case "url":
-      return isUrl(entry) ? null : `${entry} ist keine Webadresse.`;
+      return isUrl(entry) ? null : t("checks.notUrl", { entry });
     case "email":
-      return isEmail(entry) ? null : `${entry} ist keine E-Mail-Adresse.`;
+      return isEmail(entry) ? null : t("checks.notEmail", { entry });
     case "domain":
-      return isDomain(entry) ? null : `${entry} ist keine Domain.`;
+      return isDomain(entry) ? null : t("checks.notDomain", { entry });
     default:
-      return entry.trim() ? null : "Leere Einträge sind nicht möglich.";
+      return entry.trim() ? null : t("checks.emptyEntry");
   }
 }
 
-export function checkRecord(record: DnsRecord): string | null {
+export function checkRecord(record: DnsRecord, i18n: I18n): string | null {
+  const { t } = i18n;
   if (!isDomain(record.name))
-    return `${record.name || "Der Name"} ist kein gültiger Name.`;
+    return t("checks.badName", {
+      name: record.name,
+      empty: String(!record.name),
+    });
   if (record.type !== "A" && record.type !== "AAAA")
-    return rejectedRecord(record);
+    return rejectedRecord(record, i18n);
   const prefix = parsePrefix(record.value);
   if (!prefix || record.value.includes("/"))
-    return `${record.value || "Das Ziel"} ist keine IP-Adresse.`;
+    return t("checks.badTarget", {
+      value: record.value,
+      empty: String(!record.value),
+    });
   if ((record.type === "A") !== (prefix.family === "ipv4"))
-    return `${record.name}: Der Typ ${record.type} passt nicht zur Adresse.`;
+    return t("checks.typeMismatch", { name: record.name, type: record.type });
   return null;
 }
 
@@ -513,15 +524,23 @@ export function checkRecord(record: DnsRecord): string | null {
 export function validate(
   text: string,
   generation: Generation,
+  i18n: I18n,
 ): ConfigProblem[] {
+  const { t } = i18n;
   const doc = parse(text);
   const broken = doc.errors[0];
   if (broken) {
     const line = broken.linePos?.[0].line;
+    const reason = broken.message.replace(
+      / at line \d+, column \d+:[\s\S]*$/,
+      "",
+    );
     return [
       {
         key: null,
-        message: `Kein gültiges YAML${line ? ` in Zeile ${line}` : ""}: ${broken.message.replace(/ at line \d+, column \d+:[\s\S]*$/, "")}`,
+        message: line
+          ? t("checks.yamlError", { line, reason })
+          : t("checks.yamlErrorNoLine", { reason }),
       },
     ];
   }
@@ -535,25 +554,21 @@ export function validate(
   for (const { key } of OPTIONS) {
     const entry = values[key];
     if (!entry?.set) continue;
-    const problem = checkValue(key, entry.value);
+    const problem = checkValue(key, entry.value, i18n);
     if (problem) add(key, problem);
   }
 
   const serverUrl = get<string>("server_url");
-  if (!serverUrl)
-    add("server_url", "Headscale braucht eine öffentliche Adresse.");
+  if (!serverUrl) add("server_url", t("checks.serverUrl"));
   const host = isUrl(serverUrl ?? "") ? new URL(serverUrl).hostname : "";
 
   const baseDomain = get<string>("dns.base_domain");
   if (get("dns.magic_dns") && !baseDomain)
-    add("dns.base_domain", "Lege fest, worauf die Gerätenamen enden sollen.");
+    add("dns.base_domain", t("checks.baseDomain"));
   if (baseDomain) {
-    if (!isDomain(baseDomain)) add("dns.base_domain", "Das ist keine Domain.");
+    if (!isDomain(baseDomain)) add("dns.base_domain", t("checks.domain"));
     else if (host === baseDomain || host.endsWith(`.${baseDomain}`))
-      add(
-        "dns.base_domain",
-        `Die Headscale-Adresse ${host} darf nicht unter dieser Domain liegen. Nimm eine andere.`,
-      );
+      add("dns.base_domain", t("checks.domainOverlap", { host }));
   }
   // Nur 0.29 verweigert den Start, 0.30 lässt den Geräten dann ihr eigenes DNS.
   if (
@@ -561,79 +576,59 @@ export function validate(
     get("dns.override_local_dns") &&
     !get<string[]>("dns.nameservers.global").length
   )
-    add(
-      "dns.nameservers.global",
-      "Gib mindestens einen DNS-Server an, oder lass den Geräten ihre eigenen.",
-    );
+    add("dns.nameservers.global", t("checks.nameserver"));
   const records = parseRecords(get("dns.extra_records") ?? undefined)?.records;
   if (records) {
-    const bad = records.map(rejectedRecord).find(Boolean);
+    const bad = records.map((r) => rejectedRecord(r, i18n)).find(Boolean);
     if (bad) add("dns.extra_records", bad);
     if (records.length && get("dns.extra_records_path"))
-      add(
-        "dns.extra_records_path",
-        "Eigene Namen stehen entweder in der config.yaml oder in einer Datei, nicht in beiden.",
-      );
+      add("dns.extra_records_path", t("checks.recordsTwice"));
   }
   if (get("dns.certificates.enabled")) {
     if (!get("dns.magic_dns"))
-      add(
-        "dns.certificates.enabled",
-        "Dafür müssen Geräte über ihren Namen erreichbar sein.",
-      );
+      add("dns.certificates.enabled", t("checks.needsMagicDns"));
     if (!get<Record<string, unknown>>("dns.challenge.provider")?.name)
-      add(
-        "dns.challenge.provider",
-        "Für Zertifikate brauchst du einen DNS-Anbieter.",
-      );
+      add("dns.challenge.provider", t("checks.needsDnsProvider"));
   }
   const missing = missingField(get("dns.challenge.provider"));
-  if (missing) add("dns.challenge.provider", `Die Angabe „${missing}“ fehlt.`);
+  if (missing)
+    add(
+      "dns.challenge.provider",
+      t("checks.missingField", { missing: i18n.text(missing) }),
+    );
 
   if (get("derp.server.enabled")) {
     if (!serverUrl?.startsWith("https://"))
-      add(
-        "derp.server.enabled",
-        "Ein eigenes Relay braucht eine öffentliche Adresse mit https://.",
-      );
+      add("derp.server.enabled", t("checks.relayHttps"));
     if (!get("derp.server.stun_listen_addr"))
-      add(
-        "derp.server.stun_listen_addr",
-        "Gib den STUN-Port an, zum Beispiel 0.0.0.0:3478.",
-      );
+      add("derp.server.stun_listen_addr", t("checks.stunPort"));
     if (!get<number>("derp.server.region_id"))
-      add("derp.server.region_id", "Gib eine Nummer an, zum Beispiel 999.");
+      add("derp.server.region_id", t("checks.regionId"));
     if (!get("derp.server.private_key_path"))
-      add(
-        "derp.server.private_key_path",
-        "Gib an, wo der Schlüssel liegen soll.",
-      );
+      add("derp.server.private_key_path", t("checks.relayKey"));
   }
 
   if (get("oidc.issuer")) {
-    if (!get("oidc.client_id")) add("oidc.client_id", "Die Client-ID fehlt.");
+    if (!get("oidc.client_id")) add("oidc.client_id", t("checks.clientId"));
     if (!get("oidc.client_secret") && !get("oidc.client_secret_path"))
-      add("oidc.client_secret", "Das Client-Secret fehlt.");
+      add("oidc.client_secret", t("checks.clientSecret"));
     if (!get<string[]>("oidc.scope").includes("openid"))
-      add("oidc.scope", "openid muss dabei sein.");
+      add("oidc.scope", t("checks.openid"));
   }
 
   const [cert, key] = [
     get<string>("tls.cert_path"),
     get<string>("tls.key_path"),
   ];
-  if (cert && !key) add("tls.key_path", "Zum Zertifikat fehlt der Schlüssel.");
-  if (key && !cert) add("tls.cert_path", "Zum Schlüssel fehlt das Zertifikat.");
+  if (cert && !key) add("tls.key_path", t("checks.certKey"));
+  if (key && !cert) add("tls.cert_path", t("checks.cert"));
   if (cert && get("tls.acme.hostname"))
-    add(
-      "tls.acme.hostname",
-      "Nimm entweder Let’s Encrypt oder ein eigenes Zertifikat.",
-    );
+    add("tls.acme.hostname", t("checks.certOrAcme"));
   if (generation === "0.29" && get("tls.acme.challenge_type") === "DNS-01")
-    add("tls.acme.challenge_type", "DNS-01 gibt es erst ab Headscale 0.30.");
+    add("tls.acme.challenge_type", t("checks.dns01"));
 
   if (!get("prefixes.v4") && !get("prefixes.v6"))
-    add("prefixes.v4", "Mindestens ein Adressbereich ist nötig.");
+    add("prefixes.v4", t("checks.prefix"));
 
   return problems;
 }
@@ -647,11 +642,12 @@ export function blockingProblems(
   before: string,
   after: string,
   generation: Generation,
+  i18n: I18n,
 ): ConfigProblem[] {
-  const problems = validate(after, generation);
+  const problems = validate(after, generation, i18n);
   if (!problems.length || parse(before).errors.length) return problems;
   const values = readValues(before, generation);
-  const known = validate(before, generation);
+  const known = validate(before, generation, i18n);
   return problems.filter(
     ({ key, message }) =>
       !key ||
