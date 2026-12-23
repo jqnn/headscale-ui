@@ -718,6 +718,15 @@ export default {
     restartNeededText:
       "Deine Änderungen sind gespeichert, gelten aber erst nach einem Neustart.",
     description: "Oberfläche für Headscale",
+    notFound: "Diese Seite gibt es nicht",
+    notFoundText:
+      "Vielleicht ist die Adresse falsch geschrieben oder der Link veraltet.",
+    crashed: "Das hat nicht geklappt",
+    crashedText:
+      "Die Seite ließ sich nicht anzeigen. Versuche es noch einmal. Bleibt der Fehler, hilft ein Blick ins Protokoll der Oberfläche.",
+    errorCode: "Dort steht er unter {code}.",
+    retry: "Noch einmal versuchen",
+    toHome: "Zur Startseite",
   },
   nav: {
     devices: "Geräte",
