@@ -702,6 +702,14 @@ export default {
     restartNeededText:
       "Your changes are saved, but only take effect after a restart.",
     description: "Web UI for Headscale",
+    notFound: "This page does not exist",
+    notFoundText: "The address may be misspelled or the link out of date.",
+    crashed: "Something went wrong",
+    crashedText:
+      "The page could not be shown. Try again. If the error persists, check the log of this UI.",
+    errorCode: "It is listed there as {code}.",
+    retry: "Try again",
+    toHome: "Go to the home page",
   },
   nav: {
     devices: "Devices",

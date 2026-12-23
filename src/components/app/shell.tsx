@@ -34,6 +34,7 @@ import { DraftBar } from "../config/apply";
 import { DraftProvider } from "../config/draft";
 import { UpgradeNotice, UpgradeQuestion } from "../config/upgrade";
 import { Avatar } from "./avatar";
+import { Mark } from "./frame";
 import { NAV } from "./nav";
 import { Notice } from "./page";
 import { Palette } from "./palette";
@@ -190,26 +191,6 @@ export function MemberShell({
       </header>
       <main className="min-w-0">{children}</main>
     </ViewerProvider>
-  );
-}
-
-export function Mark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 64 64" aria-hidden className={cn("size-7", className)}>
-      <rect width="64" height="64" rx="15" className="fill-primary" />
-      <path
-        d="M19 19v26M45 19v26M19 32h26"
-        className="stroke-primary-foreground"
-        strokeWidth="4.5"
-        fill="none"
-      />
-      <g className="fill-primary-foreground">
-        <circle cx="19" cy="19" r="6" />
-        <circle cx="19" cy="45" r="6" />
-        <circle cx="45" cy="19" r="6" />
-        <circle cx="45" cy="45" r="6" />
-      </g>
-    </svg>
   );
 }
 
