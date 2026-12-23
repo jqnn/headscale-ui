@@ -1,6 +1,7 @@
 import { basePath } from "~/lib/base-path";
 import { cn } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
+import { Outlet } from "./outlet";
 
 /** Centered card for pages outside the navigation. */
 export function Frame({ children }: { children: React.ReactNode }) {
@@ -11,7 +12,9 @@ export function Frame({ children }: { children: React.ReactNode }) {
           <Mark className="size-9" />
           <span className="text-xl font-bold tracking-tight">Headscale</span>
         </div>
-        <div className="bg-card rounded-2xl border p-6 sm:p-8">{children}</div>
+        <div className="bg-card rounded-2xl border p-6 sm:p-8">
+          <Outlet>{children}</Outlet>
+        </div>
       </div>
     </main>
   );

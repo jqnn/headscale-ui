@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, CircleAlert } from "lucide-react";
 import Link from "next/link";
 
 import { useI18n } from "~/i18n";
@@ -24,6 +24,7 @@ export function SettingsOverview() {
   const draft = useDraft();
   const can = useCan();
   const status = api.status.get.useQuery().data;
+  // Until config.yaml has been read, the rows only say what they are about.
   const ready = !!draft.state?.file;
   const get = (key: string) => (ready ? draft.get<unknown>(key) : undefined);
   const issuer = get("oidc.issuer");
@@ -32,7 +33,7 @@ export function SettingsOverview() {
 
   const groups: {
     title: string;
-    items: [string, string, string][];
+    items: [href: string, title: string, text: React.ReactNode][];
   }[] = [
     {
       title: t("settings.network"),
@@ -40,16 +41,22 @@ export function SettingsOverview() {
         [
           "/settings/oidc",
           t("nav.oidc"),
-          issuer
-            ? t("settings.oidcOn", { issuer: host(issuer) })
-            : t("settings.oidcOff"),
+          !ready
+            ? t("settings.oidcText")
+            : issuer
+              ? host(issuer)
+                ? t("settings.oidcOn", { issuer: host(issuer) })
+                : t("settings.oidcOnPlain")
+              : t("settings.oidcOff"),
         ],
         [
           "/settings/devices",
           t("nav.deviceSettings"),
-          /^0[a-z]*$/.test(expiry)
-            ? t("settings.noExpiry")
-            : t("settings.expiry", { expiry }),
+          !ready
+            ? t("sections.devices.text")
+            : /^0[a-z]*$/.test(expiry)
+              ? t("settings.noExpiry")
+              : t("settings.expiry", { expiry }),
         ],
         ["/settings/keys", t("nav.keys"), t("settings.keysText")],
       ],
@@ -65,9 +72,11 @@ export function SettingsOverview() {
         [
           "/settings/relays",
           t("nav.relays"),
-          get("derp.server.enabled")
-            ? t("settings.relayOwn")
-            : t("settings.relayOthers"),
+          !ready
+            ? t("settings.relaysText")
+            : get("derp.server.enabled")
+              ? t("settings.relayOwn")
+              : t("settings.relayOthers"),
         ],
         [
           "/settings/addresses",
@@ -88,9 +97,14 @@ export function SettingsOverview() {
         [
           "/settings/file",
           t("nav.file"),
-          problems
-            ? t("settings.fileErrors", { n: problems })
-            : t("settings.fileText"),
+          problems ? (
+            <span className="text-destructive flex items-start gap-1.5">
+              <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+              {t("settings.fileErrors", { n: problems })}
+            </span>
+          ) : (
+            t("settings.fileText")
+          ),
         ],
       ],
     },
@@ -125,11 +139,12 @@ export function SettingsOverview() {
                   <li key={href}>
                     <Link
                       href={href}
+                      prefetch
                       className="hover:bg-muted flex items-center gap-4 px-5 py-3.5 first:rounded-t-xl last:rounded-b-xl"
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block font-medium">{title}</span>
-                        <span className="text-muted-foreground block text-sm">
+                        <span className="text-muted-foreground block text-sm wrap-anywhere">
                           {text}
                         </span>
                       </span>

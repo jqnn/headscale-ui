@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
+import { useFieldError } from "~/hooks/use-field-error";
 import { checkRecord } from "~/lib/config/document";
 import type { DnsRecord } from "~/lib/config/records";
 import {
@@ -32,9 +33,11 @@ import {
   type OwnName,
 } from "~/lib/dns";
 import { cn } from "~/lib/utils";
+import { problemWith } from "~/lib/validate";
 import { api } from "~/trpc/react";
 import { ChoiceCards } from "../app/choice";
-import { FormDialog, FormRow } from "../app/form-dialog";
+import { FieldError } from "../app/failure";
+import { FormDialog, FormRow, TextField } from "../app/form-dialog";
 import { Page, PageHeader, Section } from "../app/page";
 import { useCan } from "../app/viewer";
 import { useDraft } from "../config/draft";
@@ -61,11 +64,7 @@ export function DnsPage() {
 }
 
 function Problem({ text }: { text: string | null }) {
-  return text ? (
-    <p role="alert" className="text-destructive mt-2 text-sm">
-      {text}
-    </p>
-  ) : null;
+  return text ? <FieldError className="mt-2">{text}</FieldError> : null;
 }
 
 function MagicDns() {
@@ -74,7 +73,8 @@ function MagicDns() {
   const { nodes } = useNetwork();
   const on = draft.get<boolean>("dns.magic_dns");
   const domain = draft.get<string>("dns.base_domain") ?? "";
-  const example = nodes[0];
+  const example = nodes.find((n) => n.addresses[0]);
+  const { error, on: field } = useFieldError(draft.problem("dns.base_domain"));
   return (
     <Section
       title={<label htmlFor="magic">{t("dns.magic")}</label>}
@@ -104,18 +104,15 @@ function MagicDns() {
           autoCapitalize="none"
           spellCheck={false}
           disabled={!draft.mayEdit("dns")}
-          aria-invalid={draft.problem("dns.base_domain") !== null}
+          aria-invalid={error !== null}
+          {...field}
           value={domain}
           onChange={(e) =>
             draft.set("dns.base_domain", e.target.value.trim().toLowerCase())
           }
         />
       </div>
-      <Problem
-        text={
-          draft.problem("dns.base_domain") ?? draft.problem("dns.magic_dns")
-        }
-      />
+      <Problem text={error ?? draft.problem("dns.magic_dns")} />
     </Section>
   );
 }
@@ -192,6 +189,8 @@ function OwnNames() {
     onSuccess: (changes) => draft.setMany(changes),
   });
   const [editing, setEditing] = useState<OwnName | "new" | null>(null);
+  /** Stays visible until it is really gone, but no longer in full strength. */
+  const [leaving, setLeaving] = useState<string | null>(null);
 
   const store = draft.state?.file?.records;
   // The switch to a file is queued but has not been applied yet.
@@ -228,22 +227,28 @@ function OwnNames() {
         )
       }
     >
+      {names.length === 0 && !file?.error && (
+        <p className="text-muted-foreground mb-2">{t("common.noneYet")}</p>
+      )}
       {names.length > 0 && (
         <ul className="divide-y">
           {names.map((entry) => (
             <li
               key={entry.name}
-              className="grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto]"
+              className={cn(
+                "grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 transition-opacity sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto]",
+                saveRecords.isPending &&
+                  leaving === entry.name &&
+                  "pointer-events-none opacity-50",
+              )}
             >
-              <span className={cn("break-all", entry.problem && "py-2")}>
+              <div className={cn("wrap-anywhere", entry.problem && "py-2")}>
                 {entry.name || t("dns.unnamed")}
                 {entry.problem && (
-                  <span className="text-destructive block text-sm break-normal">
-                    {entry.problem}
-                  </span>
+                  <FieldError className="mt-0.5">{entry.problem}</FieldError>
                 )}
-              </span>
-              <span className="text-muted-foreground break-all max-sm:row-start-2 max-sm:pb-2">
+              </div>
+              <span className="text-muted-foreground wrap-anywhere max-sm:row-start-2 max-sm:pb-2">
                 {entry.node?.name ?? entry.values.join(", ")}
               </span>
               {editable && (
@@ -264,11 +269,12 @@ function OwnNames() {
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       variant="destructive"
-                      onSelect={() =>
+                      onSelect={() => {
+                        setLeaving(entry.name);
                         void save(
                           records.filter((r) => r.name !== entry.name),
-                        ).catch(() => undefined)
-                      }
+                        ).catch(() => undefined);
+                      }}
                     >
                       <Trash2 />
                       {t("common.remove")}
@@ -286,14 +292,14 @@ function OwnNames() {
       )}
       {strict && !!file?.unknownFields.length && (
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <p role="alert" className="text-destructive text-sm">
+          <FieldError>
             {t("dns.unknownFields", { fields: file.unknownFields.join(", ") })}
-          </p>
+          </FieldError>
           {editable && (
             <Button
               variant="outline"
               size="sm"
-              disabled={saveRecords.isPending}
+              busy={saveRecords.isPending}
               onClick={() => void save(records).catch(() => undefined)}
             >
               {t("dns.removeFields")}
@@ -376,10 +382,17 @@ function NameDialog({
     ? node.addresses
     : address.split(/[\s,;]+/).filter(Boolean);
   const records = recordsFor(name, addresses);
-  const problem =
-    name !== entry?.name && taken.includes(name)
-      ? t("dns.nameTaken")
-      : records.map((r) => checkRecord(r, i18n)).find(Boolean);
+  const problems = {
+    name: !name
+      ? null
+      : name !== entry?.name && taken.includes(name)
+        ? t("dns.nameTaken")
+        : checkRecord({ name, type: "A", value: "100.64.0.1" }, i18n),
+    address:
+      recordsFor("a.example", addresses)
+        .map((r) => checkRecord(r, i18n))
+        .find(Boolean) ?? null,
+  };
   return (
     <FormDialog
       open
@@ -388,26 +401,25 @@ function NameDialog({
         entry ? t("common.changeItem", { name: entry.name }) : t("dns.addName")
       }
       submit={entry ? t("common.change") : t("common.add")}
-      disabled={!name || !records.length || !!problem}
+      disabled={
+        !name || !records.length || !!problems.name || !!problems.address
+      }
       onSubmit={async () => onSave(records)}
     >
-      <FormRow
+      <TextField
+        id="record-name"
         label={t("common.name")}
-        htmlFor="record-name"
         help={
           name && name !== text.trim() ? t("dns.becomes", { name }) : undefined
         }
-      >
-        <Input
-          id="record-name"
-          autoFocus
-          autoCapitalize="none"
-          spellCheck={false}
-          placeholder={t("dns.namePlaceholder")}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
-      </FormRow>
+        problem={problems.name}
+        autoFocus
+        autoCapitalize="none"
+        spellCheck={false}
+        placeholder={t("dns.namePlaceholder")}
+        value={text}
+        onValue={setText}
+      />
       <FormRow label={t("dns.pointsTo")} htmlFor="record-target">
         <Select value={target} onValueChange={setTarget}>
           <SelectTrigger id="record-target" className="w-full">
@@ -424,20 +436,15 @@ function NameDialog({
         </Select>
       </FormRow>
       {!node && (
-        <FormRow label={t("dns.ip")} htmlFor="record-address">
-          <Input
-            id="record-address"
-            placeholder="192.168.178.40"
-            spellCheck={false}
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-          />
-        </FormRow>
-      )}
-      {problem && text && addresses.length > 0 && (
-        <p role="alert" className="text-destructive text-sm">
-          {problem}
-        </p>
+        <TextField
+          id="record-address"
+          label={t("dns.ip")}
+          problem={problems.address}
+          placeholder="192.168.178.40"
+          spellCheck={false}
+          value={address}
+          onValue={setAddress}
+        />
       )}
     </FormDialog>
   );
@@ -465,11 +472,14 @@ function SplitDns() {
         )
       }
     >
+      {entries.length === 0 && (
+        <p className="text-muted-foreground">{t("common.noneYet")}</p>
+      )}
       {entries.length > 0 && (
         <ul className="divide-y">
           {entries.map(([domain, servers]) => (
             <li key={domain} className="flex min-h-12 items-center gap-4">
-              <span className="min-w-0 flex-1 break-all">
+              <span className="min-w-0 flex-1 wrap-anywhere">
                 {domain}{" "}
                 <span className="text-muted-foreground">
                   {t("dns.via", {
@@ -534,10 +544,17 @@ function SplitDialog({
   onClose: () => void;
   onSave: (domain: string, servers: string[]) => void;
 }) {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const [name, setName] = useState(domain);
   const [list, setList] = useState(servers);
   const clean = name.trim().toLowerCase();
+  const problem = problemWith(
+    clean,
+    /^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/,
+    "checks.domain",
+    i18n,
+  );
   return (
     <FormDialog
       open
@@ -546,24 +563,21 @@ function SplitDialog({
         domain ? t("common.changeItem", { name: domain }) : t("dns.addDomain")
       }
       submit={domain ? t("common.change") : t("common.add")}
-      disabled={!/^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/.test(clean) || !list.length}
+      disabled={!clean || !!problem || !list.length}
       onSubmit={async () => onSave(clean, list)}
     >
-      <FormRow
+      <TextField
+        id="split-domain"
         label={t("dns.domainLabel")}
-        htmlFor="split-domain"
         help={t("dns.domainHelp")}
-      >
-        <Input
-          id="split-domain"
-          autoFocus
-          autoCapitalize="none"
-          spellCheck={false}
-          placeholder={t("dns.companyPlaceholder")}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </FormRow>
+        problem={problem}
+        autoFocus
+        autoCapitalize="none"
+        spellCheck={false}
+        placeholder={t("dns.companyPlaceholder")}
+        value={name}
+        onValue={setName}
+      />
       <FormRow label={t("dns.splitServers")}>
         <ListInput
           sortable

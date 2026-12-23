@@ -12,12 +12,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
-import { Skeleton } from "~/components/ui/skeleton";
 import type { HsNode } from "~/lib/headscale-types";
 import { api } from "~/trpc/react";
 import { Confirm } from "../app/confirm";
 import { CopyButton } from "../app/copy-button";
-import { Empty, Notice, Page, PageHeader } from "../app/page";
+import { Loaded } from "../app/loaded";
+import { Empty, Page, PageHeader } from "../app/page";
+import { RowsSkeleton } from "../app/skeletons";
 import { useCan, useViewer } from "../app/viewer";
 import { AddDevice } from "../nodes/add-device";
 import { RenameDialog } from "../nodes/detail";
@@ -37,9 +38,14 @@ export function StartPage() {
   });
   const [adding, setAdding] = useState(false);
   const own = person.data;
-  const nodes =
-    own && query.data?.filter((n) => n.owner?.id === own.id && !n.tags.length);
-  const error = person.error ?? query.error;
+  const mine = (list: HsNode[]) =>
+    list.filter((n) => n.owner?.id === own?.id && !n.tags.length);
+  const nodes = own && query.data && mine(query.data);
+  const box = {
+    loading: t("devices.loading"),
+    failed: t("failure.devices"),
+    skeleton: <RowsSkeleton rows={2} action="w-9.5" />,
+  };
 
   return (
     <Page>
@@ -47,40 +53,52 @@ export function StartPage() {
         title={t("start.greeting", { name: viewer.name })}
         description={own ? t("start.text") : undefined}
         actions={
-          nodes && (
-            <Button onClick={() => setAdding(true)}>
+          own !== null && (
+            <Button disabled={!nodes} onClick={() => setAdding(true)}>
               <Plus />
               {t("devices.add")}
             </Button>
           )
         }
       />
-      {error && <Notice tone="error">{error.message}</Notice>}
-      {!error && (person.isPending || (own && !nodes)) && (
-        <div className="space-y-3" aria-label={t("devices.loading")}>
-          <Skeleton className="h-14" />
-          <Skeleton className="h-14" />
-        </div>
-      )}
-      {person.data === null && (
-        <Empty title={t("start.unlinked")}>
-          {t(can("accounts") ? "start.unlinkedAdmin" : "start.unlinkedText")}
-        </Empty>
-      )}
-      {own && nodes && (
-        <>
-          {nodes.length ? (
-            <OwnDevices nodes={nodes} />
+      <Loaded {...box} query={person} failed={t("failure.person")}>
+        {(own) =>
+          own ? (
+            <>
+              <Loaded {...box} query={query}>
+                {(list) =>
+                  mine(list).length ? (
+                    <OwnDevices nodes={mine(list)} />
+                  ) : (
+                    <Empty
+                      title={t("devices.empty")}
+                      action={
+                        <Button onClick={() => setAdding(true)}>
+                          <Plus />
+                          {t("devices.addFirst")}
+                        </Button>
+                      }
+                    >
+                      {t("start.emptyText")}
+                    </Empty>
+                  )
+                }
+              </Loaded>
+              <div className="mt-8">
+                <JoinKeys self={own} />
+              </div>
+            </>
           ) : (
-            <Empty title={t("devices.empty")}>{t("start.emptyText")}</Empty>
-          )}
-          <div className="mt-8">
-            <JoinKeys self={own} />
-          </div>
-        </>
-      )}
+            <Empty title={t("start.unlinked")}>
+              {t(
+                can("accounts") ? "start.unlinkedAdmin" : "start.unlinkedText",
+              )}
+            </Empty>
+          )
+        }
+      </Loaded>
       {!can("read") && viewer.via === "session" && <OwnPassword />}
-      {adding && nodes && (
+      {adding && own && nodes && (
         <AddDevice
           self={own}
           existing={nodes}
@@ -119,7 +137,9 @@ function OwnDevices({ nodes }: { nodes: HsNode[] }) {
             </span>
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-2.5 font-medium">
-                <span className="truncate">{n.name}</span>
+                <span className="min-w-0 truncate" title={n.name}>
+                  {n.name}
+                </span>
                 {!n.approved && (
                   <Badge variant="secondary">{t("device.pending")}</Badge>
                 )}

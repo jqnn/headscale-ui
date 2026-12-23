@@ -15,17 +15,23 @@ import {
 } from "~/components/ui/dropdown-menu";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
-import { Skeleton } from "~/components/ui/skeleton";
-
+import { useFieldError } from "~/hooks/use-field-error";
+import { explainFailure, type Problem } from "~/lib/failure";
 import type { HsNode, HsUser } from "~/lib/headscale-types";
+import { inTurn } from "~/lib/in-turn";
 import { personName } from "~/lib/nodes";
 import { renameSelector } from "~/lib/policy/model";
 import { groupName, groupsOf, setGroups } from "~/lib/policy/groups";
+import { EMAIL, LABEL, problemWith, USER_NAME } from "~/lib/validate";
 import { api } from "~/trpc/react";
 import { Avatar } from "../app/avatar";
 import { Confirm } from "../app/confirm";
-import { FormDialog, FormRow } from "../app/form-dialog";
-import { Empty, Notice, Page, PageHeader } from "../app/page";
+import { FieldError } from "../app/failure";
+import { FormDialog, TextField } from "../app/form-dialog";
+import { Loaded } from "../app/loaded";
+import { Empty, Page, PageHeader } from "../app/page";
+import { Progress } from "../app/progress";
+import { Line, RowsSkeleton } from "../app/skeletons";
 import { useCan } from "../app/viewer";
 import { useDraft } from "../config/draft";
 import { usePolicy } from "../policy/use-policy";
@@ -35,9 +41,10 @@ export function PeoplePage() {
   const draft = useDraft();
   const can = useCan();
   const users = api.users.list.useQuery();
-  const nodes = api.nodes.list.useQuery(undefined, {
+  const devices = api.nodes.list.useQuery(undefined, {
     refetchInterval: 15_000,
-  }).data;
+  });
+  const nodes = devices.data;
   const { policy, editable: mayEditGroups } = usePolicy();
   const [adding, setAdding] = useState(false);
   const [grouping, setGrouping] = useState<HsUser | null>(null);
@@ -70,116 +77,148 @@ export function PeoplePage() {
           )
         }
       />
-      {users.error && <Notice tone="error">{users.error.message}</Notice>}
-      {users.isPending && (
-        <div className="space-y-3" aria-label={t("people.loading")}>
-          <Skeleton className="h-14" />
-          <Skeleton className="h-14" />
-        </div>
-      )}
-      {users.data?.length === 0 && (
-        <Empty title={t("people.empty")}>{t("people.emptyText")}</Empty>
-      )}
-      {!!users.data?.length && (
-        <ul className="divide-y border-y">
-          {users.data.map((user) => {
-            const own = nodesOf.get(user.id) ?? [];
-            const online = own.filter((n) => n.online).length;
-            const seen = own
-              .flatMap((n) => n.lastSeen ?? [])
-              .sort()
-              .at(-1);
-            const groups = groupsOf(policy, user).map(groupName);
-            return (
-              <li key={user.id} className="flex items-center gap-4 py-3.5">
-                <Avatar
-                  name={personName(user)}
-                  src={user.avatar}
-                  className="size-10 text-base"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">
-                    {personName(user)}
-                    {user.displayName &&
-                      !`${user.displayName} (`.startsWith(`${user.name} (`) && (
-                        <span className="text-muted-foreground ml-2 font-normal">
-                          {user.name}
-                        </span>
-                      )}
-                  </p>
-                  <p className="text-muted-foreground text-sm">
-                    {[
-                      user.email,
-                      user.provider === "oidc" && t("people.viaProvider"),
-                      groups.length > 0 &&
-                        t("people.inGroups", { groups: listing(groups) }),
-                    ]
-                      .filter(Boolean)
-                      .join(", ") || t("people.manual")}
-                  </p>
-                </div>
-                {own.length > 0 ? (
-                  <Link
-                    href={`/devices?person=${user.id}`}
-                    className="hover:text-primary rounded-md text-right underline-offset-4 hover:underline"
-                  >
-                    {t("common.devices", { n: own.length })}
-                    <span className="text-muted-foreground block text-sm">
-                      {online === own.length
-                        ? t("people.allOnline")
-                        : online || !seen
-                          ? t("people.someOnline", { online })
-                          : t("people.lastSeen", { when: ago(seen) })}
-                    </span>
-                  </Link>
-                ) : (
-                  <span className="text-muted-foreground">
-                    {t("common.noDevice")}
-                  </span>
-                )}
-                {(can("people") || mayEditGroups) && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={t("common.editItem", {
-                          name: personName(user),
-                        })}
+      <Loaded
+        query={users}
+        loading={t("people.loading")}
+        failed={t("failure.people")}
+        skeleton={<RowsSkeleton avatar="size-10" className="py-3.5" />}
+      >
+        {(users) =>
+          users.length === 0 ? (
+            <Empty
+              title={t("people.empty")}
+              action={
+                can("people") && (
+                  <Button onClick={() => setAdding(true)}>
+                    <Plus />
+                    {t("people.addFirst")}
+                  </Button>
+                )
+              }
+            >
+              {oidc ? t("people.emptySso") : t("people.emptyText")}
+            </Empty>
+          ) : (
+            <ul className="divide-y border-y">
+              {users.map((user) => {
+                const own = nodesOf.get(user.id) ?? [];
+                const online = own.filter((n) => n.online).length;
+                const seen = own
+                  .flatMap((n) => n.lastSeen ?? [])
+                  .sort()
+                  .at(-1);
+                const groups = groupsOf(policy, user).map(groupName);
+                return (
+                  <li key={user.id} className="flex items-center gap-4 py-3.5">
+                    <Avatar
+                      name={personName(user)}
+                      src={user.avatar}
+                      className="size-10 text-base"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className="truncate font-semibold"
+                        title={personName(user)}
                       >
-                        <MoreHorizontal />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {mayEditGroups && (
-                        <DropdownMenuItem onSelect={() => setGrouping(user)}>
-                          <Users />
-                          {t("people.changeGroups")}
-                        </DropdownMenuItem>
-                      )}
-                      {can("people") && user.provider === "local" && (
-                        <DropdownMenuItem onSelect={() => setRenaming(user)}>
-                          <Pencil />
-                          {t("common.rename")}
-                        </DropdownMenuItem>
-                      )}
-                      {can("people") && (
-                        <DropdownMenuItem
-                          variant="destructive"
-                          onSelect={() => setRemoving(user)}
-                        >
-                          <Trash2 />
-                          {t("common.remove")}
-                        </DropdownMenuItem>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                        {personName(user)}
+                        {user.displayName &&
+                          !`${user.displayName} (`.startsWith(
+                            `${user.name} (`,
+                          ) && (
+                            <span className="text-muted-foreground ml-2 font-normal">
+                              {user.name}
+                            </span>
+                          )}
+                      </p>
+                      <p className="text-muted-foreground line-clamp-2 text-sm wrap-anywhere">
+                        {[
+                          user.email,
+                          user.provider === "oidc" && t("people.viaProvider"),
+                          groups.length > 0 &&
+                            t("people.inGroups", { groups: listing(groups) }),
+                        ]
+                          .filter(Boolean)
+                          .join(", ") || t("people.manual")}
+                      </p>
+                    </div>
+                    {!nodes ? (
+                      <span className="text-muted-foreground shrink-0">
+                        {devices.error ? (
+                          t("people.unknownDevices")
+                        ) : (
+                          <Line className="w-20" />
+                        )}
+                      </span>
+                    ) : own.length > 0 ? (
+                      <Link
+                        href={`/devices?person=${user.id}`}
+                        className="hover:text-primary shrink-0 rounded-md text-right underline-offset-4 hover:underline"
+                      >
+                        {t("common.devices", { n: own.length })}
+                        <span className="text-muted-foreground block text-sm">
+                          {online === own.length
+                            ? t("people.allOnline")
+                            : online || !seen
+                              ? t("people.someOnline", { online })
+                              : t("people.lastSeen", { when: ago(seen) })}
+                        </span>
+                      </Link>
+                    ) : (
+                      <span className="text-muted-foreground shrink-0">
+                        {t("common.noDevice")}
+                      </span>
+                    )}
+                    {(can("people") || mayEditGroups) && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={t("common.editItem", {
+                              name: personName(user),
+                            })}
+                          >
+                            <MoreHorizontal />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {mayEditGroups && (
+                            <DropdownMenuItem
+                              onSelect={() => setGrouping(user)}
+                            >
+                              <Users />
+                              {t("people.changeGroups")}
+                            </DropdownMenuItem>
+                          )}
+                          {can("people") && user.provider === "local" && (
+                            <DropdownMenuItem
+                              onSelect={() => setRenaming(user)}
+                            >
+                              <Pencil />
+                              {t("common.rename")}
+                            </DropdownMenuItem>
+                          )}
+                          {can("people") && (
+                            <DropdownMenuItem
+                              variant="destructive"
+                              // It has to say which devices go with the person.
+                              disabled={!nodes}
+                              onSelect={() => setRemoving(user)}
+                            >
+                              <Trash2 />
+                              {t("common.remove")}
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )
+        }
+      </Loaded>
       {!oidc && can("features") && draft.state?.file && (
         <p className="text-muted-foreground mt-6">
           {t.rich("people.ssoHint", {
@@ -212,7 +251,8 @@ export function PeoplePage() {
 }
 
 function AddPerson({ onClose }: { onClose: () => void }) {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const utils = api.useUtils();
   const create = api.users.create.useMutation({
     onSuccess: () => utils.users.list.invalidate(),
@@ -221,16 +261,19 @@ function AddPerson({ onClose }: { onClose: () => void }) {
   const field = (key: keyof typeof form) => ({
     id: `person-${key}`,
     value: form[key],
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
-      setForm({ ...form, [key]: e.target.value }),
+    onValue: (value: string) => setForm({ ...form, [key]: value }),
   });
+  const problems = {
+    name: problemWith(form.name.trim(), USER_NAME, "errors.userName", i18n),
+    email: problemWith(form.email.trim(), EMAIL, "errors.email", i18n),
+  };
   return (
     <FormDialog
       open
       onOpenChange={onClose}
       title={t("people.add")}
       submit={t("common.add")}
-      disabled={!form.name.trim()}
+      disabled={!form.name.trim() || !!problems.name || !!problems.email}
       onSubmit={() =>
         create.mutateAsync({
           name: form.name,
@@ -239,24 +282,22 @@ function AddPerson({ onClose }: { onClose: () => void }) {
         })
       }
     >
-      <FormRow
+      <TextField
+        {...field("name")}
         label={t("common.username")}
-        htmlFor="person-name"
         help={t("people.usernameHelp")}
-      >
-        <Input
-          {...field("name")}
-          autoFocus
-          autoCapitalize="none"
-          spellCheck={false}
-        />
-      </FormRow>
-      <FormRow label={t("people.displayName")} htmlFor="person-displayName">
-        <Input {...field("displayName")} />
-      </FormRow>
-      <FormRow label={t("people.email")} htmlFor="person-email">
-        <Input {...field("email")} type="email" />
-      </FormRow>
+        problem={problems.name}
+        autoFocus
+        autoCapitalize="none"
+        spellCheck={false}
+      />
+      <TextField {...field("displayName")} label={t("people.displayName")} />
+      <TextField
+        {...field("email")}
+        label={t("people.email")}
+        problem={problems.email}
+        type="email"
+      />
     </FormDialog>
   );
 }
@@ -275,7 +316,10 @@ function GroupsDialog({
   const [added, setAdded] = useState("");
   const [created, setCreated] = useState<string[]>([]);
   const name = added.trim().toLowerCase();
-  const valid = /^[a-z][a-z0-9-]*$/.test(name);
+  const valid = LABEL.test(name);
+  const { error, on } = useFieldError(
+    name && !valid ? t("groups.nameRules") : null,
+  );
   const all = [...new Set([...Object.keys(policy.groups ?? {}), ...created])];
   const add = () => {
     if (!valid) return;
@@ -310,7 +354,7 @@ function GroupsDialog({
                     )
                   }
                 />
-                {groupName(key)}
+                <span className="min-w-0 truncate">{groupName(key)}</span>
               </label>
             </li>
           ))}
@@ -322,9 +366,11 @@ function GroupsDialog({
           placeholder={t("people.newGroup")}
           autoCapitalize="none"
           value={added}
-          aria-invalid={added !== "" && !valid}
+          aria-invalid={error !== null}
+          {...on}
           onChange={(e) => setAdded(e.target.value)}
           onKeyDown={(e) => {
+            on.onKeyDown(e);
             if (e.key !== "Enter") return;
             e.preventDefault();
             add();
@@ -335,9 +381,7 @@ function GroupsDialog({
           {t("common.create")}
         </Button>
       </div>
-      {added !== "" && !valid && (
-        <p className="text-destructive text-sm">{t("groups.nameRules")}</p>
-      )}
+      {error && <FieldError>{error}</FieldError>}
     </FormDialog>
   );
 }
@@ -349,11 +393,13 @@ function RenamePerson({
   user: HsUser;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const utils = api.useUtils();
   const { text, editable, save } = usePolicy();
   const rename = api.users.rename.useMutation();
   const [name, setName] = useState(user.name);
+  const problem = problemWith(name.trim(), USER_NAME, "errors.userName", i18n);
   const renamed = renameSelector(text, `${user.name}@`, `${name.trim()}@`);
   const used = text.includes(`"${user.name}@`);
   return (
@@ -362,7 +408,7 @@ function RenamePerson({
       onOpenChange={onClose}
       title={t("common.renameItem", { name: user.name })}
       submit={t("common.rename")}
-      disabled={!name.trim() || name.trim() === user.name}
+      disabled={!name.trim() || !!problem || name.trim() === user.name}
       description={
         used
           ? editable
@@ -379,16 +425,16 @@ function RenamePerson({
         await utils.invalidate();
       }}
     >
-      <FormRow label={t("common.username")} htmlFor="rename-person">
-        <Input
-          id="rename-person"
-          autoFocus
-          autoCapitalize="none"
-          spellCheck={false}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </FormRow>
+      <TextField
+        id="rename-person"
+        label={t("common.username")}
+        problem={problem}
+        autoFocus
+        autoCapitalize="none"
+        spellCheck={false}
+        value={name}
+        onValue={setName}
+      />
     </FormDialog>
   );
 }
@@ -402,10 +448,14 @@ function RemovePerson({
   nodes: HsNode[];
   onClose: () => void;
 }) {
-  const { t, listing } = useI18n();
+  const i18n = useI18n();
+  const { t, listing } = i18n;
   const utils = api.useUtils();
-  const remove = api.users.delete.useMutation();
-  const removeNode = api.nodes.delete.useMutation();
+  const [step, setStep] = useState({ at: 0, n: 0, name: "" });
+  // The dialog says what went wrong, once for all of them.
+  const quiet = { meta: { quiet: true } };
+  const remove = api.users.delete.useMutation(quiet);
+  const removeNode = api.nodes.delete.useMutation(quiet);
   const name = user ? personName(user) : "";
   return (
     <Confirm
@@ -418,13 +468,45 @@ function RemovePerson({
           : t("common.remove")
       }
       destructive
+      progress={
+        step.n > 1 && (
+          <Progress at={step.at} of={step.n}>
+            {t("people.removing", { ...step, at: step.at + 1 })}
+          </Progress>
+        )
+      }
       onConfirm={async () => {
         if (!user) return;
+        const why = (error: unknown) =>
+          explainFailure(error as Problem, i18n).text;
         try {
-          // Headscale only deletes people without devices.
-          for (const { id, name } of nodes)
-            await removeNode.mutateAsync({ node: { id, name } });
-          await remove.mutateAsync({ user: { id: user.id, name: user.name } });
+          // Headscale only deletes people without devices. If some of them
+          // cannot be removed, the dialog stays open with the ones left over.
+          const failed = await inTurn(nodes, ({ id, name }, index) => {
+            setStep({ at: index, n: nodes.length, name });
+            return removeNode.mutateAsync({ node: { id, name } });
+          });
+          if (failed.length === nodes.length && failed[0])
+            throw failed[0].error;
+          if (failed[0])
+            throw new Error(
+              t("people.removedPartly", {
+                done: nodes.length - failed.length,
+                n: nodes.length,
+                failed: failed.length,
+                names: listing(failed.map((f) => f.item.name)),
+                reason: why(failed[0].error),
+              }),
+            );
+          await remove
+            .mutateAsync({ user: { id: user.id, name: user.name } })
+            .catch((error: unknown) => {
+              throw nodes.length
+                ? new Error(
+                    t("people.removedOnlyDevices", { reason: why(error) }),
+                  )
+                : error;
+            });
           toast.success(t("people.removed", { name }));
         } finally {
           await utils.invalidate();

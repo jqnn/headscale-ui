@@ -12,7 +12,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
-import { Input } from "~/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -20,16 +19,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import { Skeleton } from "~/components/ui/skeleton";
 import { Switch } from "~/components/ui/switch";
 import { personName } from "~/lib/nodes";
 import { assignable, type Role } from "~/lib/roles";
+import { EMAIL, isPassword, isWebAddress, problemWith } from "~/lib/validate";
 
 import { api, type RouterOutputs } from "~/trpc/react";
 import { Avatar } from "../app/avatar";
 import { Confirm } from "../app/confirm";
-import { FormDialog, FormRow } from "../app/form-dialog";
+import { RetryButton } from "../app/failure";
+import { FormDialog, FormRow, TextField } from "../app/form-dialog";
+import { Loaded } from "../app/loaded";
 import { Page, PageHeader, Section } from "../app/page";
+import { Line, RowsSkeleton } from "../app/skeletons";
 import { useCan, useViewer } from "../app/viewer";
 import { OwnPassword } from "./own-password";
 import { RoleSelect } from "./role-select";
@@ -86,72 +88,88 @@ function Accounts() {
         )
       }
     >
-      {!query.data && <Skeleton className="h-14" />}
-      <ul className="divide-y">
-        {query.data?.map((a) => (
-          <li key={a.id} className="flex items-center gap-4 py-3">
-            <Avatar name={a.name ?? a.username} src={a.picture} />
-            <div className="min-w-0 flex-1">
-              <p className="font-medium">
-                {a.username}
-                {a.id === me.id && (
-                  <span className="text-muted-foreground">
-                    {" "}
-                    {t("accounts.you")}
-                  </span>
+      <Loaded
+        query={query}
+        loading={t("accounts.loading")}
+        failed={t("failure.accounts")}
+        skeleton={
+          <RowsSkeleton
+            rows={2}
+            avatar="size-7"
+            action={null}
+            className="py-3"
+            bordered={false}
+          />
+        }
+      >
+        {(accounts) => (
+          <ul className="divide-y">
+            {accounts.map((a) => (
+              <li key={a.id} className="flex items-center gap-4 py-3">
+                <Avatar name={a.name ?? a.username} src={a.picture} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium" title={a.username}>
+                    {a.username}
+                    {a.id === me.id && (
+                      <span className="text-muted-foreground">
+                        {" "}
+                        {t("accounts.you")}
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-muted-foreground text-sm wrap-anywhere">
+                    {[
+                      t(`roles.${a.role}.name`),
+                      a.person &&
+                        t("accounts.isPerson", { name: personName(a.person) }),
+                      a.email,
+                      a.lastLoginAt
+                        ? t("accounts.lastLogin", { when: ago(a.lastLoginAt) })
+                        : t("accounts.neverLoggedIn"),
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </p>
+                </div>
+                {can("accounts") && a.editable && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t("common.editItem", { name: a.username })}
+                      >
+                        <MoreHorizontal />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => setEditing(a)}>
+                        <Pencil />
+                        {t("common.change")}
+                      </DropdownMenuItem>
+                      {a.id !== me.id && can("owner") && (
+                        <DropdownMenuItem onSelect={() => setHeir(a)}>
+                          <Crown />
+                          {t("accounts.handOver")}
+                        </DropdownMenuItem>
+                      )}
+                      {a.id !== me.id && (
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() => setRemoving(a)}
+                        >
+                          <Trash2 />
+                          {t("common.remove")}
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 )}
-              </p>
-              <p className="text-muted-foreground text-sm">
-                {[
-                  t(`roles.${a.role}.name`),
-                  a.person &&
-                    t("accounts.isPerson", { name: personName(a.person) }),
-                  a.email,
-                  a.lastLoginAt
-                    ? t("accounts.lastLogin", { when: ago(a.lastLoginAt) })
-                    : t("accounts.neverLoggedIn"),
-                ]
-                  .filter(Boolean)
-                  .join(", ")}
-              </p>
-            </div>
-            {can("accounts") && a.editable && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={t("common.editItem", { name: a.username })}
-                  >
-                    <MoreHorizontal />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={() => setEditing(a)}>
-                    <Pencil />
-                    {t("common.change")}
-                  </DropdownMenuItem>
-                  {a.id !== me.id && can("owner") && (
-                    <DropdownMenuItem onSelect={() => setHeir(a)}>
-                      <Crown />
-                      {t("accounts.handOver")}
-                    </DropdownMenuItem>
-                  )}
-                  {a.id !== me.id && (
-                    <DropdownMenuItem
-                      variant="destructive"
-                      onSelect={() => setRemoving(a)}
-                    >
-                      <Trash2 />
-                      {t("common.remove")}
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </li>
-        ))}
-      </ul>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Loaded>
       {editing && (
         <AccountDialog
           account={editing === "new" ? null : editing}
@@ -201,10 +219,12 @@ function AccountDialog({
   own: boolean;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const me = useViewer();
   const utils = api.useUtils();
-  const users = api.users.list.useQuery().data ?? [];
+  const people = api.users.list.useQuery();
+  const users = people.data ?? [];
   const accounts = api.auth.accounts.useQuery().data ?? [];
   const done = {
     onSuccess: () =>
@@ -220,6 +240,10 @@ function AccountDialog({
   const [role, setRole] = useState<Role>(account?.role ?? "member");
   const [person, setPerson] = useState(account?.person?.id ?? NOBODY);
   const [password, setPassword] = useState("");
+  const problems = {
+    email: problemWith(email.trim(), EMAIL, "errors.email", i18n),
+    password: problemWith(password, isPassword, "errors.passwordShort", i18n),
+  };
   const data = {
     email: email.trim() || null,
     role,
@@ -242,7 +266,8 @@ function AccountDialog({
       submit={account ? t("common.save") : t("common.create")}
       disabled={
         !username.trim() ||
-        (password !== "" && password.length < 10) ||
+        !!problems.password ||
+        !!problems.email ||
         (!account && !password && !email.trim())
       }
       onSubmit={() =>
@@ -257,16 +282,15 @@ function AccountDialog({
       }
     >
       {!account && (
-        <FormRow label={t("common.username")} htmlFor="account-name">
-          <Input
-            id="account-name"
-            autoFocus
-            autoCapitalize="none"
-            autoComplete="off"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-          />
-        </FormRow>
+        <TextField
+          id="account-name"
+          label={t("common.username")}
+          autoFocus
+          autoCapitalize="none"
+          autoComplete="off"
+          value={username}
+          onValue={setUsername}
+        />
       )}
       {!own && (
         <FormRow
@@ -283,41 +307,40 @@ function AccountDialog({
         </FormRow>
       )}
       {!own && (
-        <FormRow
+        <TextField
+          id="account-password"
           label={account ? t("accounts.newPassword") : t("common.password")}
-          htmlFor="account-password"
           help={
             account ? t("accounts.keepPassword") : t("accounts.passwordHelp")
           }
-        >
-          <Input
-            id="account-password"
-            type="password"
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </FormRow>
-      )}
-      <FormRow
-        label={t("accounts.email")}
-        htmlFor="account-email"
-        help={t("accounts.emailHelp")}
-      >
-        <Input
-          id="account-email"
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          problem={problems.password}
+          type="password"
+          autoComplete="new-password"
+          value={password}
+          onValue={setPassword}
         />
-      </FormRow>
+      )}
+      <TextField
+        id="account-email"
+        label={t("accounts.email")}
+        help={t("accounts.emailHelp")}
+        problem={problems.email}
+        type="email"
+        value={email}
+        onValue={setEmail}
+      />
       {account && (
         <FormRow
           label={t("accounts.person")}
           htmlFor="account-person"
           help={t("accounts.personHelp")}
+          error={!people.data && people.error && t("failure.people")}
         >
-          <Select value={person} onValueChange={setPerson}>
+          <Select
+            value={person}
+            disabled={!people.data}
+            onValueChange={setPerson}
+          >
             <SelectTrigger id="account-person" className="w-full">
               <SelectValue />
             </SelectTrigger>
@@ -342,8 +365,10 @@ function AccountDialog({
 function Pictures() {
   const { t } = useI18n();
   const utils = api.useUtils();
-  const on = api.auth.gravatar.useQuery().data;
+  const { data: on, error, refetch } = api.auth.gravatar.useQuery();
   const save = api.auth.setGravatar.useMutation({
+    scope: { id: "gravatar" },
+    meta: { undone: true },
     onSuccess: () => utils.invalidate(),
   });
   return (
@@ -351,21 +376,27 @@ function Pictures() {
       title={<label htmlFor="gravatar">{t("accounts.gravatar")}</label>}
       description={t("accounts.gravatarText")}
       action={
-        <Switch
-          id="gravatar"
-          checked={save.isPending ? save.variables : (on ?? false)}
-          disabled={on === undefined || save.isPending}
-          onCheckedChange={(next) => save.mutate(next)}
-        />
+        on === undefined && error ? (
+          <RetryButton onRetry={refetch} variant="outline" />
+        ) : (
+          <Switch
+            id="gravatar"
+            checked={save.isPending ? save.variables : (on ?? false)}
+            disabled={on === undefined}
+            onCheckedChange={(next) => save.mutate(next)}
+          />
+        )
       }
     />
   );
 }
 
 function Connection() {
-  const { t, date } = useI18n();
+  const i18n = useI18n();
+  const { t, date } = i18n;
   const utils = api.useUtils();
-  const status = api.status.get.useQuery().data;
+  const query = api.status.get.useQuery();
+  const status = query.data;
   const renew = api.keys.renewOwn.useMutation({
     onSuccess: ({ oldRevoked }) => {
       toast.success(
@@ -385,71 +416,85 @@ function Connection() {
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
-  if (!status) return null;
+  const problem = problemWith(url.trim(), isWebAddress, "errors.httpUrl", i18n);
   return (
     <Section
       title={t("accounts.connection")}
       description={
-        status.keyFromEnv
+        status?.keyFromEnv
           ? t("accounts.keyFromEnv")
-          : status.online && status.keyExpiry
+          : status?.online && status.keyExpiry
             ? t("accounts.keyUntil", { date: date(status.keyExpiry) })
             : undefined
       }
     >
-      <p className="mb-4 break-all">{status.url}</p>
-      <div className="flex flex-wrap gap-2">
-        {!status.keyFromEnv && (
-          <Button
-            variant="outline"
-            disabled={!status.online || renew.isPending}
-            onClick={() => renew.mutate()}
-          >
-            {t("accounts.renewKey")}
-          </Button>
+      <Loaded
+        query={query}
+        loading={t("system.checking")}
+        failed={t("failure.status")}
+        skeleton={
+          <p>
+            <Line className="w-56" />
+          </p>
+        }
+      >
+        {(status) => (
+          <>
+            <p className="mb-4 wrap-anywhere">
+              {status.url ?? t("common.notSet")}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {!status.keyFromEnv && (
+                <Button
+                  variant="outline"
+                  busy={renew.isPending}
+                  disabled={!status.online}
+                  onClick={() => renew.mutate()}
+                >
+                  {t("accounts.renewKey")}
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setUrl(status.url ?? "");
+                  setApiKey("");
+                  setOpen(true);
+                }}
+              >
+                {t("accounts.changeConnection")}
+              </Button>
+            </div>
+          </>
         )}
-        <Button
-          variant="outline"
-          onClick={() => {
-            setUrl(status.url ?? "");
-            setApiKey("");
-            setOpen(true);
-          }}
-        >
-          {t("accounts.changeConnection")}
-        </Button>
-      </div>
+      </Loaded>
       <FormDialog
         open={open}
         onOpenChange={setOpen}
         title={t("accounts.changeConnection")}
         submit={t("setup.connect")}
-        disabled={!url || (!apiKey && !status.canCheck)}
+        disabled={!url.trim() || !!problem || (!apiKey && !status?.canCheck)}
         onSubmit={() =>
-          connect.mutateAsync({ url, apiKey: apiKey || undefined })
+          connect.mutateAsync({ url: url.trim(), apiKey: apiKey || undefined })
         }
       >
-        <FormRow label={t("setup.url")} htmlFor="connection-url">
-          <Input
-            id="connection-url"
-            type="url"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-          />
-        </FormRow>
-        <FormRow
+        <TextField
+          id="connection-url"
+          label={t("setup.url")}
+          problem={problem}
+          type="url"
+          value={url}
+          onValue={setUrl}
+        />
+        <TextField
+          id="connection-key"
           label={t("accounts.apiKey")}
-          htmlFor="connection-key"
-          help={status.canCheck ? t("accounts.apiKeyHelp") : undefined}
-        >
-          <Input
-            id="connection-key"
-            type="password"
-            autoComplete="off"
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-          />
-        </FormRow>
+          help={status?.canCheck ? t("accounts.apiKeyHelp") : undefined}
+          type="password"
+          autoComplete="off"
+          value={apiKey}
+          onValue={setApiKey}
+        />
       </FormDialog>
     </Section>
   );

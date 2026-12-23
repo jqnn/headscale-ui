@@ -37,7 +37,10 @@ export const createI18n = (t: Translate, locale: Locale) => ({
   /** For keys that are only known at runtime. null: does not exist. */
   lookup: (key: string): string | null =>
     t.has(key as never) ? t(key as never) : null,
-  ...formats(locale, t("common.justNow")),
+  ...formats(locale, {
+    justNow: t("common.justNow"),
+    unknown: t("common.unknown"),
+  }),
 });
 export type I18n = ReturnType<typeof createI18n>;
 

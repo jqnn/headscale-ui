@@ -5,6 +5,7 @@ import { constants } from "node:fs";
 import { access } from "node:fs/promises";
 
 import { getI18n } from "~/i18n/server";
+import { Explained } from "~/server/explained";
 import type { Generation } from "~/lib/headscale-types";
 import { env } from "~/env";
 import { docker } from "./docker";
@@ -69,7 +70,7 @@ export function controller(): Controller {
       restart: async () => {
         const pid = await findHeadscale();
         if (pid === null)
-          throw new Error((await getI18n()).t("errors.noProcess"));
+          throw new Explained((await getI18n()).t("errors.noProcess"));
         process.kill(pid, "SIGTERM");
       },
       run: runLocal ?? runFromProcess,
@@ -86,7 +87,7 @@ export function controller(): Controller {
       restart: async () => {
         const { code, output } = await exec("/bin/sh", ["-c", command]);
         if (code !== 0)
-          throw new Error(
+          throw new Explained(
             (await getI18n()).t("errors.restartFailed", {
               output: output.trim().slice(0, 500),
             }),
@@ -105,7 +106,7 @@ export function controller(): Controller {
     kind: "none",
     canRestart: false,
     restart: async () => {
-      throw new Error((await getI18n()).t("errors.noRestart"));
+      throw new Explained((await getI18n()).t("errors.noRestart"));
     },
     run: runLocal,
     logs: null,

@@ -151,6 +151,22 @@
   }
 }
 
+/*
+ * Placeholders keep their space right away but only become visible when an
+ * answer takes longer than usual. Matches PATIENCE in use-settled.ts.
+ */
+@utility appear-late {
+  animation: appear-late 0s 500ms both;
+}
+@keyframes appear-late {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
+
 /* Long device lists: the browser only renders what is visible. */
 @utility lazy-row {
   content-visibility: auto;

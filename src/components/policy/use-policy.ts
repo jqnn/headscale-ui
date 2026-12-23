@@ -7,15 +7,31 @@ import { useI18n } from "~/i18n";
 import type { HsNode, HsUser } from "~/lib/headscale-types";
 import { defineTags, parsePolicy, setAt } from "~/lib/policy/model";
 import { api } from "~/trpc/react";
+import type { Loadable } from "../app/loaded";
 import { useCan } from "../app/viewer";
 
 const NO_NODES: HsNode[] = [];
 const NO_USERS: HsUser[] = [];
 
-export function useNetwork() {
+export type Network = { nodes: HsNode[]; users: HsUser[] };
+
+export function useNetwork(): Network {
   const nodes = api.nodes.list.useQuery().data ?? NO_NODES;
   const users = api.users.list.useQuery().data ?? NO_USERS;
   return useMemo(() => ({ nodes, users }), [nodes, users]);
+}
+
+/** The same, but it also says whether it is loaded or what went wrong. */
+export function useNetworkQuery(): Loadable<Network> {
+  const nodes = api.nodes.list.useQuery();
+  const users = api.users.list.useQuery();
+  const net = useNetwork();
+  return {
+    data: nodes.data && users.data ? net : undefined,
+    error: nodes.error ?? users.error,
+    dataUpdatedAt: Math.min(nodes.dataUpdatedAt, users.dataUpdatedAt),
+    refetch: () => Promise.all([nodes.refetch(), users.refetch()]),
+  };
 }
 
 export function usePolicy() {
@@ -39,7 +55,8 @@ export function usePolicy() {
     error: parsed.error,
     /** Rules in a file can only be read by Headscale itself, not written. */
     writable: query.data?.mode !== "file",
-    editable: query.data?.mode !== "file" && can("policy"),
+    // Before the rules are loaded, saving would replace them with nothing.
+    editable: !!query.data && query.data.mode !== "file" && can("policy"),
     saving: saving.isPending,
     save,
     /** Saves and offers to undo it. */

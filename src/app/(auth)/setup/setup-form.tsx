@@ -1,14 +1,15 @@
 "use client";
 
-import { Check, Loader2, TriangleAlert } from "lucide-react";
+import { Check, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { useI18n } from "~/i18n";
-import { Notice } from "~/components/app/page";
+import { FormError, TextField } from "~/components/app/form-dialog";
+import { Loaded } from "~/components/app/loaded";
 import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
 import { Skeleton } from "~/components/ui/skeleton";
+import { isPassword, isWebAddress, problemWith } from "~/lib/validate";
 import { api, type RouterOutputs } from "~/trpc/react";
 
 export function SetupForm({
@@ -26,7 +27,8 @@ export function SetupForm({
 }
 
 function AccountStep({ dataDir }: { dataDir: string }) {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const router = useRouter();
   const [form, setForm] = useState({ code: "", username: "", password: "" });
   const create = api.setup.createAdmin.useMutation({
@@ -36,10 +38,23 @@ function AccountStep({ dataDir }: { dataDir: string }) {
   const field = (name: keyof typeof form) => ({
     id: name,
     value: form[name],
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
-      setForm({ ...form, [name]: e.target.value }),
+    onValue: (value: string) => setForm({ ...form, [name]: value }),
     required: true,
   });
+  const problems = {
+    username: problemWith(
+      form.username.trim(),
+      (name) => name.length >= 2,
+      "errors.usernameShort",
+      i18n,
+    ),
+    password: problemWith(
+      form.password,
+      isPassword,
+      "errors.passwordShort",
+      i18n,
+    ),
+  };
 
   return (
     <form
@@ -58,56 +73,39 @@ function AccountStep({ dataDir }: { dataDir: string }) {
         </h1>
         <p className="text-muted-foreground mt-1">{t("setup.accountText")}</p>
       </div>
-      {create.error && <Notice tone="error">{create.error.message}</Notice>}
-      <div className="space-y-1.5">
-        <label htmlFor="code" className="font-medium">
-          {t("setup.code")}
-        </label>
-        <Input
-          {...field("code")}
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          autoFocus
-        />
-        <p className="text-muted-foreground text-sm">
-          {t.rich("setup.codeHelp", {
-            path: `${dataDir}/setup-code`,
-            code: (c) => (
-              <code className="font-mono text-[0.8125rem]">{c}</code>
-            ),
-          })}
-        </p>
-      </div>
-      <div className="space-y-1.5">
-        <label htmlFor="username" className="font-medium">
-          {t("common.username")}
-        </label>
-        <Input
-          {...field("username")}
-          autoComplete="username"
-          autoCapitalize="none"
-        />
-      </div>
-      <div className="space-y-1.5">
-        <label htmlFor="password" className="font-medium">
-          {t("common.password")}
-        </label>
-        <Input
-          {...field("password")}
-          type="password"
-          autoComplete="new-password"
-          minLength={10}
-        />
-        <p className="text-muted-foreground text-sm">
-          {t("common.passwordHint")}
-        </p>
-      </div>
+      {create.error && <FormError error={create.error} />}
+      <TextField
+        {...field("code")}
+        label={t("setup.code")}
+        help={t.rich("setup.codeHelp", {
+          path: `${dataDir}/setup-code`,
+          code: (c) => <code className="font-mono text-[0.8125rem]">{c}</code>,
+        })}
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        autoFocus
+      />
+      <TextField
+        {...field("username")}
+        label={t("common.username")}
+        problem={problems.username}
+        autoComplete="username"
+        autoCapitalize="none"
+      />
+      <TextField
+        {...field("password")}
+        label={t("common.password")}
+        help={t("common.passwordHint")}
+        problem={problems.password}
+        type="password"
+        autoComplete="new-password"
+      />
       <Button
         size="lg"
         className="w-full"
-        disabled={create.isPending || create.isSuccess}
+        busy={create.isPending || create.isSuccess}
+        disabled={!!problems.username || !!problems.password}
       >
-        {create.isPending && <Loader2 className="animate-spin" />}
         {t("setup.createAccount")}
       </Button>
     </form>
@@ -127,26 +125,32 @@ function ConnectStep() {
           {t("setup.connectTitle")}
         </h1>
       </div>
-      {probe.data ? (
-        <ConnectForm probe={probe.data} />
-      ) : probe.error ? (
-        <Notice tone="error">{probe.error.message}</Notice>
-      ) : (
-        <div className="space-y-3" aria-label={t("setup.searching")}>
-          <Skeleton className="h-10" />
-          <Skeleton className="h-24" />
-        </div>
-      )}
+      <Loaded
+        query={probe}
+        loading={t("setup.searching")}
+        failed={t("failure.setup")}
+        skeleton={
+          <div className="space-y-5">
+            <p className="text-muted-foreground">{t("setup.searching")}</p>
+            <Skeleton className="block h-9.5 rounded-[9px]" />
+            <Skeleton className="block h-24 rounded-[9px]" />
+          </div>
+        }
+      >
+        {(found) => <ConnectForm probe={found} />}
+      </Loaded>
     </div>
   );
 }
 
 function ConnectForm({ probe }: { probe: RouterOutputs["setup"]["probe"] }) {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const router = useRouter();
   const [url, setUrl] = useState(probe.found?.url ?? "");
   const [apiKey, setApiKey] = useState("");
   const [manual, setManual] = useState(!probe.canCreateKey);
+  const problem = problemWith(url.trim(), isWebAddress, "errors.httpUrl", i18n);
   const connect = api.setup.connect.useMutation({
     meta: { quiet: true },
     onSuccess: () => {
@@ -160,53 +164,50 @@ function ConnectForm({ probe }: { probe: RouterOutputs["setup"]["probe"] }) {
       className="space-y-5"
       onSubmit={(e) => {
         e.preventDefault();
-        connect.mutate({ url, apiKey: manual ? apiKey : undefined });
+        connect.mutate({
+          url: url.trim(),
+          apiKey: manual ? apiKey : undefined,
+        });
       }}
     >
-      {connect.error && <Notice tone="error">{connect.error.message}</Notice>}
-      <div className="space-y-1.5">
-        <label htmlFor="url" className="font-medium">
-          {t("setup.url")}
-        </label>
-        <Input
-          id="url"
-          type="url"
-          required
-          readOnly={probe.fixedUrl}
-          placeholder="http://headscale:8080"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-        />
-        {url === probe.found?.url && (
-          <p className="text-success text-sm">
-            {t("setup.found", {
-              version: probe.found.version.replace(/^v/, ""),
-            })}
-          </p>
-        )}
-      </div>
+      {connect.error && <FormError error={connect.error} />}
+      <TextField
+        id="url"
+        label={t("setup.url")}
+        help={
+          url === probe.found?.url && (
+            <span className="text-success flex items-center gap-1.5">
+              <Check aria-hidden className="size-4 shrink-0" />
+              {t("setup.found", {
+                version: probe.found.version.replace(/^v/, ""),
+              })}
+            </span>
+          )
+        }
+        problem={problem}
+        type="url"
+        required
+        readOnly={probe.fixedUrl}
+        placeholder="http://headscale:8080"
+        value={url}
+        onValue={setUrl}
+      />
 
       {manual ? (
-        <div className="space-y-1.5">
-          <label htmlFor="apiKey" className="font-medium">
-            {t("accounts.apiKey")}
-          </label>
-          <Input
-            id="apiKey"
-            type="password"
-            autoComplete="off"
-            required
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-          />
-          <p className="text-muted-foreground text-sm">
-            {t.rich("setup.keyHelp", {
-              code: (c) => (
-                <code className="font-mono text-[0.8125rem]">{c}</code>
-              ),
-            })}
-          </p>
-        </div>
+        <TextField
+          id="apiKey"
+          label={t("accounts.apiKey")}
+          help={t.rich("setup.keyHelp", {
+            code: (c) => (
+              <code className="font-mono text-[0.8125rem]">{c}</code>
+            ),
+          })}
+          type="password"
+          autoComplete="off"
+          required
+          value={apiKey}
+          onValue={setApiKey}
+        />
       ) : (
         <p className="text-muted-foreground">
           {t.rich("setup.keyAuto", {
@@ -241,9 +242,9 @@ function ConnectForm({ probe }: { probe: RouterOutputs["setup"]["probe"] }) {
       <Button
         size="lg"
         className="w-full"
-        disabled={connect.isPending || connect.isSuccess}
+        busy={connect.isPending || connect.isSuccess}
+        disabled={!!problem}
       >
-        {connect.isPending && <Loader2 className="animate-spin" />}
         {t("setup.connect")}
       </Button>
     </form>

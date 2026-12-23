@@ -49,18 +49,24 @@ export const statusRouter = createTRPCRouter({
       config: full ? config : ({ state: "ok" } as const),
       keyFromEnv: env.HEADSCALE_API_KEY !== undefined,
     };
-    if ("error" in answer)
+    if ("error" in answer) {
+      const { error } = answer;
+      const answered = error instanceof HeadscaleError && error.status !== 0;
       return {
         ...base,
         online: false as const,
+        /** It is running, but could not say what we asked for. */
+        answered,
         /** From the log, in case Headscale aborts on startup. */
-        reason: full ? await crashReason().catch(() => null) : null,
+        reason:
+          full && !answered ? await crashReason().catch(() => null) : null,
         problem: !full
           ? ""
-          : answer.error instanceof HeadscaleError
-            ? answer.error.message
+          : error instanceof HeadscaleError
+            ? error.message
             : ctx.i18n.t("errors.unexpected"),
       };
+    }
     const { version, health, keys } = answer;
     const own = keys.find((k) => isOurs(k.prefix, connection?.apiKey));
     return {

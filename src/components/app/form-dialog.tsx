@@ -1,7 +1,6 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
@@ -13,8 +12,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
+import { Input } from "~/components/ui/input";
+import { useFieldError } from "~/hooks/use-field-error";
+import { explainFailure, markShown, type Problem } from "~/lib/failure";
+import { ErrorId, FieldError, SignInAgain } from "./failure";
+import { Notice } from "./page";
 
-/** Form in a dialog: closes as soon as saving has succeeded. */
+/**
+ * Form in a dialog: closes as soon as saving has succeeded. If it fails,
+ * everything that was entered stays, and the reason is at the top.
+ */
 export function FormDialog({
   open,
   onOpenChange,
@@ -38,20 +45,31 @@ export function FormDialog({
 }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Problem | null>(null);
   return (
-    <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (busy) return;
+        setError(null);
+        onOpenChange(next);
+      }}
+    >
       <DialogContent className={className}>
         <form
           className="contents"
           onSubmit={async (event) => {
             event.preventDefault();
             event.stopPropagation();
+            if (busy) return;
             setBusy(true);
+            setError(null);
             try {
               await onSubmit();
               onOpenChange(false);
-            } catch {
-              // The central error handling already shows the message.
+            } catch (cause) {
+              markShown(cause);
+              setError(cause as Problem);
             } finally {
               setBusy(false);
             }
@@ -63,18 +81,21 @@ export function FormDialog({
               {description ?? title}
             </DialogDescription>
           </DialogHeader>
+          {error && <FormError error={error} />}
           {children && <div className="space-y-4">{children}</div>}
           <DialogFooter>
             <Button
               type="button"
               variant="outline"
               disabled={busy}
-              onClick={() => onOpenChange(false)}
+              onClick={() => {
+                setError(null);
+                onOpenChange(false);
+              }}
             >
               {t("common.cancel")}
             </Button>
-            <Button disabled={busy || disabled}>
-              {busy && <Loader2 className="animate-spin" />}
+            <Button busy={busy} disabled={disabled}>
               {submit}
             </Button>
           </DialogFooter>
@@ -84,15 +105,37 @@ export function FormDialog({
   );
 }
 
+/** Why saving failed, at the top of the form. */
+export function FormError({ error }: { error: Problem }) {
+  const i18n = useI18n();
+  const { text, id, signIn } = explainFailure(error, i18n);
+  const box = useRef<HTMLDivElement>(null);
+  // In a long form, the button is far away from the top.
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
+  return (
+    <div ref={box}>
+      <Notice tone="error" action={signIn && <SignInAgain />}>
+        <p className="whitespace-pre-line">{text}</p>
+        {id && <ErrorId id={id} />}
+      </Notice>
+    </div>
+  );
+}
+
 export function FormRow({
   label,
   htmlFor,
   help,
+  error,
   children,
 }: {
   label: string;
   htmlFor?: string;
   help?: React.ReactNode;
+  /** Takes the place of the help text. */
+  error?: string | false | null;
   children: React.ReactNode;
 }) {
   return (
@@ -101,7 +144,49 @@ export function FormRow({
         {label}
       </label>
       {children}
-      {help && <p className="text-muted-foreground text-sm">{help}</p>}
+      {error ? (
+        <FieldError id={htmlFor && `${htmlFor}-note`}>{error}</FieldError>
+      ) : (
+        help && (
+          <p
+            id={htmlFor && `${htmlFor}-note`}
+            className="text-muted-foreground text-sm"
+          >
+            {help}
+          </p>
+        )
+      )}
     </div>
+  );
+}
+
+/** Row with a text field that is only checked once it has been left. */
+export function TextField({
+  id,
+  label,
+  help,
+  problem = null,
+  onValue,
+  ...props
+}: {
+  id: string;
+  label: string;
+  help?: React.ReactNode;
+  /** What is wrong with the current value. null: nothing, or still empty. */
+  problem?: string | null;
+  onValue: (value: string) => void;
+} & Omit<React.ComponentProps<typeof Input>, "id" | "onChange">) {
+  const { error, on } = useFieldError(problem);
+  return (
+    <FormRow label={label} htmlFor={id} help={help} error={error}>
+      <Input
+        id={id}
+        aria-invalid={error !== null}
+        aria-describedby={error || help ? `${id}-note` : undefined}
+        {...props}
+        {...on}
+        onChange={(event) => onValue(event.target.value)}
+      />
+    </FormRow>
   );
 }

@@ -64,7 +64,6 @@ function ApiKeys({ editable }: { editable: boolean }) {
   const [adding, setAdding] = useState(false);
   const [days, setDays] = useState("90");
   const [secret, setSecret] = useState<Secret | null>(null);
-  const valid = (query.data ?? []).filter((k) => k.state === "valid");
   return (
     <Section
       title={t("keys.api")}
@@ -79,31 +78,36 @@ function ApiKeys({ editable }: { editable: boolean }) {
       }
     >
       <Rows
-        loading={query.isPending}
-        error={query.error?.message}
+        query={query}
+        failed={t("failure.apiKeys")}
         empty={t("keys.none")}
-        rows={valid.map((k) => ({
-          id: k.id,
-          title: k.ours
-            ? t("keys.thisUi")
-            : t("keys.startsWith", { prefix: k.prefix }),
-          text: [
-            k.expiry
-              ? t("keys.validUntil", { date: date(k.expiry) })
-              : t("keys.neverExpires"),
-            k.lastSeen ? t("keys.lastUsed", { when: ago(k.lastSeen) }) : "",
-          ]
-            .filter(Boolean)
-            .join(", "),
-          revoke:
-            k.ours || !editable
-              ? undefined
-              : {
-                  title: t("keys.apiRevokeAsk"),
-                  text: t("keys.apiRevokeText"),
-                  run: () => revoke.mutateAsync({ id: k.id, prefix: k.prefix }),
-                },
-        }))}
+        rows={(keys) =>
+          keys
+            .filter((k) => k.state === "valid")
+            .map((k) => ({
+              id: k.id,
+              title: k.ours
+                ? t("keys.thisUi")
+                : t("keys.startsWith", { prefix: k.prefix }),
+              text: [
+                k.expiry
+                  ? t("keys.validUntil", { date: date(k.expiry) })
+                  : t("keys.neverExpires"),
+                k.lastSeen ? t("keys.lastUsed", { when: ago(k.lastSeen) }) : "",
+              ]
+                .filter(Boolean)
+                .join(", "),
+              revoke:
+                k.ours || !editable
+                  ? undefined
+                  : {
+                      title: t("keys.apiRevokeAsk"),
+                      text: t("keys.apiRevokeText"),
+                      run: () =>
+                        revoke.mutateAsync({ id: k.id, prefix: k.prefix }),
+                    },
+            }))
+        }
       />
       {adding && (
         <FormDialog
@@ -196,25 +200,27 @@ function OAuthClients({ editable }: { editable: boolean }) {
       }
     >
       <Rows
-        loading={query.isPending}
-        error={query.error?.message}
+        query={query}
+        failed={t("failure.oauth")}
         empty={t("keys.noClient")}
-        rows={(query.data ?? [])
-          .filter((c) => c.state === "valid")
-          .map((c) => ({
-            id: c.id,
-            title: c.description || c.id,
-            text: t("keys.may", {
-              scopes: listing(c.scopes.map((s) => scopeText(s, i18n))),
-            }),
-            revoke: editable
-              ? {
-                  title: t("keys.oauthRemoveAsk"),
-                  text: t("keys.oauthRemoveText"),
-                  run: () => remove.mutateAsync({ id: c.id }),
-                }
-              : undefined,
-          }))}
+        rows={(clients) =>
+          clients
+            .filter((c) => c.state === "valid")
+            .map((c) => ({
+              id: c.id,
+              title: c.description || c.id,
+              text: t("keys.may", {
+                scopes: listing(c.scopes.map((s) => scopeText(s, i18n))),
+              }),
+              revoke: editable
+                ? {
+                    title: t("keys.oauthRemoveAsk"),
+                    text: t("keys.oauthRemoveText"),
+                    run: () => remove.mutateAsync({ id: c.id }),
+                  }
+                : undefined,
+            }))
+        }
       />
       {adding && (
         <FormDialog

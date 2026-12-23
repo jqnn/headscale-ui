@@ -1,6 +1,6 @@
 "use client";
 
-import { Globe, Network } from "lucide-react";
+import { Globe, Network as NetworkIcon, Plus } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useMemo, useState } from "react";
 
@@ -14,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
+import { Skeleton } from "~/components/ui/skeleton";
 import { useParam } from "~/hooks/use-param";
 
 import { portsText, visitorsOf, visitorsText } from "~/lib/policy/describe";
@@ -21,9 +22,12 @@ import { reachFrom, targetName, type Target } from "~/lib/policy/evaluate";
 import { layoutMap, type Spot } from "~/lib/policy/layout";
 import { cn } from "~/lib/utils";
 import { colorOf } from "../app/avatar";
+import { Loaded } from "../app/loaded";
 import { Empty } from "../app/page";
+import { Line } from "../app/skeletons";
+import { useCan } from "../app/viewer";
 import { NodeIcon } from "../nodes/node-icon";
-import { useNetwork, usePolicy } from "./use-policy";
+import { useNetworkQuery, usePolicy, type Network } from "./use-policy";
 
 /** Slightly curved line, so that connections do not cover each other. */
 function curve(a: Spot, b: Spot): string {
@@ -36,9 +40,62 @@ function curve(a: Spot, b: Spot): string {
 }
 
 export function AccessMap() {
+  const { t } = useI18n();
+  const can = useCan();
+  return (
+    <Loaded
+      query={useNetworkQuery()}
+      loading={t("network.loading")}
+      failed={t("failure.network")}
+      skeleton={<MapSkeleton />}
+    >
+      {(net) =>
+        net.nodes.length ? (
+          <MapView net={net} />
+        ) : (
+          <Empty
+            title={t("devices.empty")}
+            action={
+              can("devices") && (
+                <Button asChild>
+                  <Link href="/devices?new=1">
+                    <Plus />
+                    {t("devices.addFirst")}
+                  </Link>
+                </Button>
+              )
+            }
+          >
+            {t("map.emptyText")}
+          </Empty>
+        )
+      }
+    </Loaded>
+  );
+}
+
+function MapSkeleton() {
+  return (
+    <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="flex h-[27.5rem] flex-wrap content-center items-center justify-around gap-6 max-lg:order-2">
+        <Skeleton className="size-44 rounded-full" />
+        <Skeleton className="size-56 rounded-full" />
+        <Skeleton className="size-36 rounded-full" />
+      </div>
+      <div>
+        <Skeleton className="h-9.5 w-full rounded-[9px]" />
+        <p className="mt-3 max-lg:hidden">
+          <Line className="w-full" />
+          <Line className="w-3/5" />
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function MapView({ net }: { net: Network }) {
   const i18n = useI18n();
   const { t } = i18n;
-  const net = useNetwork();
   const { policy } = usePolicy();
   const [selectedId, select] = useParam("device");
   const [width, setWidth] = useState(0);
@@ -67,9 +124,6 @@ export function AccessMap() {
     () => (selected ? reachFrom(policy, net, selected.id) : []),
     [policy, net, selected],
   );
-
-  if (!net.nodes.length)
-    return <Empty title={t("devices.empty")}>{t("map.emptyText")}</Empty>;
 
   const reached = new Set(
     targets.flatMap((t) => (t.kind === "node" ? [t.node.id] : [])),
@@ -164,8 +218,8 @@ export function AccessMap() {
               <span
                 key={g.id}
                 aria-hidden
-                className="text-muted-foreground bg-background pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-md px-2 text-sm font-semibold"
-                style={{ left: g.x, top: g.y - g.r }}
+                className="text-muted-foreground bg-background pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 truncate rounded-md px-2 text-sm font-semibold"
+                style={{ left: g.x, top: g.y - g.r, maxWidth: 2 * g.r + 16 }}
               >
                 {g.title}
               </span>
@@ -209,7 +263,7 @@ export function AccessMap() {
                         "bg-background/80 rounded px-1 text-xs font-medium",
                         crowded
                           ? "relative z-10 whitespace-nowrap"
-                          : "line-clamp-2 w-max max-w-[calc(100%+1.5rem)] leading-tight",
+                          : "line-clamp-2 w-max max-w-[calc(100%+1.5rem)] leading-tight wrap-anywhere",
                       )}
                     >
                       {node.name}
@@ -232,10 +286,13 @@ export function AccessMap() {
                   {end.id === "internet" ? (
                     <Globe className="size-[1.125rem]" />
                   ) : (
-                    <Network className="size-[1.125rem]" />
+                    <NetworkIcon className="size-[1.125rem]" />
                   )}
                 </span>
-                <span className="text-xs font-medium break-all">
+                <span
+                  className="line-clamp-2 text-xs font-medium wrap-anywhere"
+                  title={end.label}
+                >
                   {end.label}
                 </span>
               </div>
@@ -311,7 +368,9 @@ function Reach({
   return (
     <div className="space-y-5 lg:mt-5">
       <section>
-        <h2 className="font-semibold">{t("map.reaches", { name })}</h2>
+        <h2 className="font-semibold wrap-anywhere">
+          {t("map.reaches", { name })}
+        </h2>
         {targets.length === 0 && (
           <p className="text-muted-foreground">{t("map.nothing")}</p>
         )}
@@ -324,10 +383,13 @@ function Reach({
                 ) : target.kind === "internet" ? (
                   <Globe className="size-[1.125rem]" />
                 ) : (
-                  <Network className="size-[1.125rem]" />
+                  <NetworkIcon className="size-[1.125rem]" />
                 )}
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">
+                  <span
+                    className="block truncate font-medium"
+                    title={targetName(target)}
+                  >
                     {targetName(target)}
                   </span>
                   <span className="text-muted-foreground block text-sm">

@@ -1,5 +1,6 @@
 "use client";
 
+import { CircleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -19,9 +20,12 @@ import { auditText, summaryText } from "~/lib/audit-text";
 
 import { api, type RouterOutputs } from "~/trpc/react";
 import { Confirm } from "../app/confirm";
-import { Empty, Notice, Page, PageHeader } from "../app/page";
+import { Loaded } from "../app/loaded";
+import { Empty, Page, PageHeader } from "../app/page";
+import { RowsSkeleton } from "../app/skeletons";
 import { Diff } from "../config/diff";
 import { useDraft } from "../config/draft";
+import { RestartProgress } from "../config/restart-progress";
 import { BACK } from "./section-page";
 
 type Revision = RouterOutputs["config"]["history"][number];
@@ -59,41 +63,58 @@ function Revisions() {
   const { editable } = useDraft();
   const query = api.config.history.useQuery();
   const [shown, setShown] = useState<Revision | null>(null);
-  if (query.error) return <Notice tone="error">{query.error.message}</Notice>;
-  if (!query.data) return <Skeleton className="h-40" />;
-  if (!query.data.length)
-    return <Empty title={t("history.empty")}>{t("history.emptyText")}</Empty>;
   return (
     <>
-      <ul className="divide-y border-y">
-        {query.data.map((r) => (
-          <li key={r.id} className="flex items-center gap-4 py-3">
-            <div className="min-w-0 flex-1">
-              <p className="font-medium">{summaryText(r.summary, i18n)}</p>
-              <p className="text-muted-foreground text-sm">
-                {t("history.by", {
-                  when: dateTime(r.createdAt),
-                  name: r.actor,
-                })}
-              </p>
-              {r.outcome in OUTCOME && (
-                <p
-                  className={
-                    r.outcome === "saved"
-                      ? "text-muted-foreground text-sm"
-                      : "text-destructive text-sm"
-                  }
-                >
-                  {t(OUTCOME[r.outcome as keyof typeof OUTCOME])}
-                </p>
-              )}
-            </div>
-            <Button variant="outline" onClick={() => setShown(r)}>
-              {t("common.view")}
-            </Button>
-          </li>
-        ))}
-      </ul>
+      <Loaded
+        query={query}
+        loading={t("history.loading")}
+        failed={t("failure.history")}
+        skeleton={<RowsSkeleton className="py-3" />}
+      >
+        {(revisions) =>
+          revisions.length === 0 ? (
+            <Empty title={t("history.empty")}>{t("history.emptyText")}</Empty>
+          ) : (
+            <ul className="divide-y border-y">
+              {revisions.map((r) => (
+                <li key={r.id} className="flex items-center gap-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="line-clamp-2 font-medium wrap-anywhere">
+                      {summaryText(r.summary, i18n)}
+                    </p>
+                    <p className="text-muted-foreground text-sm">
+                      {t("history.by", {
+                        when: dateTime(r.createdAt),
+                        name: r.actor,
+                      })}
+                    </p>
+                    {r.outcome in OUTCOME && (
+                      <p
+                        className={
+                          r.outcome === "saved"
+                            ? "text-muted-foreground text-sm"
+                            : "text-destructive flex items-start gap-1.5 text-sm"
+                        }
+                      >
+                        {r.outcome !== "saved" && (
+                          <CircleAlert
+                            aria-hidden
+                            className="mt-0.5 size-4 shrink-0"
+                          />
+                        )}
+                        {t(OUTCOME[r.outcome as keyof typeof OUTCOME])}
+                      </p>
+                    )}
+                  </div>
+                  <Button variant="outline" onClick={() => setShown(r)}>
+                    {t("common.view")}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )
+        }
+      </Loaded>
       {shown && (
         <RevisionDialog
           revision={shown}
@@ -137,11 +158,14 @@ function RevisionDialog({
             {revision.detail}
           </pre>
         )}
-        {diff.data !== undefined ? (
-          <Diff patch={diff.data} />
-        ) : (
-          <Skeleton className="h-40" />
-        )}
+        <Loaded
+          query={diff}
+          loading={t("history.loading")}
+          failed={t("failure.diff")}
+          skeleton={<Skeleton className="block h-40 rounded-xl" />}
+        >
+          {(patch) => <Diff patch={patch} />}
+        </Loaded>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             {t("common.close")}
@@ -157,6 +181,7 @@ function RevisionDialog({
           onOpenChange={setAsking}
           title={t("history.restoreAsk")}
           confirm={t("history.restoreConfirm")}
+          progress={<RestartProgress />}
           onConfirm={async () => {
             const result = await restore.mutateAsync({ id: revision.id });
             await utils.invalidate();
@@ -168,12 +193,13 @@ function RevisionDialog({
               );
               onClose();
             } else
-              toast.error(t("history.restoreFailed"), {
-                description:
+              throw new Error(
+                `${t("history.restoreFailed")}\n${
                   "reason" in result
                     ? result.reason
-                    : result.problems[0]?.message,
-              });
+                    : (result.problems[0]?.message ?? "")
+                }`,
+              );
           }}
         >
           {t("history.restoreText")}
@@ -185,20 +211,34 @@ function RevisionDialog({
 
 function Audit() {
   const i18n = useI18n();
-  const { dateTime } = i18n;
+  const { t, dateTime } = i18n;
   const query = api.config.audit.useQuery();
-  if (query.error) return <Notice tone="error">{query.error.message}</Notice>;
-  if (!query.data) return <Skeleton className="h-40" />;
   return (
-    <ul className="divide-y border-y">
-      {query.data.map((e) => (
-        <li key={e.id} className="flex flex-wrap gap-x-6 py-2.5">
-          <span className="min-w-0 flex-1 basis-72">
-            <span className="font-medium">{e.actor}</span> {auditText(e, i18n)}
-          </span>
-          <span className="text-muted-foreground">{dateTime(e.at)}</span>
-        </li>
-      ))}
-    </ul>
+    <Loaded
+      query={query}
+      loading={t("history.loading")}
+      failed={t("failure.history")}
+      skeleton={<RowsSkeleton action={null} className="py-2.5" />}
+    >
+      {(events) =>
+        events.length === 0 ? (
+          <Empty title={t("history.noActions")}>
+            {t("history.noActionsText")}
+          </Empty>
+        ) : (
+          <ul className="divide-y border-y">
+            {events.map((e) => (
+              <li key={e.id} className="flex flex-wrap gap-x-6 py-2.5">
+                <span className="min-w-0 flex-1 basis-72 wrap-anywhere">
+                  <span className="font-medium">{e.actor}</span>{" "}
+                  {auditText(e, i18n)}
+                </span>
+                <span className="text-muted-foreground">{dateTime(e.at)}</span>
+              </li>
+            ))}
+          </ul>
+        )
+      }
+    </Loaded>
   );
 }

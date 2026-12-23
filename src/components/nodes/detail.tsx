@@ -12,7 +12,6 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "~/components/ui/collapsible";
-import { Input } from "~/components/ui/input";
 import {
   Popover,
   PopoverContent,
@@ -31,10 +30,13 @@ import {
 } from "~/lib/nodes";
 import { visitorsOf, visitorsText } from "~/lib/policy/describe";
 import { cn } from "~/lib/utils";
+import { NODE_NAME, problemWith } from "~/lib/validate";
 import { api } from "~/trpc/react";
 import { Confirm } from "../app/confirm";
 import { CodeLine, CopyButton } from "../app/copy-button";
-import { FormDialog, FormRow } from "../app/form-dialog";
+import { FormDialog, TextField } from "../app/form-dialog";
+import { RetryButton } from "../app/failure";
+import { Line } from "../app/skeletons";
 import { useCan } from "../app/viewer";
 import { TagPicker } from "../policy/tag-picker";
 import { useNetwork, usePolicy, useTags } from "../policy/use-policy";
@@ -57,8 +59,19 @@ export function NodeDetail({
   const utils = api.useUtils();
   const status = api.status.get.useQuery().data;
   const refresh = () => utils.nodes.list.invalidate();
-  const setRoutes = api.nodes.setRoutes.useMutation({ onSuccess: refresh });
-  const setExpiry = api.nodes.setExpiry.useMutation({ onSuccess: refresh });
+  /**
+   * Switches show the new state right away and save in the background, one
+   * after the other. If that fails they jump back, and a message says why.
+   */
+  const inBackground = {
+    scope: { id: `node-${node.id}` },
+    meta: { undone: true },
+    onSuccess: refresh,
+    onError: () => void refresh(),
+  };
+  const setRoutes = api.nodes.setRoutes.useMutation(inBackground);
+  const setExpiry = api.nodes.setExpiry.useMutation(inBackground);
+  const logout = api.nodes.setExpiry.useMutation({ onSuccess: refresh });
   const approve = api.nodes.approve.useMutation({ onSuccess: refresh });
   const update = api.nodes.updateClient.useMutation({
     onSuccess: ({ started }) => {
@@ -81,19 +94,18 @@ export function NodeDetail({
     ]),
   ];
   const exit = offersExit(node) || isExitNode(node);
+  /** What is wanted, even while the request for it is still running. */
+  const wanted = setRoutes.isPending
+    ? setRoutes.variables.routes
+    : node.enabledRoutes;
   const toggleRoute = (route: string[], on: boolean) =>
     setRoutes.mutate({
       node: target,
       routes: on
-        ? [...new Set([...node.enabledRoutes, ...route])]
-        : node.enabledRoutes.filter((r) => !route.includes(r)),
+        ? [...new Set([...wanted, ...route])]
+        : wanted.filter((r) => !route.includes(r)),
     });
-  /** Already shows the target state while the request is running. */
-  const enabled = (route: string) =>
-    (setRoutes.isPending
-      ? setRoutes.variables.routes
-      : node.enabledRoutes
-    ).includes(route);
+  const enabled = (route: string) => wanted.includes(route);
   const neverExpires = setExpiry.isPending
     ? setExpiry.variables.expiry === null
     : node.expiry === null;
@@ -102,7 +114,10 @@ export function NodeDetail({
     <div className="px-6 pt-8 pb-10">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h2 className="text-xl font-semibold tracking-tight break-words">
+          <h2
+            className="line-clamp-2 text-xl font-semibold tracking-tight wrap-anywhere"
+            title={node.name}
+          >
             {node.name}
           </h2>
           <p className="text-muted-foreground">
@@ -131,7 +146,7 @@ export function NodeDetail({
           <Row title={t("device.pending")} text={t("device.pendingText")}>
             {can("devices") && (
               <Button
-                disabled={approve.isPending}
+                busy={approve.isPending}
                 onClick={() => approve.mutate({ node: target })}
               >
                 {t("attention.approve")}
@@ -193,7 +208,8 @@ export function NodeDetail({
               node.updateAvailable && (
                 <Button
                   variant="outline"
-                  disabled={update.isPending || !node.online}
+                  busy={update.isPending}
+                  disabled={!node.online}
                   onClick={() => update.mutate({ node: target })}
                 >
                   {t("device.update")}
@@ -230,7 +246,7 @@ export function NodeDetail({
             <Switch
               id={`route-${route}`}
               checked={enabled(route)}
-              disabled={!can("routes") || setRoutes.isPending}
+              disabled={!can("routes")}
               onCheckedChange={(on) => toggleRoute([route], on)}
             />
           </Row>
@@ -273,12 +289,10 @@ export function NodeDetail({
           <Switch
             id="exit"
             checked={exit && (enabled("0.0.0.0/0") || enabled("::/0"))}
-            disabled={!can("routes") || !exit || setRoutes.isPending}
+            disabled={!can("routes") || !exit}
             onCheckedChange={(on) =>
               toggleRoute(
-                on
-                  ? ["0.0.0.0/0", "::/0"]
-                  : node.enabledRoutes.filter(isExitRoute),
+                on ? ["0.0.0.0/0", "::/0"] : wanted.filter(isExitRoute),
                 on,
               )
             }
@@ -300,7 +314,7 @@ export function NodeDetail({
             <Switch
               id="expiry"
               checked={neverExpires}
-              disabled={!can("devices") || node.expired || setExpiry.isPending}
+              disabled={!can("devices") || node.expired}
               onCheckedChange={(on) =>
                 setExpiry.mutate({
                   node: target,
@@ -346,7 +360,7 @@ export function NodeDetail({
         onOpenChange={() => setDialog(null)}
         title={t("device.signOutAsk", { name: node.name })}
         confirm={t("app.signOut")}
-        onConfirm={() => setExpiry.mutateAsync({ node: target, expiry: "now" })}
+        onConfirm={() => logout.mutateAsync({ node: target, expiry: "now" })}
       >
         {t("device.signOutText")}
       </Confirm>
@@ -441,7 +455,7 @@ function Fact({
     <div className="flex items-center gap-4 border-t py-4">
       <div className="min-w-0 flex-1">
         <p className="text-muted-foreground text-sm">{label}</p>
-        <div className="break-words">{children}</div>
+        <div className="wrap-anywhere">{children}</div>
       </div>
       {action}
     </div>
@@ -462,7 +476,7 @@ function Row({
   return (
     <div className="flex items-center gap-5 border-t py-4">
       <div className="min-w-0 flex-1">
-        <label htmlFor={htmlFor} className="font-medium break-words">
+        <label htmlFor={htmlFor} className="font-medium wrap-anywhere">
           {title}
         </label>
         <p className="text-muted-foreground text-sm">{text}</p>
@@ -492,11 +506,32 @@ function Access({ node }: { node: HsNode }) {
   const { t } = i18n;
   const { query, policy, error } = usePolicy();
   const net = useNetwork();
+  const can = useCan();
   const text = useMemo(
     () => visitorsText(visitorsOf(policy, net, node.id, i18n), i18n),
     [policy, net, node.id, i18n],
   );
-  if (!query.data || error) return null;
+  // Members do not see the rules, and broken ones cannot be explained.
+  if (!can("read") || error) return null;
+  if (!query.data)
+    return (
+      <Row
+        title={t("device.access")}
+        text={
+          query.error ? (
+            t("failure.rules")
+          ) : (
+            <span className="appear-late block">
+              <Line className="w-48" />
+            </span>
+          )
+        }
+      >
+        {query.error && (
+          <RetryButton onRetry={query.refetch} variant="outline" />
+        )}
+      </Row>
+    );
   return (
     <Row title={t("device.access")} text={text}>
       <Button asChild variant="outline">
@@ -517,20 +552,22 @@ export function RenameDialog({
   domain?: string;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const utils = api.useUtils();
   const rename = api.nodes.rename.useMutation({
     onSuccess: () => utils.nodes.list.invalidate(),
   });
   const [name, setName] = useState(node.name);
   const clean = name.trim().toLowerCase();
+  const problem = problemWith(clean, NODE_NAME, "errors.nodeName", i18n);
   return (
     <FormDialog
       open
       onOpenChange={onClose}
       title={t("common.renameItem", { name: node.name })}
       submit={t("common.rename")}
-      disabled={!clean || clean === node.name}
+      disabled={!clean || !!problem || clean === node.name}
       onSubmit={() =>
         rename.mutateAsync({
           node: { id: node.id, name: node.name },
@@ -538,24 +575,21 @@ export function RenameDialog({
         })
       }
     >
-      <FormRow
+      <TextField
+        id="node-name"
         label={t("common.name")}
-        htmlFor="node-name"
         help={
           domain && clean
             ? t("device.renameText", { name: `${clean}.${domain}` })
             : t("device.nameRules")
         }
-      >
-        <Input
-          id="node-name"
-          autoFocus
-          autoCapitalize="none"
-          spellCheck={false}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </FormRow>
+        problem={problem}
+        autoFocus
+        autoCapitalize="none"
+        spellCheck={false}
+        value={name}
+        onValue={setName}
+      />
     </FormDialog>
   );
 }

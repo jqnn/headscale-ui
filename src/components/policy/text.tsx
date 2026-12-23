@@ -73,14 +73,16 @@ export function PolicyText({ editable }: { editable: boolean }) {
       {editable && (
         <div className="flex flex-wrap gap-2">
           <Button
-            disabled={!changed || !!error || saving}
+            busy={saving}
+            disabled={!changed || !!error}
             onClick={() => setReviewing(true)}
           >
             {t("file.viewChanges")}
           </Button>
           <Button
             variant="outline"
-            disabled={!!error || check.isPending || !value.trim()}
+            busy={check.isPending}
+            disabled={!!error || !value.trim()}
             onClick={() => check.mutate({ text: value })}
           >
             {t("policyText.check")}

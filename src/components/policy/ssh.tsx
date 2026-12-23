@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Terminal, Trash2 } from "lucide-react";
+import { Plus, Terminal } from "lucide-react";
 import { useState } from "react";
 
 import { useI18n, type I18n } from "~/i18n";
@@ -14,21 +14,17 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
+import { useFieldError } from "~/hooks/use-field-error";
 
 import { capital } from "~/lib/format";
 import { atLeast } from "~/lib/headscale-types";
 import { periodMinutes, validPeriod } from "~/lib/policy/period";
-import {
-  insertAt,
-  removeAt,
-  setAt,
-  strings,
-  type SshRule,
-} from "~/lib/policy/model";
+import { insertAt, setAt, strings, type SshRule } from "~/lib/policy/model";
 import { api } from "~/trpc/react";
 import { CodeLine } from "../app/copy-button";
 import { FormDialog, FormRow } from "../app/form-dialog";
 import { ListInput } from "../config/list-input";
+import { RemoveRule } from "./remove-rule";
 import { Names } from "./rules";
 import { SelectorList } from "./selector-list";
 import { usePolicy } from "./use-policy";
@@ -55,6 +51,9 @@ export function Ssh({ editable }: { editable: boolean }) {
           </Button>
         )}
       </div>
+      {rules.length === 0 && (
+        <p className="text-muted-foreground mt-5">{t("ssh.none")}</p>
+      )}
       {rules.length > 0 && (
         <ul className="mt-5 divide-y border-y">
           {rules.map((rule, index) => (
@@ -225,20 +224,11 @@ function SshEditor({
       />
       {check && <Period value={period} onChange={setPeriod} />}
       {index !== null && (
-        <Button
-          type="button"
-          variant="ghost"
-          className="text-destructive hover:text-destructive -ml-3.5"
-          onClick={() =>
-            commit(removeAt(text, ["ssh", index]), t("ssh.removed")).then(
-              onClose,
-              () => undefined,
-            )
-          }
-        >
-          <Trash2 />
-          {t("rules.remove")}
-        </Button>
+        <RemoveRule
+          path={["ssh", index]}
+          message={t("ssh.removed")}
+          onRemoved={onClose}
+        />
       )}
     </FormDialog>
   );
@@ -273,6 +263,9 @@ function Period({
   const [custom, setCustom] = useState(
     value !== "" && !PERIODS.includes(value),
   );
+  const { error, on } = useFieldError(
+    custom && value !== "" && !validPeriod(value) ? t("ssh.periodHelp") : null,
+  );
   const known = PERIODS.filter(
     (p) =>
       p !== "always" ||
@@ -284,6 +277,7 @@ function Period({
       label={t("ssh.period")}
       htmlFor="ssh-period"
       help={custom ? t("ssh.periodHelp") : undefined}
+      error={error}
     >
       <div className="flex gap-2">
         <Select
@@ -309,7 +303,9 @@ function Period({
           <Input
             autoFocus
             aria-label={t("ssh.period")}
-            aria-invalid={value !== "" && !validPeriod(value)}
+            aria-invalid={error !== null}
+            aria-describedby="ssh-period-note"
+            {...on}
             placeholder="90m"
             className="w-28"
             value={value}

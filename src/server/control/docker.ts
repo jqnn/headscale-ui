@@ -4,6 +4,7 @@ import { request as http, type RequestOptions } from "node:http";
 import { request as https } from "node:https";
 
 import { getI18n } from "~/i18n/server";
+import { Explained } from "~/server/explained";
 
 /** A path, unix://, tcp://, http:// or https:// */
 export function dockerAddress(address: string): RequestOptions {
@@ -89,7 +90,7 @@ export function docker(address: string, target: Target) {
     } catch {
       // The response was not JSON, so show the text instead.
     }
-    throw new Error(
+    throw new Explained(
       r.status === 404
         ? (await getI18n()).t("errors.dockerContainer", {
             container: "name" in target ? target.name : target.label,
@@ -112,7 +113,7 @@ export function docker(address: string, target: Target) {
       ).toString(),
     ) as { Id: string }[];
     if (found.length !== 1)
-      throw new Error(
+      throw new Explained(
         (await getI18n()).t("errors.dockerLabel", { label, n: found.length }),
       );
     return found[0]!.Id;

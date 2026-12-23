@@ -80,12 +80,14 @@ export const policyRouter = createTRPCRouter({
           message: ctx.i18n.t("errors.policyConflict"),
         });
       await client.setPolicy(input.text || "{}").catch((cause: unknown) => {
-        if (cause instanceof HeadscaleError)
-          throw new HeadscaleError(
-            explainPolicyError(cause.message, ctx.i18n),
-            cause.status,
-          );
-        throw cause;
+        if (!(cause instanceof HeadscaleError)) throw cause;
+        const message = explainPolicyError(cause.message, ctx.i18n);
+        // Some versions answer mistakes in the rules with 500, too. Once
+        // explained, they are not a failure of Headscale.
+        throw new HeadscaleError(
+          message,
+          message !== cause.message && cause.status >= 500 ? 400 : cause.status,
+        );
       });
       await audit(ctx.viewer.username, "policy.save");
     }),

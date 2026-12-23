@@ -15,6 +15,7 @@ import { useParam } from "~/hooks/use-param";
 import type { HsNode } from "~/lib/headscale-types";
 import {
   filterNodes,
+  goodNews,
   groupNodes,
   isExitNode,
   personName,
@@ -22,11 +23,13 @@ import {
   SORTS,
   sortNodes,
   tagName,
+  type NodeFilter,
   type NodeSort,
 } from "~/lib/nodes";
 import { cn } from "~/lib/utils";
 import { api } from "~/trpc/react";
 import { Avatar } from "../app/avatar";
+import { Loaded } from "../app/loaded";
 import { Empty, Notice, Page, PageHeader } from "../app/page";
 import { useCan } from "../app/viewer";
 import { useNetwork } from "../policy/use-policy";
@@ -49,6 +52,9 @@ function headline(nodes: HsNode[], { t }: I18n) {
     state: online === nodes.length ? "all" : "some",
   });
 }
+
+const NONE: HsNode[] = [];
+const HEADING = "mb-1 flex items-center gap-3 font-semibold";
 
 export function Devices() {
   const i18n = useI18n();
@@ -98,19 +104,35 @@ export function Devices() {
             title={nodes ? headline(nodes, i18n) : t("nav.devices")}
             actions={
               can("devices") && (
-                <Button onClick={() => setAdding("1")}>
+                <Button
+                  // The dialog has to know which devices are already there.
+                  disabled={!nodes && query.error !== null}
+                  onClick={() => setAdding("1")}
+                >
                   <Plus />
                   {t("devices.add")}
                 </Button>
               )
             }
           />
-          {query.error && !nodes && (
-            <Notice tone="error">{query.error.message}</Notice>
-          )}
-          {!nodes && !query.error && <ListSkeleton />}
           {nodes && !adding && <Attention nodes={nodes} />}
-          {nodes && nodes.length > 1 && (
+          {nodes && selectedId && !selected && (
+            // Only after a moment: right after removing a device it is normal.
+            <div className="appear-late mb-6">
+              <Notice
+                tone="warning"
+                action={
+                  <Button variant="outline" onClick={close}>
+                    {t("common.close")}
+                  </Button>
+                }
+              >
+                {t("devices.gone")}
+              </Notice>
+            </div>
+          )}
+          {/* While loading, the filter is already there and can be used. */}
+          {(nodes ? nodes.length > 1 : !query.error) && (
             <div className="mb-6 space-y-3">
               <div className="flex gap-2">
                 <div className="relative min-w-0 flex-1">
@@ -125,85 +147,59 @@ export function Devices() {
                   />
                 </div>
                 <FilterButton
-                  nodes={nodes}
+                  nodes={nodes ?? NONE}
                   filter={filter}
                   onChange={setFilter}
                 />
                 <SortButton value={sort} onChange={setSorting} />
               </div>
-              <ActiveFilters
-                nodes={nodes}
-                filter={filter}
-                onChange={setFilter}
-              />
+              {nodes && (
+                <ActiveFilters
+                  nodes={nodes}
+                  filter={filter}
+                  onChange={setFilter}
+                />
+              )}
             </div>
           )}
-          {nodes?.length === 0 && (
-            <Empty
-              title={t("devices.empty")}
-              action={
-                can("devices") && (
-                  <Button onClick={() => setAdding("1")}>
-                    <Plus />
-                    {t("devices.addFirst")}
-                  </Button>
-                )
-              }
-            >
-              {t("devices.emptyText")}
-            </Empty>
-          )}
-          {nodes && nodes.length > 0 && found.length === 0 && (
-            <Empty
-              title={
-                deferred
-                  ? t("devices.noMatch", { search: deferred })
-                  : t("devices.noMatchFilter")
-              }
-              action={
-                <Button
-                  variant="outline"
-                  onClick={() => {
+          <Loaded
+            query={query}
+            loading={t("devices.loading")}
+            failed={t("failure.devices")}
+            skeleton={<ListSkeleton grouped={!sort} />}
+          >
+            {(nodes) =>
+              nodes.length === 0 ? (
+                <Empty
+                  title={t("devices.empty")}
+                  action={
+                    can("devices") && (
+                      <Button onClick={() => setAdding("1")}>
+                        <Plus />
+                        {t("devices.addFirst")}
+                      </Button>
+                    )
+                  }
+                >
+                  {t("devices.emptyText")}
+                </Empty>
+              ) : found.length === 0 ? (
+                <NoMatch
+                  nodes={nodes}
+                  search={deferred}
+                  filter={filter}
+                  onReset={() => {
                     setSearch("");
                     setFilter({});
                   }}
-                >
-                  {t("devices.showAll")}
-                </Button>
-              }
-            />
-          )}
-          {sort && (
-            <ul>
-              {flat.map((node) => (
-                <li key={node.id} className="lazy-row -mx-3">
-                  <NodeRow
-                    node={node}
-                    sort={sort}
-                    active={node.id === selectedId}
-                    seen={seen(node)}
-                    onSelect={select}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="space-y-6">
-            {(sort ? [] : groups).map((group) => (
-              <section key={group.id} aria-label={group.title}>
-                <h2 className="mb-1 flex items-center gap-3 font-semibold">
-                  <Avatar
-                    name={group.title}
-                    kind={group.kind}
-                    src={users.find((u) => u.id === group.id)?.avatar}
-                  />
-                  {group.title}
-                </h2>
+                />
+              ) : sort ? (
                 <ul>
-                  {group.nodes.map((node) => (
+                  {flat.map((node) => (
                     <li key={node.id} className="lazy-row -mx-3">
                       <NodeRow
                         node={node}
+                        sort={sort}
                         active={node.id === selectedId}
                         seen={seen(node)}
                         onSelect={select}
@@ -211,9 +207,38 @@ export function Devices() {
                     </li>
                   ))}
                 </ul>
-              </section>
-            ))}
-          </div>
+              ) : (
+                <div className="space-y-6">
+                  {groups.map((group) => (
+                    <section key={group.id} aria-label={group.title}>
+                      <h2 className={HEADING}>
+                        <Avatar
+                          name={group.title}
+                          kind={group.kind}
+                          src={users.find((u) => u.id === group.id)?.avatar}
+                        />
+                        <span className="min-w-0 truncate" title={group.title}>
+                          {group.title}
+                        </span>
+                      </h2>
+                      <ul>
+                        {group.nodes.map((node) => (
+                          <li key={node.id} className="lazy-row -mx-3">
+                            <NodeRow
+                              node={node}
+                              active={node.id === selectedId}
+                              seen={seen(node)}
+                              onSelect={select}
+                            />
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ))}
+                </div>
+              )
+            }
+          </Loaded>
         </Page>
       </div>
 
@@ -250,6 +275,9 @@ export function Devices() {
     </div>
   );
 }
+
+/** On phones the name needs the space; the details show the rest. */
+const BADGE = "bg-foreground/8 max-sm:hidden";
 
 /** Memoized so that with many devices only changed rows are rendered again. */
 const NodeRow = memo(function NodeRow({
@@ -290,12 +318,16 @@ const NodeRow = memo(function NodeRow({
       </span>
       <span className="flex min-w-0 flex-1 items-center gap-2.5">
         <span
-          className={cn("truncate", !node.online && "text-muted-foreground")}
+          title={node.name}
+          className={cn(
+            "min-w-0 truncate",
+            !node.online && "text-muted-foreground",
+          )}
         >
           {node.name}
         </span>
         {isExitNode(node) && (
-          <Badge variant="secondary" className="bg-foreground/8">
+          <Badge variant="secondary" className={BADGE}>
             {t("devices.exitNode")}
           </Badge>
         )}
@@ -305,7 +337,7 @@ const NodeRow = memo(function NodeRow({
           </Badge>
         )}
         {node.updateAvailable && (
-          <Badge variant="secondary" className="bg-foreground/8">
+          <Badge variant="secondary" className={BADGE}>
             {t("devices.updateBadge")}
           </Badge>
         )}
@@ -319,13 +351,16 @@ const NodeRow = memo(function NodeRow({
               : node.owner && personName(node.owner)}
         </span>
       )}
-      <span className="text-muted-foreground w-28 max-sm:hidden">
-        {node.addresses[0]}
+      <span
+        className="text-muted-foreground w-28 truncate max-sm:hidden"
+        title={node.addresses[0]}
+      >
+        {node.addresses[0] ?? t("devices.noAddress")}
       </span>
       {/* A minute can tick over between server and browser. */}
       <span
         suppressHydrationWarning
-        className="text-muted-foreground w-28 shrink-0 text-right max-sm:w-auto"
+        className="text-muted-foreground w-28 shrink-0 truncate text-right max-sm:w-auto"
       >
         {seen}
       </span>
@@ -333,12 +368,63 @@ const NodeRow = memo(function NodeRow({
   );
 });
 
-function ListSkeleton() {
+/**
+ * Nothing left after searching or filtering. For some filters that is exactly
+ * what one hopes for, and then it says so.
+ */
+function NoMatch({
+  nodes,
+  search,
+  filter,
+  onReset,
+}: {
+  nodes: HsNode[];
+  search: string;
+  filter: NodeFilter;
+  onReset: () => void;
+}) {
   const { t } = useI18n();
+  const good = search ? null : goodNews(filter, nodes);
   return (
-    <div className="space-y-3" aria-label={t("devices.loading")}>
-      {[60, 45, 70, 50, 65].map((width, i) => (
-        <Skeleton key={i} className="h-9" style={{ width: `${width}%` }} />
+    <Empty
+      done={good !== null}
+      title={
+        search
+          ? t("devices.noMatch", { search })
+          : good
+            ? t(`devices.good.${good}`)
+            : t("devices.noMatchFilter")
+      }
+      action={
+        <Button variant="outline" onClick={onReset}>
+          {t("devices.showAll")}
+        </Button>
+      }
+    />
+  );
+}
+
+const SKELETON = ["w-32", "w-24", "w-40", "w-28", "w-36"];
+
+/** Same measures as a group with its rows. */
+function ListSkeleton({ grouped }: { grouped: boolean }) {
+  return (
+    <div>
+      {grouped && (
+        <div className={HEADING}>
+          <Skeleton className="size-7 rounded-full" />
+          <Skeleton className="h-4 w-28" />
+        </div>
+      )}
+      {SKELETON.map((width) => (
+        <div key={width} className="flex h-11 items-center gap-3.5">
+          <Skeleton className="ml-1 size-5" />
+          <span className="flex-1">
+            <Skeleton className={cn("h-3.5", width)} />
+          </span>
+          <Skeleton className="h-3.5 w-24 max-sm:hidden" />
+          <span className="w-28 max-sm:hidden" />
+        </div>
       ))}
     </div>
   );

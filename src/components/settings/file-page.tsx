@@ -1,6 +1,5 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
 import { useState } from "react";
 
 import { useI18n } from "~/i18n";
@@ -68,12 +67,12 @@ function Editor() {
       {editable && (
         <div className="flex gap-2">
           <Button
-            disabled={!changed || busy || loading || pending}
+            busy={busy || loading}
+            disabled={!changed || pending}
             onClick={() =>
               view({ kind: "text", text: draft! }).catch(() => undefined)
             }
           >
-            {(busy || loading) && <Loader2 className="animate-spin" />}
             {t("file.viewChanges")}
           </Button>
           {changed && (

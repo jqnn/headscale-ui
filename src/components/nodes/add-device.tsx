@@ -26,7 +26,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
-import { Input } from "~/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -37,11 +36,14 @@ import {
 import type { HsNode, HsUser } from "~/lib/headscale-types";
 import { isCidr, isExitRoute } from "~/lib/ip";
 import { offersExit, personName } from "~/lib/nodes";
-import { joinCommand, type JoinOptions } from "~/lib/join";
+import { authIdFrom, joinCommand, type JoinOptions } from "~/lib/join";
+import { markShown, type Problem } from "~/lib/failure";
+import { problemWith, USER_NAME } from "~/lib/validate";
 import { api } from "~/trpc/react";
 import { ChoiceCards } from "../app/choice";
 import { CodeLine } from "../app/copy-button";
-import { FormRow } from "../app/form-dialog";
+import { Failure } from "../app/failure";
+import { FormError, FormRow, TextField } from "../app/form-dialog";
 import { Notice } from "../app/page";
 import { useCan } from "../app/viewer";
 import { TagPicker } from "../policy/tag-picker";
@@ -71,7 +73,8 @@ export function AddDevice({
   onClose: () => void;
   onShow: (id: string) => void;
 }) {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const can = useCan();
   const [kind, setKind] = useState<Kind>("computer");
   const [step, setStep] = useState<"form" | "command" | "manual">("form");
@@ -83,10 +86,13 @@ export function AddDevice({
   const [ephemeral, setEphemeral] = useState(false);
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Problem | null>(null);
 
   const utils = api.useUtils();
   const status = api.status.get.useQuery().data;
-  const users = api.users.list.useQuery().data;
+  // Members do not need the list, and they are not allowed to see it.
+  const people = api.users.list.useQuery(undefined, { enabled: !self });
+  const users = people.data;
   const { ensure } = useTags();
   const createUser = api.users.create.useMutation();
   const createKey = api.keys.createJoin.useMutation();
@@ -98,10 +104,17 @@ export function AddDevice({
   const needsPerson = !nobody && users?.length === 0;
   const routes = routesText.split(/[\s,;]+/).filter(Boolean);
   const badRoute = routes.find((r) => !isCidr(r));
+  const badName = problemWith(
+    newPerson.trim(),
+    USER_NAME,
+    "errors.userName",
+    i18n,
+  );
   const ready =
     (nobody
       ? tags.length > 0
-      : person !== undefined || newPerson.trim() !== "") && !badRoute;
+      : person !== undefined || (newPerson.trim() !== "" && !badName)) &&
+    !badRoute;
 
   /** Creates the person if there is none yet. */
   const ensurePerson = async () => {
@@ -114,6 +127,7 @@ export function AddDevice({
 
   const next = async () => {
     setBusy(true);
+    setError(null);
     try {
       if (kind === "phone") {
         const id = await ensurePerson();
@@ -131,8 +145,9 @@ export function AddDevice({
       });
       setKey(created);
       setStep("command");
-    } catch {
-      // The central error handling already shows the message.
+    } catch (cause) {
+      markShown(cause);
+      setError(cause as Problem);
     } finally {
       setBusy(false);
     }
@@ -160,6 +175,10 @@ export function AddDevice({
           </DialogDescription>
         </DialogHeader>
 
+        {error && step === "form" && <FormError error={error} />}
+        {status && !url && step !== "form" && (
+          <Notice tone="warning">{t("addDevice.noUrl")}</Notice>
+        )}
         {step === "form" && (
           <div className="space-y-5">
             <ChoiceCards<Kind>
@@ -187,21 +206,22 @@ export function AddDevice({
             />
 
             {self ? null : needsPerson ? (
+              <TextField
+                id="new-person"
+                label={t("addDevice.owner")}
+                help={t("addDevice.firstPerson")}
+                problem={badName}
+                placeholder={t("addDevice.firstPersonPlaceholder")}
+                autoCapitalize="none"
+                value={newPerson}
+                onValue={setNewPerson}
+              />
+            ) : (
               <FormRow
                 label={t("addDevice.owner")}
-                htmlFor="new-person"
-                help={t("addDevice.firstPerson")}
+                htmlFor="owner"
+                error={!users && people.error && t("failure.people")}
               >
-                <Input
-                  id="new-person"
-                  placeholder={t("addDevice.firstPersonPlaceholder")}
-                  autoCapitalize="none"
-                  value={newPerson}
-                  onChange={(e) => setNewPerson(e.target.value)}
-                />
-              </FormRow>
-            ) : (
-              <FormRow label={t("addDevice.owner")} htmlFor="owner">
                 <Select
                   value={nobody ? NOBODY : (person ?? "")}
                   onValueChange={setOwner}
@@ -237,43 +257,35 @@ export function AddDevice({
                   <ChevronDown className="text-muted-foreground size-4 transition-transform group-data-open:rotate-180" />
                 </CollapsibleTrigger>
                 <CollapsibleContent className="space-y-4 pt-3">
-                  <FormRow
+                  <TextField
+                    id="hostname"
                     label={t("common.name")}
-                    htmlFor="hostname"
                     help={t("addDevice.nameHelp")}
-                  >
-                    <Input
-                      id="hostname"
-                      autoCapitalize="none"
-                      value={options.hostname}
-                      onChange={(e) =>
-                        set({
-                          hostname: e.target.value
-                            .toLowerCase()
-                            .replace(/[^a-z0-9-]/g, ""),
-                        })
-                      }
-                    />
-                  </FormRow>
+                    autoCapitalize="none"
+                    value={options.hostname}
+                    onValue={(value) =>
+                      set({
+                        hostname: value
+                          .toLowerCase()
+                          .replace(/[^a-z0-9-]/g, ""),
+                      })
+                    }
+                  />
                   {can("routes") && (
                     <>
-                      <FormRow
+                      <TextField
+                        id="routes"
                         label={t("addDevice.share")}
-                        htmlFor="routes"
-                        help={
+                        help={t("addDevice.shareHelp")}
+                        problem={
                           badRoute
                             ? t("errors.notCidr", { value: badRoute })
-                            : t("addDevice.shareHelp")
+                            : null
                         }
-                      >
-                        <Input
-                          id="routes"
-                          placeholder="192.168.178.0/24"
-                          aria-invalid={badRoute !== undefined}
-                          value={routesText}
-                          onChange={(e) => setRoutesText(e.target.value)}
-                        />
-                      </FormRow>
+                        placeholder="192.168.178.0/24"
+                        value={routesText}
+                        onValue={setRoutesText}
+                      />
                       <Tick
                         label={t("addDevice.exitNode")}
                         help={t("addDevice.exitNodeHelp")}
@@ -313,8 +325,7 @@ export function AddDevice({
                   {t("addDevice.waiting")}
                 </Button>
               )}
-              <Button disabled={!ready || busy} onClick={next}>
-                {busy && <Loader2 className="animate-spin" />}
+              <Button busy={busy} disabled={!ready} onClick={next}>
                 {t("addDevice.next")}
               </Button>
             </DialogFooter>
@@ -334,6 +345,7 @@ export function AddDevice({
           <Waiting
             existing={existing}
             options={wanted}
+            url={url}
             onClose={onClose}
             onShow={onShow}
           />
@@ -470,10 +482,8 @@ function useArrival(existing: HsNode[], options: JoinOptions | null) {
   const utils = api.useUtils();
   const can = useCan();
   const mayApprove = can("devices");
-  const nodes = api.nodes.list.useQuery(undefined, {
-    refetchInterval: 2000,
-  }).data;
-  const node = nodes?.find((n) => !known.has(n.id));
+  const query = api.nodes.list.useQuery(undefined, { refetchInterval: 2000 });
+  const node = query.data?.find((n) => !known.has(n.id));
   const approve = api.nodes.approve.useMutation();
   const setRoutes = api.nodes.setRoutes.useMutation();
   const done = useRef({ approved: false, routes: false });
@@ -515,32 +525,53 @@ function useArrival(existing: HsNode[], options: JoinOptions | null) {
       );
     }
   }, [node, options, wanted, mayApprove, approve, setRoutes, utils]);
-  return node;
+  return { node, query };
 }
+
+/** After this time something has probably gone wrong on the device. */
+const LONG = 45_000;
 
 function Waiting({
   existing,
   options,
+  url,
   onClose,
   onShow,
 }: {
   existing: HsNode[];
   options: JoinOptions;
+  url: string;
   onClose: () => void;
   onShow: (id: string) => void;
 }) {
   const { t } = useI18n();
-  const node = useArrival(existing, options);
-  return node ? (
-    <Arrived node={node} onClose={onClose} onShow={onShow} />
-  ) : (
-    <p
-      role="status"
-      className="text-muted-foreground flex items-center gap-2.5 border-t pt-4"
-    >
-      <Loader2 className="size-4 animate-spin" />
-      {t("addDevice.waitingFor")}
-    </p>
+  const { node, query } = useArrival(existing, options);
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLong(true), LONG);
+    return () => clearTimeout(timer);
+  }, []);
+  if (node) return <Arrived node={node} onClose={onClose} onShow={onShow} />;
+  if (query.error)
+    return (
+      <Failure
+        title={t("failure.devices")}
+        error={query.error}
+        onRetry={query.refetch}
+      />
+    );
+  return (
+    <div role="status" className="text-muted-foreground border-t pt-4">
+      <p className="flex items-center gap-2.5">
+        <Loader2 className="size-4 shrink-0 animate-spin" />
+        {t("addDevice.waitingFor")}
+      </p>
+      {long && (
+        <p className="mt-1 pl-6.5 text-sm wrap-anywhere">
+          {t("addDevice.waitingLong", { url })}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -556,8 +587,8 @@ function Arrived({
   const { t } = useI18n();
   return (
     <div role="status" className="space-y-4 border-t pt-4">
-      <p className="flex items-center gap-2.5 font-medium">
-        <span className="bg-success text-background grid size-6 place-items-center rounded-full">
+      <p className="flex items-center gap-2.5 font-medium wrap-anywhere">
+        <span className="bg-success text-background grid size-6 shrink-0 place-items-center rounded-full">
           <Check className="size-4" />
         </span>
         {t("addDevice.arrived", { name: node.name })}
@@ -592,7 +623,8 @@ function Manual({
 }) {
   const { t } = useI18n();
   const [request, setRequest] = useState("");
-  const users = api.users.list.useQuery().data;
+  const people = api.users.list.useQuery(undefined, { enabled: !!onPerson });
+  const users = people.data;
   const utils = api.useUtils();
   const register = api.nodes.register.useMutation({
     meta: { quiet: true },
@@ -600,7 +632,7 @@ function Manual({
   });
   // With an identity provider the device is already there without anything
   // showing up here.
-  const node = useArrival(existing, null);
+  const { node } = useArrival(existing, null);
   if (node) return <Arrived node={node} onClose={onClose} onShow={onShow} />;
 
   return (
@@ -631,23 +663,26 @@ function Manual({
           </li>
         </ol>
       )}
-      {register.error && <Notice tone="error">{register.error.message}</Notice>}
-      <FormRow
+      {register.error && <FormError error={register.error} />}
+      <TextField
+        id="request"
         label={phone ? t("addDevice.appCommand") : t("addDevice.request")}
-        htmlFor="request"
         help={phone ? t("addDevice.appSsoHelp") : undefined}
-      >
-        <Input
-          id="request"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder={`${url}/register/…`}
-          value={request}
-          onChange={(e) => setRequest(e.target.value)}
-        />
-      </FormRow>
+        problem={
+          request.trim() && !authIdFrom(request) ? t("errors.noAuthId") : null
+        }
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={`${url}/register/…`}
+        value={request}
+        onValue={setRequest}
+      />
       {!phone && onPerson && (
-        <FormRow label={t("addDevice.owner")} htmlFor="manual-owner">
+        <FormRow
+          label={t("addDevice.owner")}
+          htmlFor="manual-owner"
+          error={!users && people.error && t("failure.people")}
+        >
           <Select value={person ?? ""} onValueChange={onPerson}>
             <SelectTrigger id="manual-owner" className="w-full">
               <SelectValue placeholder={t("addDevice.choosePerson")} />
@@ -666,8 +701,10 @@ function Manual({
         <Button type="button" variant="outline" onClick={onClose}>
           {t("common.close")}
         </Button>
-        <Button disabled={!request.trim() || !person || register.isPending}>
-          {register.isPending && <Loader2 className="animate-spin" />}
+        <Button
+          busy={register.isPending}
+          disabled={!authIdFrom(request) || !person}
+        >
           {t("common.add")}
         </Button>
       </DialogFooter>

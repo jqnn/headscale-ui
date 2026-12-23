@@ -1,11 +1,13 @@
 import { describe, expect, it } from "bun:test";
 
 import { barePrefix, isOurs } from "./api-key";
+import { node } from "~/test/node";
 import { de } from "~/test/setup";
 import type { HsNode } from "./headscale-types";
 import {
   distinguish,
   filterNodes,
+  goodNews,
   type NodeFilter,
   personName,
   sortNodes,
@@ -51,30 +53,6 @@ describe("API keys", () => {
   });
 });
 
-const node = (name: string, over: Partial<HsNode> = {}): HsNode => ({
-  id: name,
-  name,
-  hostname: name,
-  nodeKey: "",
-  machineKey: "",
-  addresses: [],
-  online: false,
-  lastSeen: null,
-  created: "2026-12-01T10:00:00Z",
-  expiry: null,
-  expired: false,
-  owner: null,
-  tags: [],
-  advertisedRoutes: [],
-  enabledRoutes: [],
-  registerMethod: "cli",
-  os: null,
-  clientVersion: null,
-  updateAvailable: false,
-  ephemeral: null,
-  approved: true,
-  ...over,
-});
 const names = (nodes: HsNode[]) => nodes.map((n) => n.name).join(" ");
 
 describe("filterNodes", () => {
@@ -141,5 +119,23 @@ describe("sortNodes", () => {
   });
   it("shows who is online first, then those seen most recently", () => {
     expect(by("seen")).toBe("b d c a");
+  });
+});
+
+describe("goodNews", () => {
+  it("praises only when a single filter for something bad is empty", () => {
+    const nodes = [node("pi", { clientVersion: "1.90.0" })];
+    expect(goodNews({ status: "offline" }, nodes)).toBe("offline");
+    expect(goodNews({ routes: "waiting" }, nodes)).toBe("waiting");
+    expect(goodNews({ status: "online" }, nodes)).toBeNull();
+    expect(goodNews({ status: "offline", person: "1" }, nodes)).toBeNull();
+    expect(goodNews({}, nodes)).toBeNull();
+  });
+
+  it("does not claim that everything is up to date if nobody knows", () => {
+    expect(goodNews({ status: "update" }, [node("pi")])).toBeNull();
+    expect(
+      goodNews({ status: "update" }, [node("pi", { clientVersion: "1.90.0" })]),
+    ).toBe("update");
   });
 });

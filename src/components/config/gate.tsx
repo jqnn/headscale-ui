@@ -1,28 +1,46 @@
 "use client";
 
 import { useI18n } from "~/i18n";
-import { Skeleton } from "~/components/ui/skeleton";
+import { Loaded } from "../app/loaded";
 import { Notice } from "../app/page";
+import { FieldsSkeleton } from "../app/skeletons";
 import { useCan } from "../app/viewer";
 import { useDraft } from "./draft";
 
 /**
  * Shows the content only once config.yaml has been read, and explains locks.
  */
-export function ConfigGate({ children }: { children: React.ReactNode }) {
+export function ConfigGate({
+  skeleton = <FieldsSkeleton />,
+  children,
+}: {
+  /** If the page does not consist of plain settings. */
+  skeleton?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   const { t } = useI18n();
-  const { state, error } = useDraft();
+  const { query } = useDraft();
+  return (
+    <Loaded
+      query={query}
+      loading={t("config.loading")}
+      failed={t("failure.config")}
+      skeleton={skeleton}
+    >
+      {(state) => <Readable state={state}>{children}</Readable>}
+    </Loaded>
+  );
+}
+
+function Readable({
+  state,
+  children,
+}: {
+  state: NonNullable<ReturnType<typeof useDraft>["state"]>;
+  children: React.ReactNode;
+}) {
+  const { t } = useI18n();
   const can = useCan();
-  if (!state)
-    return error ? (
-      <Notice tone="error">{error}</Notice>
-    ) : (
-      <div className="space-y-4 pt-2" aria-label={t("config.loading")}>
-        <Skeleton className="h-16" />
-        <Skeleton className="h-24" />
-        <Skeleton className="h-16" />
-      </div>
-    );
   const { access, file } = state;
   if (access.state === "missing")
     return (

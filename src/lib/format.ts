@@ -6,7 +6,9 @@ const STEPS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["minute", 60],
 ];
 
-function build(locale: string, justNow: string) {
+type Words = { justNow: string; unknown: string };
+
+function build(locale: string, { justNow, unknown }: Words) {
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   const dates = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
   const times = new Intl.DateTimeFormat(locale, {
@@ -18,18 +20,26 @@ function build(locale: string, justNow: string) {
     year: "numeric",
   });
   const lists = new Intl.ListFormat(locale, { type: "conjunction" });
+  /** Intl throws for something that is not a date, and the page would go. */
+  const safely =
+    (format: Intl.DateTimeFormat) =>
+    (iso: string | Date): string => {
+      const at = new Date(iso);
+      return isNaN(at.getTime()) ? unknown : format.format(at);
+    };
   return {
     /** "3 days ago", "in 4 months" */
     ago: (iso: string | Date): string => {
       const seconds = (new Date(iso).getTime() - Date.now()) / 1000;
+      if (isNaN(seconds)) return unknown;
       for (const [unit, size] of STEPS)
         if (Math.abs(seconds) >= size)
           return relative.format(Math.trunc(seconds / size), unit);
       return justNow;
     },
-    date: (iso: string | Date) => dates.format(new Date(iso)),
-    dateTime: (iso: string | Date) => times.format(new Date(iso)),
-    monthYear: (iso: string) => months.format(new Date(iso)),
+    date: safely(dates),
+    dateTime: safely(times),
+    monthYear: safely(months),
     /** "Mira, Theo and Ruth" */
     listing: (items: string[]) => lists.format(items),
     /** Like `listing`, when the entries should become elements of their own. */
@@ -42,8 +52,8 @@ function build(locale: string, justNow: string) {
 const built = new Map<string, ReturnType<typeof build>>();
 
 /** Date, time and lists in one language. Available through `useI18n`. */
-export function formats(locale: string, justNow: string) {
-  const known = built.get(locale) ?? build(locale, justNow);
+export function formats(locale: string, words: Words) {
+  const known = built.get(locale) ?? build(locale, words);
   built.set(locale, known);
   return known;
 }

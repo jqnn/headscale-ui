@@ -1,6 +1,5 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
 import { useState } from "react";
 
 import { useI18n } from "~/i18n";
@@ -14,6 +13,8 @@ import {
   AlertDialogTitle,
 } from "~/components/ui/alert-dialog";
 import { Button } from "~/components/ui/button";
+import { markShown, type Problem } from "~/lib/failure";
+import { FormError } from "./form-dialog";
 
 type Props = {
   title: string;
@@ -21,6 +22,8 @@ type Props = {
   confirm: string;
   destructive?: boolean;
   onConfirm: () => Promise<unknown>;
+  /** How far a longer step has got, while it is running. */
+  progress?: React.ReactNode;
 };
 
 /** Confirmation before steps that cannot be undone. */
@@ -31,10 +34,15 @@ export function Confirm({
 }: Props & { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Problem | null>(null);
   return (
     <AlertDialog
       open={open}
-      onOpenChange={(next) => !busy && onOpenChange(next)}
+      onOpenChange={(next) => {
+        if (busy) return;
+        setError(null);
+        onOpenChange(next);
+      }}
     >
       <AlertDialogContent>
         <AlertDialogHeader>
@@ -43,6 +51,8 @@ export function Confirm({
             <div>{props.children}</div>
           </AlertDialogDescription>
         </AlertDialogHeader>
+        {error && <FormError error={error} />}
+        {busy && props.progress}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>
             {t("common.cancel")}
@@ -54,20 +64,21 @@ export function Confirm({
                 ? "bg-destructive hover:bg-destructive/85 text-white dark:text-[#2b0a1c]"
                 : undefined
             }
-            disabled={busy}
+            busy={busy}
             onClick={async () => {
               setBusy(true);
+              setError(null);
               try {
                 await props.onConfirm();
                 onOpenChange(false);
-              } catch {
-                // The central error handling already shows the message.
+              } catch (cause) {
+                markShown(cause);
+                setError(cause as Problem);
               } finally {
                 setBusy(false);
               }
             }}
           >
-            {busy && <Loader2 className="animate-spin" />}
             {props.confirm}
           </Button>
         </AlertDialogFooter>

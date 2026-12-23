@@ -7,7 +7,10 @@ import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
+import { useFieldError } from "~/hooks/use-field-error";
 import { tagName } from "~/lib/nodes";
+import { LABEL } from "~/lib/validate";
+import { FieldError } from "../app/failure";
 import { useTags } from "./use-policy";
 
 export function TagPicker({
@@ -23,7 +26,8 @@ export function TagPicker({
   const id = useId();
   const all = [...new Set([...known, ...value])];
   const name = text.trim().toLowerCase().replace(/^tag:/, "");
-  const valid = /^[a-z][a-z0-9-]*$/.test(name);
+  const valid = LABEL.test(name);
+  const { error, on } = useFieldError(name && !valid ? t("tags.rules") : null);
   const add = () => {
     if (!valid) return;
     onChange([...new Set([...value, `tag:${name}`])]);
@@ -47,7 +51,7 @@ export function TagPicker({
                     )
                   }
                 />
-                {tagName(tag)}
+                <span className="min-w-0 truncate">{tagName(tag)}</span>
               </label>
             </li>
           ))}
@@ -60,9 +64,11 @@ export function TagPicker({
             aria-label={t("tags.new")}
             placeholder={t("tags.newPlaceholder")}
             value={text}
-            aria-invalid={text !== "" && !valid}
+            aria-invalid={error !== null}
+            {...on}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
+              on.onKeyDown(e);
               if (e.key !== "Enter") return;
               e.preventDefault();
               add();
@@ -83,9 +89,7 @@ export function TagPicker({
           <p className="text-muted-foreground">{t("tags.none")}</p>
         )
       )}
-      {text !== "" && !valid && (
-        <p className="text-destructive text-sm">{t("tags.rules")}</p>
-      )}
+      {error && <FieldError>{error}</FieldError>}
     </div>
   );
 }

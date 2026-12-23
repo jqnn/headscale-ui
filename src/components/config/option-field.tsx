@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
+import { useFieldError } from "~/hooks/use-field-error";
 import {
   OPTION,
   optionsFor,
@@ -30,6 +31,7 @@ import { HIDDEN } from "~/lib/config/document";
 import { optionText } from "~/lib/config/text";
 import { plain } from "~/lib/format";
 import { cn } from "~/lib/utils";
+import { FieldError } from "../app/failure";
 import { Section } from "../app/page";
 import { useDraft } from "./draft";
 import { ListInput, MapInput } from "./list-input";
@@ -55,6 +57,7 @@ export function Field({
   children: React.ReactNode;
 }) {
   const { t } = useI18n();
+  const noteId = htmlFor && `${htmlFor}-error`;
   return (
     <div
       className={cn(
@@ -83,17 +86,17 @@ export function Field({
           </p>
         )}
         {inline && error && (
-          <p role="alert" className="text-destructive text-sm">
+          <FieldError id={noteId} className="mt-1">
             {error}
-          </p>
+          </FieldError>
         )}
       </div>
       <div className={cn("min-w-0", inline && "shrink-0 pt-0.5")}>
         {children}
         {!inline && error && (
-          <p role="alert" className="text-destructive mt-1.5 text-sm">
+          <FieldError id={noteId} className="mt-1.5">
             {error}
-          </p>
+          </FieldError>
         )}
       </div>
     </div>
@@ -113,10 +116,10 @@ export function OptionField({ option }: { option: Option }) {
   const id = useId();
   const [replacing, setReplacing] = useState(false);
   const { key, type } = option;
+  const { error, on } = useFieldError(draft.problem(key));
   if (!draft.supports(key)) return null;
 
   const value = draft.get(key);
-  const error = draft.problem(key);
   const disabled = !draft.mayEdit(option.section);
   const text = plain(value);
   /** From 0.30 on, a secret can refer to a file. */
@@ -124,7 +127,9 @@ export function OptionField({ option }: { option: Option }) {
     type === "secret" && !draft.isChanged(key) && text.startsWith("file:")
       ? text.slice(5)
       : null;
-  const describedBy = help ? `${id}-help` : undefined;
+  const describedBy =
+    [help && `${id}-help`, error && `${id}-error`].filter(Boolean).join(" ") ||
+    undefined;
 
   let control: React.ReactNode;
   switch (type) {
@@ -231,9 +236,13 @@ export function OptionField({ option }: { option: Option }) {
                 e.target.value || (draft.isSet(key) ? HIDDEN : null),
               )
             }
-            onBlur={() =>
-              (text === HIDDEN || !draft.isChanged(key)) && setReplacing(false)
-            }
+            aria-invalid={error !== null}
+            aria-describedby={describedBy}
+            {...on}
+            onBlur={() => {
+              on.onBlur();
+              if (text === HIDDEN || !draft.isChanged(key)) setReplacing(false);
+            }}
           />
         );
       break;
@@ -243,6 +252,7 @@ export function OptionField({ option }: { option: Option }) {
           id={id}
           aria-describedby={describedBy}
           aria-invalid={error !== null}
+          {...on}
           inputMode={
             type === "number" ? "numeric" : type === "url" ? "url" : undefined
           }

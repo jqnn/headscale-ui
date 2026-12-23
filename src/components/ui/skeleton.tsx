@@ -1,10 +1,14 @@
 import { cn } from "cn";
 
-function Skeleton({ className, ...props }: React.ComponentProps<"div">) {
+function Skeleton({ className, ...props }: React.ComponentProps<"span">) {
   return (
-    <div
+    <span
       data-slot="skeleton"
-      className={cn("bg-muted animate-pulse rounded-md", className)}
+      aria-hidden
+      className={cn(
+        "bg-foreground/8 block animate-pulse rounded-md",
+        className,
+      )}
       {...props}
     />
   );

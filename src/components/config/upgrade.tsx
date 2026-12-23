@@ -1,6 +1,5 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -39,13 +38,12 @@ export function UpgradeNotice({ needed }: { needed: boolean }) {
         action={
           editable && (
             <Button
-              disabled={loading || busy}
+              busy={loading || busy}
               onClick={() => {
                 setProblems([]);
                 view({ kind: "changes", changes: {} }).catch(() => undefined);
               }}
             >
-              {loading && <Loader2 className="animate-spin" />}
               {t("config.upgradeView")}
             </Button>
           )
@@ -111,6 +109,9 @@ export function UpgradeQuestion() {
               <Button
                 key={version}
                 variant="outline"
+                busy={
+                  confirm.isPending && confirm.variables.version === version
+                }
                 disabled={confirm.isPending}
                 onClick={() => confirm.mutate({ version })}
               >

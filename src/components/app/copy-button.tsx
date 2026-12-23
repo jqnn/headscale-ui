@@ -7,6 +7,24 @@ import { toast } from "sonner";
 import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 
+/** Without HTTPS the browser blocks the clipboard, so there is a fallback. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const field = document.createElement("textarea");
+    field.value = text;
+    field.style.position = "fixed";
+    field.style.opacity = "0";
+    document.body.append(field);
+    field.select();
+    const ok = document.execCommand("copy");
+    field.remove();
+    return ok;
+  }
+}
+
 export function useCopy() {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
@@ -18,24 +36,8 @@ export function useCopy() {
   return {
     copied,
     copy: async (text: string) => {
-      try {
-        await navigator.clipboard.writeText(text);
-      } catch {
-        // Without HTTPS the browser blocks the clipboard.
-        const field = document.createElement("textarea");
-        field.value = text;
-        field.style.position = "fixed";
-        field.style.opacity = "0";
-        document.body.append(field);
-        field.select();
-        const ok = document.execCommand("copy");
-        field.remove();
-        if (!ok) {
-          toast.error(t("app.copyFailed"));
-          return;
-        }
-      }
-      setCopied(true);
+      if (await copyText(text)) setCopied(true);
+      else toast.error(t("app.copyFailed"));
     },
   };
 }

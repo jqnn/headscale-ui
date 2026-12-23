@@ -20,13 +20,15 @@ import { roleCan, sectionCapability } from "~/lib/roles";
 import { checkValue, type Changes } from "~/lib/config/document";
 import type { Generation } from "~/lib/headscale-types";
 import { api, type RouterOutputs } from "~/trpc/react";
+import type { Loadable } from "../app/loaded";
 import { useViewer } from "../app/viewer";
 
 type ConfigState = RouterOutputs["config"]["get"];
 
 type Draft = {
   state: ConfigState | undefined;
-  error: string | null;
+  /** Reading config.yaml: still running, done or failed. */
+  query: Loadable<ConfigState>;
   generation: Generation;
   /** Whether the file as a whole can be changed: permissions and write access. */
   editable: boolean;
@@ -65,10 +67,10 @@ const same = (a: unknown, b: unknown) =>
 export function DraftProvider({ children }: { children: React.ReactNode }) {
   const { role } = useViewer();
   const i18n = useI18n();
-  const query = api.config.get.useQuery();
+  const { data, error, dataUpdatedAt, refetch } = api.config.get.useQuery();
   const [changes, setChanges] = useState<Changes>({});
   const [problems, setProblems] = useState<Record<string, string>>({});
-  const state = query.data;
+  const state = data;
   const generation = state?.generation ?? "0.30";
 
   const values = state?.file?.values;
@@ -114,7 +116,7 @@ export function DraftProvider({ children }: { children: React.ReactNode }) {
     };
     return {
       state,
-      error: query.error?.message ?? null,
+      query: { data, error, dataUpdatedAt, refetch },
       generation,
       editable: writable && roleCan(role, "admin"),
       mayEdit: (section) =>
@@ -154,7 +156,10 @@ export function DraftProvider({ children }: { children: React.ReactNode }) {
     generation,
     i18n,
     problems,
-    query.error,
+    data,
+    dataUpdatedAt,
+    error,
+    refetch,
     role,
     setMany,
     state,
