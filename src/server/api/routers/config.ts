@@ -24,6 +24,7 @@ import {
   revisionDiff,
   saveRecords,
 } from "~/server/config/service";
+import { finished, progress } from "~/server/config/progress";
 import { controller } from "~/server/control";
 import { getSetting, setSetting } from "~/server/settings";
 
@@ -109,7 +110,7 @@ export const configRouter = createTRPCRouter({
   restart: adminProcedure.mutation(async ({ ctx }) => {
     const blocker = await restartBlocker();
     if (blocker) throw new TRPCError({ code: "CONFLICT", message: blocker });
-    const problem = await restartAndWait();
+    const problem = await restartAndWait().finally(finished);
     await audit(
       ctx.viewer.username,
       "headscale.restart",
@@ -120,6 +121,8 @@ export const configRouter = createTRPCRouter({
       throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: problem });
     await setSetting("config.restartPending", false);
   }),
+
+  progress: procedureFor("read").query(progress),
 
   /** If the version cannot be determined, the admin provides it. */
   confirmUpgrade: adminProcedure

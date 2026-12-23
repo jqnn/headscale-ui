@@ -5,15 +5,17 @@ import { toast } from "sonner";
 
 import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
-import { Skeleton } from "~/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { useParam } from "~/hooks/use-param";
 import { rejectedBy30 } from "~/lib/policy/upgrade";
 import { api } from "~/trpc/react";
 import { Confirm } from "../app/confirm";
+import { Loaded } from "../app/loaded";
 import { Notice, Page, PageHeader } from "../app/page";
+import { Line, RowsSkeleton } from "../app/skeletons";
 import { useCan } from "../app/viewer";
 import { useDraft } from "../config/draft";
+import { RestartProgress } from "../config/restart-progress";
 import { Groups } from "./groups";
 import { AccessMap } from "./map";
 import { Rules } from "./rules";
@@ -31,7 +33,7 @@ export function AccessPage() {
   const [view, setView] = useParam("view");
   const tab = view ?? "rules";
   // With broken text there are no rules to show, only the text.
-  const broken = error !== undefined;
+  const broken = !!query.data && error !== undefined;
 
   return (
     <Page wide={tab === "map"}>
@@ -39,67 +41,75 @@ export function AccessPage() {
         title={t("nav.access")}
         description={t("access.description")}
       />
-      {query.error && <Notice tone="error">{query.error.message}</Notice>}
-      {query.isPending && (
-        <div className="space-y-4" aria-label={t("access.loading")}>
-          <Skeleton className="h-10 w-96 max-w-full" />
-          <Skeleton className="h-40" />
+      {query.data && !writable && (
+        <FileNotice canSwitch={can("admin") && query.data.canSwitch} />
+      )}
+      {outdated.length > 0 && (
+        <div className="mb-6">
+          <Notice tone="warning">
+            <p className="font-semibold">{t("access.fixFirst")}</p>
+            <p className="text-sm">{t("access.fixFirstText")}</p>
+            <ul className="mt-2 list-disc pl-5 text-sm">
+              {outdated.map((text) => (
+                <li key={text}>{text}</li>
+              ))}
+            </ul>
+          </Notice>
         </div>
       )}
-      {query.data && (
-        <>
-          {!writable && (
-            <FileNotice canSwitch={can("admin") && query.data.canSwitch} />
+      <Tabs value={broken ? "text" : tab} onValueChange={setView}>
+        <div className="-mx-4 mb-5 overflow-x-auto px-4">
+          <TabsList>
+            <TabsTrigger value="rules" disabled={broken}>
+              {t("access.rules")}
+            </TabsTrigger>
+            <TabsTrigger value="map" disabled={broken}>
+              {t("access.map")}
+            </TabsTrigger>
+            <TabsTrigger value="groups" disabled={broken}>
+              {t("access.groups")}
+            </TabsTrigger>
+            <TabsTrigger value="ssh" disabled={broken}>
+              {t("access.ssh")}
+            </TabsTrigger>
+            <TabsTrigger value="text">{t("access.text")}</TabsTrigger>
+          </TabsList>
+        </div>
+        <Loaded
+          query={query}
+          loading={t("access.loading")}
+          failed={t("failure.rules")}
+          skeleton={
+            <>
+              <p className="mb-5 max-w-[60ch]">
+                <Line className="w-full" />
+                <Line className="w-2/3" />
+              </p>
+              <RowsSkeleton action={null} className="py-3.5" />
+            </>
+          }
+        >
+          {() => (
+            <>
+              <TabsContent value="rules">
+                <Rules editable={editable} onText={() => setView("text")} />
+              </TabsContent>
+              <TabsContent value="map">
+                <AccessMap />
+              </TabsContent>
+              <TabsContent value="groups">
+                <Groups editable={editable} />
+              </TabsContent>
+              <TabsContent value="ssh">
+                <Ssh editable={editable} />
+              </TabsContent>
+              <TabsContent value="text">
+                <PolicyText editable={editable} />
+              </TabsContent>
+            </>
           )}
-          {outdated.length > 0 && (
-            <div className="mb-6">
-              <Notice tone="warning">
-                <p className="font-semibold">{t("access.fixFirst")}</p>
-                <p className="text-sm">{t("access.fixFirstText")}</p>
-                <ul className="mt-2 list-disc pl-5 text-sm">
-                  {outdated.map((text) => (
-                    <li key={text}>{text}</li>
-                  ))}
-                </ul>
-              </Notice>
-            </div>
-          )}
-          <Tabs value={broken ? "text" : tab} onValueChange={setView}>
-            <div className="-mx-4 mb-5 overflow-x-auto px-4">
-              <TabsList>
-                <TabsTrigger value="rules" disabled={broken}>
-                  {t("access.rules")}
-                </TabsTrigger>
-                <TabsTrigger value="map" disabled={broken}>
-                  {t("access.map")}
-                </TabsTrigger>
-                <TabsTrigger value="groups" disabled={broken}>
-                  {t("access.groups")}
-                </TabsTrigger>
-                <TabsTrigger value="ssh" disabled={broken}>
-                  {t("access.ssh")}
-                </TabsTrigger>
-                <TabsTrigger value="text">{t("access.text")}</TabsTrigger>
-              </TabsList>
-            </div>
-            <TabsContent value="rules">
-              <Rules editable={editable} onText={() => setView("text")} />
-            </TabsContent>
-            <TabsContent value="map">
-              <AccessMap />
-            </TabsContent>
-            <TabsContent value="groups">
-              <Groups editable={editable} />
-            </TabsContent>
-            <TabsContent value="ssh">
-              <Ssh editable={editable} />
-            </TabsContent>
-            <TabsContent value="text">
-              <PolicyText editable={editable} />
-            </TabsContent>
-          </Tabs>
-        </>
-      )}
+        </Loaded>
+      </Tabs>
     </Page>
   );
 }
@@ -130,19 +140,21 @@ function FileNotice({ canSwitch }: { canSwitch: boolean }) {
         onOpenChange={setAsking}
         title={t("access.moveAsk")}
         confirm={t("common.apply")}
+        progress={<RestartProgress />}
         onConfirm={async () => {
           const result = await move.mutateAsync();
           await utils.invalidate();
           if (result.outcome === "applied") toast.success(t("access.moved"));
           else
-            toast.error(t("access.moveFailed"), {
-              description:
+            throw new Error(
+              `${t("access.moveFailed")}\n${
                 "reason" in result
                   ? result.reason
                   : result.outcome === "invalid"
-                    ? result.problems[0]?.message
-                    : t("access.moveManual"),
-            });
+                    ? (result.problems[0]?.message ?? "")
+                    : t("access.moveManual")
+              }`,
+            );
         }}
       >
         {t("access.moveText")}

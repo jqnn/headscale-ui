@@ -8,7 +8,8 @@ import { useI18n } from "~/i18n";
 import { compareReach } from "~/lib/policy/evaluate";
 import { summarize } from "~/lib/policy/summary";
 import { parsePolicy } from "~/lib/policy/model";
-import { useNetwork, usePolicy } from "./use-policy";
+import { Incomplete } from "../app/loaded";
+import { useNetworkQuery, usePolicy } from "./use-policy";
 
 const LIMIT = 5;
 
@@ -17,16 +18,22 @@ export function Effect({ next }: { next: string }) {
   const i18n = useI18n();
   const { t } = i18n;
   const { policy } = usePolicy();
-  const net = useNetwork();
+  const network = useNetworkQuery();
+  const net = network.data;
   const lines = useMemo(
     () =>
-      summarize(
-        compareReach(policy, parsePolicy(next).policy, net),
-        net.nodes,
-        i18n,
-      ),
+      net
+        ? summarize(
+            compareReach(policy, parsePolicy(next).policy, net),
+            net.nodes,
+            i18n,
+          )
+        : [],
     [policy, next, net, i18n],
   );
+  // "Nothing changes" would be a claim nobody has checked yet.
+  if (!net)
+    return <Incomplete query={network} loading={t("network.loading")} />;
   if (!net.nodes.length) return null;
   return (
     <div className="bg-muted rounded-xl px-4 py-3" role="status">

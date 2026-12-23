@@ -5,14 +5,18 @@ import { toast } from "sonner";
 
 import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
+import { isPassword, problemWith } from "~/lib/validate";
 import { api } from "~/trpc/react";
-import { FormDialog, FormRow } from "../app/form-dialog";
+import { RetryButton } from "../app/failure";
+import { FormDialog, TextField } from "../app/form-dialog";
 import { Section } from "../app/page";
+import { useViewer } from "../app/viewer";
 
 export function OwnPassword() {
-  const { t } = useI18n();
-  const me = api.auth.me.useQuery().data;
+  const i18n = useI18n();
+  const { t } = i18n;
+  const viewer = useViewer();
+  const { data: me, error, refetch } = api.auth.me.useQuery();
   const utils = api.useUtils();
   const change = api.auth.changePassword.useMutation({
     onSuccess: () => {
@@ -22,26 +26,38 @@ export function OwnPassword() {
   });
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ current: "", next: "" });
+  const problem = problemWith(
+    form.next,
+    isPassword,
+    "errors.passwordShort",
+    i18n,
+  );
   return (
     <Section
       title={t("accounts.yourPassword")}
       description={
         me && !me.hasPassword
           ? t("accounts.noPassword")
-          : t("accounts.signedInAs", { name: me?.username ?? "" })
+          : t("accounts.signedInAs", { name: viewer.username })
       }
       action={
-        <Button
-          variant="outline"
-          onClick={() => {
-            setForm({ current: "", next: "" });
-            setOpen(true);
-          }}
-        >
-          {me && !me.hasPassword
-            ? t("accounts.setPassword")
-            : t("accounts.changePassword")}
-        </Button>
+        !me && error ? (
+          <RetryButton onRetry={refetch} variant="outline" />
+        ) : (
+          <Button
+            variant="outline"
+            // Whether the old password is needed depends on the account.
+            disabled={!me}
+            onClick={() => {
+              setForm({ current: "", next: "" });
+              setOpen(true);
+            }}
+          >
+            {me && !me.hasPassword
+              ? t("accounts.setPassword")
+              : t("accounts.changePassword")}
+          </Button>
+        )
       }
     >
       <FormDialog
@@ -49,36 +65,29 @@ export function OwnPassword() {
         onOpenChange={setOpen}
         title={t("accounts.changePassword")}
         submit={t("common.change")}
-        disabled={form.next.length < 10}
+        disabled={!form.next || !!problem}
         onSubmit={() => change.mutateAsync(form)}
       >
         {me?.hasPassword && (
-          <FormRow
+          <TextField
+            id="current-password"
             label={t("accounts.currentPassword")}
-            htmlFor="current-password"
-          >
-            <Input
-              id="current-password"
-              type="password"
-              autoComplete="current-password"
-              value={form.current}
-              onChange={(e) => setForm({ ...form, current: e.target.value })}
-            />
-          </FormRow>
-        )}
-        <FormRow
-          label={t("accounts.newPassword")}
-          htmlFor="new-password"
-          help={t("common.passwordHint")}
-        >
-          <Input
-            id="new-password"
             type="password"
-            autoComplete="new-password"
-            value={form.next}
-            onChange={(e) => setForm({ ...form, next: e.target.value })}
+            autoComplete="current-password"
+            value={form.current}
+            onValue={(current) => setForm({ ...form, current })}
           />
-        </FormRow>
+        )}
+        <TextField
+          id="new-password"
+          label={t("accounts.newPassword")}
+          help={t("common.passwordHint")}
+          problem={problem}
+          type="password"
+          autoComplete="new-password"
+          value={form.next}
+          onValue={(next) => setForm({ ...form, next })}
+        />
       </FormDialog>
     </Section>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Loader2 } from "lucide-react";
+import { Check } from "lucide-react";
 import { useState } from "react";
 
 import { useI18n } from "~/i18n";
@@ -10,6 +10,7 @@ import { IDENTITY_PROVIDERS, OTHER } from "~/lib/providers";
 import { api } from "~/trpc/react";
 import { ChoiceCards } from "../app/choice";
 import { CodeLine } from "../app/copy-button";
+import { FieldError } from "../app/failure";
 import { Notice, Page, PageHeader, Section } from "../app/page";
 import { useDraft } from "../config/draft";
 import { ConfigGate } from "../config/gate";
@@ -167,10 +168,10 @@ function TestProvider({ issuer }: { issuer: string }) {
     <div className="mt-4 flex flex-wrap items-center gap-3">
       <Button
         variant="outline"
-        disabled={!issuer || test.isPending}
+        busy={test.isPending}
+        disabled={!issuer}
         onClick={() => test.mutate({ issuer })}
       >
-        {test.isPending && <Loader2 className="animate-spin" />}
         {t("oidc.test")}
       </Button>
       {test.data?.ok && (
@@ -183,9 +184,9 @@ function TestProvider({ issuer }: { issuer: string }) {
         </p>
       )}
       {test.data && !test.data.ok && (
-        <p role="alert" className="text-destructive min-w-0 flex-1 basis-60">
+        <FieldError className="min-w-0 flex-1 basis-60">
           {test.data.message}
-        </p>
+        </FieldError>
       )}
     </div>
   );

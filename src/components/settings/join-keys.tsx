@@ -66,6 +66,7 @@ export function JoinKeys({ self }: { self?: HsUser }) {
       k.user && !k.tags.length ? [[k.user.id, personName(k.user)]] : [],
     ),
   );
+  const filtered = !self && (owner !== ANY || kind !== ANY);
   const old = keys.length - valid.length;
 
   return (
@@ -121,44 +122,63 @@ export function JoinKeys({ self }: { self?: HsUser }) {
         </div>
       )}
       <Rows
-        loading={query.isPending}
-        error={query.error?.message}
-        empty={t("keys.none")}
-        rows={(all ? keys : valid).map((k) => {
-          const kind = [
-            k.reusable ? t("keys.reusable") : t("keys.once"),
-            k.ephemeral && t("keys.forEphemeral"),
-          ]
-            .filter(Boolean)
-            .join(", ");
-          const open = k.state === "valid";
-          return {
-            id: k.id,
-            title:
-              k.description ||
-              (k.tags.length
-                ? t("keys.forTags", { tags: listing(k.tags.map(tagName)) })
-                : t("keys.forPerson", {
-                    name: k.user ? personName(k.user) : t("keys.noOne"),
-                  })),
-            text: open
-              ? `${kind}. ${k.expiry ? t("keys.validUntil", { date: date(k.expiry) }) : t("keys.neverExpires")}. ${t("keys.startsWith", { prefix: k.prefix })}`
-              : [
-                  t(STATE[k.state as keyof typeof STATE]),
-                  k.created && t("keys.createdOn", { date: date(k.created) }),
-                ]
-                  .filter(Boolean)
-                  .join(", "),
-            revoke:
-              open && mayChange
-                ? {
-                    title: t("keys.joinRevokeAsk"),
-                    text: t("keys.joinRevokeText"),
-                    run: () => revoke.mutateAsync({ id: k.id }),
-                  }
-                : undefined,
-          };
-        })}
+        query={query}
+        failed={t("failure.joinKeys")}
+        empty={
+          filtered ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              {t("keys.noMatch")}
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setOwner(ANY);
+                  setKind(ANY);
+                }}
+              >
+                {t("devices.showAll")}
+              </Button>
+            </div>
+          ) : (
+            t("keys.none")
+          )
+        }
+        rows={() =>
+          (all ? keys : valid).map((k) => {
+            const kind = [
+              k.reusable ? t("keys.reusable") : t("keys.once"),
+              k.ephemeral && t("keys.forEphemeral"),
+            ]
+              .filter(Boolean)
+              .join(", ");
+            const open = k.state === "valid";
+            return {
+              id: k.id,
+              title:
+                k.description ||
+                (k.tags.length
+                  ? t("keys.forTags", { tags: listing(k.tags.map(tagName)) })
+                  : t("keys.forPerson", {
+                      name: k.user ? personName(k.user) : t("keys.noOne"),
+                    })),
+              text: open
+                ? `${kind}. ${k.expiry ? t("keys.validUntil", { date: date(k.expiry) }) : t("keys.neverExpires")}. ${t("keys.startsWith", { prefix: k.prefix })}`
+                : [
+                    t(STATE[k.state as keyof typeof STATE]),
+                    k.created && t("keys.createdOn", { date: date(k.created) }),
+                  ]
+                    .filter(Boolean)
+                    .join(", "),
+              revoke:
+                open && mayChange
+                  ? {
+                      title: t("keys.joinRevokeAsk"),
+                      text: t("keys.joinRevokeText"),
+                      run: () => revoke.mutateAsync({ id: k.id }),
+                    }
+                  : undefined,
+            };
+          })
+        }
       />
       {old > 0 && (
         <Button
@@ -200,7 +220,8 @@ function CreateJoinKey({
   onCreated: (key: string) => void;
 }) {
   const { t } = useI18n();
-  const users = api.users.list.useQuery().data;
+  const people = api.users.list.useQuery(undefined, { enabled: !self });
+  const users = people.data;
   const { ensure } = useTags();
   const generation = api.status.get.useQuery().data?.generation;
   const create = api.keys.createJoin.useMutation();
@@ -233,7 +254,11 @@ function CreateJoinKey({
       }}
     >
       {!self && (
-        <FormRow label={t("keys.joinOwner")} htmlFor="key-owner">
+        <FormRow
+          label={t("keys.joinOwner")}
+          htmlFor="key-owner"
+          error={!users && people.error && t("failure.people")}
+        >
           <Select value={person} onValueChange={setOwner}>
             <SelectTrigger id="key-owner" className="w-full">
               <SelectValue />

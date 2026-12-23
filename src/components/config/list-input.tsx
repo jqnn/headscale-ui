@@ -7,6 +7,7 @@ import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { checkItem } from "~/lib/config/document";
+import { FieldError } from "../app/failure";
 
 const swap = (list: string[], a: number, b: number) =>
   list.map((entry, i) => (i === a ? list[b]! : i === b ? list[a]! : entry));
@@ -55,7 +56,7 @@ export function ListInput({
         <ul className="divide-y border-y">
           {value.map((entry, index) => (
             <li key={entry} className="flex min-h-11 items-center gap-3">
-              <span className="min-w-0 flex-1 break-all">{entry}</span>
+              <span className="min-w-0 flex-1 wrap-anywhere">{entry}</span>
               {describe?.(entry) && (
                 <span className="text-muted-foreground">{describe(entry)}</span>
               )}
@@ -117,17 +118,13 @@ export function ListInput({
             }}
             onBlur={add}
           />
-          <Button variant="outline" onClick={add}>
+          <Button type="button" variant="outline" onClick={add}>
             <Plus />
             {t("common.add")}
           </Button>
         </div>
       )}
-      {error && (
-        <p id={errorId} className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
+      {error && <FieldError id={errorId}>{error}</FieldError>}
       {disabled && value.length === 0 && (
         <p className="text-muted-foreground">{t("config.noEntries")}</p>
       )}
@@ -162,8 +159,8 @@ export function MapInput({
         <ul className="divide-y border-y">
           {Object.entries(value).map(([name, entry]) => (
             <li key={name} className="flex min-h-11 items-center gap-3">
-              <span className="w-2/5 break-all">{name}</span>
-              <span className="text-muted-foreground min-w-0 flex-1 break-all">
+              <span className="w-2/5 wrap-anywhere">{name}</span>
+              <span className="text-muted-foreground min-w-0 flex-1 wrap-anywhere">
                 {typeof entry === "string" ? entry : JSON.stringify(entry)}
               </span>
               {!disabled && (
@@ -205,7 +202,7 @@ export function MapInput({
               add();
             }}
           />
-          <Button variant="outline" onClick={add}>
+          <Button type="button" variant="outline" onClick={add}>
             <Plus />
             {t("common.add")}
           </Button>

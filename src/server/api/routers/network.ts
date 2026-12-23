@@ -7,6 +7,7 @@ import { isCidr } from "~/lib/ip";
 import { roleCan } from "~/lib/roles";
 import { authIdFrom } from "~/lib/join";
 import { distinguish, personName } from "~/lib/nodes";
+import { NODE_NAME, USER_NAME } from "~/lib/validate";
 import {
   adminProcedure,
   createTRPCRouter,
@@ -35,10 +36,7 @@ const nodeName = z
   .string()
   .trim()
   .toLowerCase()
-  .regex(
-    /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/,
-    "errors.nodeName" satisfies MessageKey,
-  );
+  .regex(NODE_NAME, "errors.nodeName" satisfies MessageKey);
 const tag = z
   .string()
   .regex(/^tag:[a-zA-Z][a-zA-Z0-9-]*$/, "errors.tag" satisfies MessageKey);
@@ -47,7 +45,7 @@ const userName = z
   .string()
   .trim()
   .min(1, "errors.nameMissing" satisfies MessageKey)
-  .regex(/^[a-zA-Z][a-zA-Z0-9._@-]*$/, "errors.userName" satisfies MessageKey);
+  .regex(USER_NAME, "errors.userName" satisfies MessageKey);
 
 const devices = procedureFor("devices");
 const routes = procedureFor("routes");

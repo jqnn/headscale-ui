@@ -30,8 +30,9 @@ import { parsePrefix } from "~/lib/ip";
 import { personName, tagName } from "~/lib/nodes";
 import { selectorText, userSelector } from "~/lib/policy/describe";
 import { Avatar } from "../app/avatar";
+import { Incomplete } from "../app/loaded";
 import { NodeIcon } from "../nodes/node-icon";
-import { useNetwork, usePolicy, useTags } from "./use-policy";
+import { useNetwork, useNetworkQuery, usePolicy, useTags } from "./use-policy";
 
 /**
  * Where the selection is used. Headscale does not allow everything everywhere.
@@ -93,6 +94,7 @@ export function SelectorPicker({
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const { users, nodes } = useNetwork();
+  const network = useNetworkQuery();
   const { policy } = usePolicy();
   const { known } = useTags();
   const words = useSelectorText(side.endsWith("dst") ? "dst" : "src");
@@ -110,8 +112,10 @@ export function SelectorPicker({
       onSelect={() => pick(selector)}
     >
       <SelectorIcon selector={selector} />
-      {label}
-      {hint && <span className="text-muted-foreground">{hint}</span>}
+      <span className="truncate">{label}</span>
+      {hint && (
+        <span className="text-muted-foreground max-w-1/2 truncate">{hint}</span>
+      )}
       {chosen.includes(selector) && <Check className="ml-auto" />}
     </CommandItem>
   );
@@ -153,7 +157,9 @@ export function SelectorPicker({
           />
           <CommandList>
             <CommandEmpty>
-              {typed ? t("common.nothingFound") : t("selector.empty")}
+              {typed
+                ? t("common.nothingFor", { search: typed })
+                : network.data && t("selector.empty")}
             </CommandEmpty>
             {general[side].length > 0 && (
               <CommandGroup heading={t("selector.general")}>
@@ -197,6 +203,7 @@ export function SelectorPicker({
               </CommandGroup>
             )}
           </CommandList>
+          <Incomplete query={network} loading={t("network.loading")} />
         </Command>
       </PopoverContent>
     </Popover>

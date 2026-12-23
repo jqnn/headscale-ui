@@ -1,13 +1,11 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { useI18n } from "~/i18n";
-import { Notice } from "~/components/app/page";
+import { FormError, TextField } from "~/components/app/form-dialog";
 import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
 import { basePath } from "~/lib/base-path";
 import { api } from "~/trpc/react";
 
@@ -29,14 +27,14 @@ export function LoginForm({
       router.refresh();
     },
   });
-  const message = login.error?.message ?? error;
+  const problem = login.error ?? (error ? { message: error } : null);
 
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-semibold tracking-tight">
         {t("login.title")}
       </h1>
-      {message && <Notice tone="error">{message}</Notice>}
+      {problem && <FormError error={problem} />}
       {sso && (
         <>
           <Button asChild size="lg" className="w-full">
@@ -54,41 +52,32 @@ export function LoginForm({
           login.mutate({ username, password });
         }}
       >
-        <div className="space-y-1.5">
-          <label htmlFor="username" className="font-medium">
-            {t("common.username")}
-          </label>
-          <Input
-            id="username"
-            autoComplete="username"
-            autoCapitalize="none"
-            autoFocus={!sso}
-            required
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <label htmlFor="password" className="font-medium">
-            {t("common.password")}
-          </label>
-          <Input
-            id="password"
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </div>
+        <TextField
+          id="username"
+          label={t("common.username")}
+          autoComplete="username"
+          autoCapitalize="none"
+          autoFocus={!sso}
+          required
+          value={username}
+          onValue={setUsername}
+        />
+        <TextField
+          id="password"
+          label={t("common.password")}
+          type="password"
+          autoComplete="current-password"
+          required
+          value={password}
+          onValue={setPassword}
+        />
         <Button
           type="submit"
           size="lg"
           variant={sso ? "outline" : "default"}
           className="w-full"
-          disabled={login.isPending || login.isSuccess}
+          busy={login.isPending || login.isSuccess}
         >
-          {login.isPending && <Loader2 className="animate-spin" />}
           {t("login.title")}
         </Button>
       </form>

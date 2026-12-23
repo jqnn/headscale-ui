@@ -122,6 +122,12 @@ export default {
       "No running Headscale is visible to the interface. Both must run in the same pod, with shareProcessNamespace: true.",
     recordsPathByHand:
       "HEADSCALE_DNS_RECORDS_PATH is set, but dns.extra_records_path is missing from config.yaml. Enter the path at which Headscale sees the same file.",
+    internal:
+      "That did not work. The error is in this interface, not something you did. Its log has the details.",
+    address: "Enter an IP address or a range, for example 192.168.178.0/24.",
+    range: "Enter a range, for example 192.168.178.0/24.",
+    headscaleSays: "Headscale reports an error: {message}",
+    nameTaken: "This name is already taken.",
   },
   common: {
     cancel: "Cancel",
@@ -149,7 +155,6 @@ export default {
     username: "Username",
     password: "Password",
     passwordHint: "At least 10 characters.",
-    nothingFound: "Nothing found.",
     nobody: "Nobody",
     copyAddress: "Copy address",
     copyCommand: "Copy command",
@@ -163,6 +168,11 @@ export default {
     noDevice: "No devices",
     ownerless: "No owner",
     justNow: "just now",
+    noneYet: "None yet.",
+    nothingFor: "Nothing matches “{search}”",
+    clearSearch: "Clear search",
+    notSet: "Not set",
+    unknown: "unknown",
   },
   setup: {
     title: "Set up",
@@ -192,7 +202,7 @@ export default {
     connect: "Connect",
   },
   config: {
-    changes: "{n, number} changes",
+    changes: "{n, plural, one {# change} other {# changes}}",
     invalid: "The change is not valid.",
     moreErrors: "And {n, plural, one {# more error} other {# more errors}}.",
     savedRestart: "Saved. Restart Headscale now so it takes effect.",
@@ -204,7 +214,6 @@ export default {
       "Headscale checks the file and restarts with it. The previous one stays in the history.",
     previewText:
       "Headscale checks the file and restarts. If that fails, the previous version comes back on its own.",
-    restarting: "Headscale is restarting",
     rolledBack: "Not applied, the previous version is running again",
     down: "Headscale is currently not running",
     rolledBackText:
@@ -216,7 +225,6 @@ export default {
     understood: "Got it",
     removeSignIn: "Remove sign-in",
     openChanges: "Open changes",
-    fewSeconds: "This takes a few seconds.",
     restartHint:
       "Headscale restarts briefly for this. Your devices stay connected.",
     restartManual: "You have to restart Headscale yourself afterwards.",
@@ -254,6 +262,12 @@ export default {
       "New versions often do not start until the config.yaml has been converted.",
     moveUp: "Move {name} up",
     moveDown: "Move {name} down",
+    progress: {
+      check: "Checking the new settings.",
+      restart: "Headscale is restarting.",
+      wait: "Waiting for Headscale, {left, plural, one {# second} other {# seconds}} at most.",
+      undo: "Headscale does not run with this, the previous state is coming back.",
+    },
   },
   device: {
     online: "Online",
@@ -365,6 +379,15 @@ export default {
       subnet: "Shares a network",
       waiting: "Sharing not allowed yet",
     },
+    gone: "This device no longer exists. Someone may have removed it.",
+    noAddress: "No address",
+    good: {
+      offline: "All devices are online",
+      expired: "All devices are signed in",
+      pending: "No device is waiting for approval",
+      update: "All devices are up to date",
+      waiting: "No routes are waiting for approval",
+    },
   },
   groups: {
     ownersToo: "It may also be assigned by: {names}.",
@@ -463,6 +486,8 @@ export default {
     viaBad:
       "This only works for the internet and shared networks, not for “{target}”.",
     onlyVia: ", through {tags}",
+    portsBad:
+      "Enter ports as a number or a range, for example 8080 or 9000-9010.",
   },
   policyText: {
     sampleComment: 'People end with @, for example "mira@"',
@@ -567,11 +592,12 @@ export default {
       jwks: "Keys (JWKS)",
       endSession: "Sign-out (end session)",
     },
+    loading: "Loading accounts",
   },
   keys: {
     noOne: "nobody",
     createdOn: "created on {date}",
-    days: "{n, number} days",
+    days: "{n, plural, one {# day} other {# days}}",
     manyDevices: "For multiple devices",
     ephemeral: "Ephemeral devices",
     scopes: {
@@ -663,13 +689,15 @@ export default {
     custom: "Another period",
     customDays: "Days",
     customHelp: "In days, from 1 to {max, number}.",
+    noMatch: "No key matches this selection.",
+    loading: "Loading keys",
   },
   system: {
     restart: "Restart",
     restarted: "Headscale has restarted.",
     checking: "Checking Headscale",
     running: "Headscale {version} is running",
-    down: "Headscale is not responding",
+    down: "{answered, select, true {Headscale reports an error} other {Headscale is not responding}}",
     health: "{url}, database {ok, select, true {OK} other {unreachable}}",
     reason: "This is why it does not start",
     noControl:
@@ -696,19 +724,21 @@ export default {
     themeDark: "Dark",
     signOut: "Sign out",
     toSystem: "Go to System",
-    offline: "No connection to Headscale",
+    offline:
+      "{answered, select, true {Headscale reports an error} other {No connection to Headscale}}",
     restarted: "It has been restarted",
     restartNeeded: "Headscale needs a restart",
     restartNeededText:
       "Your changes are saved, but only take effect after a restart.",
     description: "Web UI for Headscale",
+    disconnected: "No connection to this interface",
+    signedOut: "You are no longer signed in",
+    openIssues: "{n, plural, one {# open decision} other {# open decisions}}",
     notFound: "This page does not exist",
     notFoundText: "The address may be misspelled or the link out of date.",
     crashed: "Something went wrong",
     crashedText:
       "The page could not be shown. Try again. If the error persists, check the log of this UI.",
-    errorCode: "It is listed there as {code}.",
-    retry: "Try again",
     toHome: "Go to the home page",
   },
   nav: {
@@ -766,9 +796,9 @@ export default {
     addName: "Add name",
     unnamed: "No name",
     badNames30:
-      "Headscale does not start with the names marked in red. Change or remove them.",
+      "Headscale does not start with the invalid names in the list. Change or remove them.",
     badNames29:
-      "The names marked in red do not reach your devices. From version 0.30 Headscale no longer starts with them.",
+      "The invalid names in the list do not reach your devices. From version 0.30 on, Headscale no longer starts with them.",
     unknownFields:
       "The file contains entries that keep Headscale from starting: {fields}.",
     removeFields: "Remove entries",
@@ -854,6 +884,10 @@ export default {
       "If you sign in with an identity provider, leave this empty. The device then appears on its own.",
     choosePerson: "Choose a person",
     stepWhatSelf: "What kind of device is it?",
+    waitingLong:
+      "Nothing has arrived yet. Check on the device whether the command finished without an error and whether it can reach {url}.",
+    noUrl:
+      "The public address of Headscale is not known right now. Without it there is no complete command.",
   },
   attention: {
     wantsIn: "<name></name> wants to join the network",
@@ -879,8 +913,7 @@ export default {
     add: "Add person",
     loading: "Loading people",
     empty: "No people yet",
-    emptyText:
-      "Create yourself as the first person. After that you can add your devices.",
+    emptyText: "Add yourself first, then you can add your devices.",
     viaProvider: "via the identity provider",
     inGroups: "in {groups}",
     manual: "Created by hand",
@@ -904,6 +937,15 @@ export default {
     groupsOf: "Groups of {name}",
     newGroup: "New group, for example family",
     lastSeen: "last online {when}",
+    unknownDevices: "Devices unknown",
+    removing: "Removing device {at, number} of {n, number}: {name}",
+    removedPartly:
+      "{done, number} of {n, number} devices {done, plural, one {was} other {were}} removed. {names} {failed, plural, one {is} other {are}} still there: {reason}",
+    removedOnlyDevices:
+      "The devices were removed, but the person was not: {reason}",
+    addFirst: "Add first person",
+    emptySso:
+      "As soon as someone signs in through your identity provider, they appear here. You can also add people by hand.",
   },
   access: {
     description: "Who may reach what in your network.",
@@ -983,6 +1025,7 @@ export default {
     periodDays: "{n, plural, one {once a day} other {every # days}}",
     periodHours: "{n, plural, one {every hour} other {every # hours}}",
     periodMinutes: "{n, plural, one {every minute} other {every # minutes}}",
+    none: "Nobody can sign in over SSH yet.",
   },
   tags: {
     new: "New tag",
@@ -1017,6 +1060,9 @@ export default {
     restoreFailed: "The version could not be restored.",
     restoreText:
       "The config.yaml gets the content from before this change. Everything you changed after that is gone again too. Headscale restarts for this.",
+    loading: "Loading history",
+    noActions: "No actions yet",
+    noActionsText: "From now on, this lists who changed what.",
   },
   oidc: {
     text: "Everyone signs in with the account they already have and adds their devices themselves.",
@@ -1050,6 +1096,9 @@ export default {
     accountsKey: "Accounts and passwords. API key valid until {date}.",
     accountsText: "Accounts, passwords and the connection to Headscale",
     historyText: "Who changed what, and earlier versions",
+    oidcText: "Everyone signs in with an account they already have",
+    relaysText: "Detours for devices that cannot reach each other directly",
+    oidcOnPlain: "On",
   },
   optionGroups: {
     certificates: "Certificates",
@@ -1721,5 +1770,34 @@ export default {
     next: "Next match",
     replaceWith: "Replace with",
     replaceAll: "Replace all",
+  },
+  failure: {
+    offline:
+      "The server of this interface is not responding. Check your connection and try again.",
+    session: "Your session has ended. Sign in again.",
+    retry: "Try again",
+    id: "Error ID {id}",
+    copyId: "Copy error ID",
+    outdated: "Last loaded {when}. Refreshing is not working right now.",
+    undone: "Not saved, the previous state is back",
+    devices: "The devices could not be loaded",
+    person: "Your details could not be loaded",
+    people: "The people could not be loaded",
+    network: "Devices and people could not be loaded",
+    rules: "The access rules could not be loaded",
+    config: "config.yaml could not be loaded",
+    joinKeys: "The join keys could not be loaded",
+    apiKeys: "The API keys could not be loaded",
+    oauth: "The OAuth clients could not be loaded",
+    accounts: "The accounts could not be loaded",
+    history: "The history could not be loaded",
+    diff: "The changes could not be loaded",
+    sso: "The identity provider sign-in could not be loaded",
+    status: "The state of Headscale is unknown",
+    search: "Not everything could be loaded, some results are missing.",
+    setup: "Searching for Headscale did not work",
+  },
+  network: {
+    loading: "Loading devices and people",
   },
 } satisfies Translation;

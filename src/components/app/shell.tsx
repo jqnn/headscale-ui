@@ -26,17 +26,21 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
+import { useIssues } from "~/hooks/use-issues";
+import { explainFailure } from "~/lib/failure";
 import { roleCan } from "~/lib/roles";
 import { cn } from "~/lib/utils";
 import type { Viewer } from "~/server/auth/session";
 import { api } from "~/trpc/react";
 import { DraftBar } from "../config/apply";
-import { DraftProvider } from "../config/draft";
+import { DraftProvider, useDraft } from "../config/draft";
 import { UpgradeNotice, UpgradeQuestion } from "../config/upgrade";
 import { Avatar } from "./avatar";
+import { Failure } from "./failure";
 import { Mark } from "./frame";
 import { NAV } from "./nav";
 import { Notice } from "./page";
+import { Outlet } from "./outlet";
 import { Palette } from "./palette";
 import { ViewerProvider } from "./viewer";
 
@@ -113,6 +117,7 @@ export function Shell({
                   >
                     <Icon className="size-[1.125rem]" strokeWidth={1.9} />
                     {t(label)}
+                    <Alert href={href} className="ml-auto" />
                   </Link>
                 </li>
               ))}
@@ -139,7 +144,7 @@ export function Shell({
 
           <main id="content" tabIndex={-1} className="min-w-0 outline-none">
             <Banner />
-            {children}
+            <Outlet>{children}</Outlet>
           </main>
 
           <nav
@@ -157,7 +162,13 @@ export function Shell({
                   active(href) ? "text-primary" : "text-muted-foreground",
                 )}
               >
-                <Icon className="size-5" strokeWidth={1.9} />
+                <span className="relative">
+                  <Icon className="size-5" strokeWidth={1.9} />
+                  <Alert
+                    href={href}
+                    className="ring-background absolute -top-2 left-3 ring-2"
+                  />
+                </span>
                 {t("short" in item ? item.short : label)}
               </Link>
             ))}
@@ -189,7 +200,9 @@ export function MemberShell({
           <AccountMenu viewer={viewer} compact />
         </div>
       </header>
-      <main className="min-w-0">{children}</main>
+      <main className="min-w-0">
+        <Outlet>{children}</Outlet>
+      </main>
     </ViewerProvider>
   );
 }
@@ -225,7 +238,7 @@ function AccountMenu({
         {!compact && <span className="truncate">{viewer.name}</span>}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56">
-        <DropdownMenuLabel>
+        <DropdownMenuLabel className="wrap-anywhere">
           {viewer.username}
           <span className="block font-normal">
             {t(`roles.${viewer.role}.name`)}
@@ -276,6 +289,58 @@ function AccountMenu({
   );
 }
 
+/** Number at a menu entry: something there is waiting for a decision. */
+function Alert({ href, className }: { href: string; className: string }) {
+  return href === "/devices" ? (
+    <DeviceAlert className={className} />
+  ) : href === "/settings" ? (
+    <SettingsAlert className={className} />
+  ) : null;
+}
+
+function DeviceAlert({ className }: { className: string }) {
+  const { t } = useI18n();
+  const nodes = api.nodes.list.useQuery(undefined, {
+    refetchInterval: 30_000,
+  }).data;
+  const n = useIssues(nodes).issues.length;
+  return (
+    <Count n={n} text={t("app.openIssues", { n })} className={className} />
+  );
+}
+
+function SettingsAlert({ className }: { className: string }) {
+  const { t } = useI18n();
+  const n = useDraft().state?.file?.problems.length ?? 0;
+  return (
+    <Count n={n} text={t("settings.fileErrors", { n })} className={className} />
+  );
+}
+
+function Count({
+  n,
+  text,
+  className,
+}: {
+  n: number;
+  text: string;
+  className: string;
+}) {
+  if (!n) return null;
+  return (
+    <span
+      title={text}
+      className={cn(
+        "bg-warning grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-xs font-semibold text-white tabular-nums dark:text-black",
+        className,
+      )}
+    >
+      <span aria-hidden>{n > 99 ? "99+" : n}</span>
+      <span className="sr-only">{text}</span>
+    </span>
+  );
+}
+
 /** Problems that affect every page. */
 function Banner() {
   const { data } = api.status.get.useQuery(undefined, {
@@ -291,7 +356,8 @@ function Banner() {
 }
 
 function Trouble() {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const status = api.status.get.useQuery(undefined, {
     refetchInterval: 15_000,
   });
@@ -299,7 +365,26 @@ function Trouble() {
   const confirm = api.config.confirmRestart.useMutation({
     onSuccess: () => utils.invalidate(),
   });
-  const data = status.data;
+  const { data, error } = status;
+  // What is on the page is then no longer up to date.
+  if (error) {
+    const { signIn, id } = explainFailure(error, i18n);
+    return (
+      <div className="px-4 pt-4 sm:px-8">
+        <Failure
+          title={
+            signIn
+              ? t("app.signedOut")
+              : id
+                ? t("failure.status")
+                : t("app.disconnected")
+          }
+          error={error}
+          onRetry={status.refetch}
+        />
+      </div>
+    );
+  }
   if (!data) return null;
   if (!data.online)
     return (
@@ -312,8 +397,10 @@ function Trouble() {
             </Button>
           }
         >
-          <p className="font-semibold">{t("app.offline")}</p>
-          <p className="text-sm">{data.problem}</p>
+          <p className="font-semibold">
+            {t("app.offline", { answered: String(data.answered) })}
+          </p>
+          <p className="text-sm whitespace-pre-line">{data.problem}</p>
         </Notice>
         {data.upgrade === "maybe" && <UpgradeQuestion />}
       </div>
@@ -326,7 +413,7 @@ function Trouble() {
           action={
             <Button
               variant="outline"
-              disabled={confirm.isPending}
+              busy={confirm.isPending}
               onClick={() => confirm.mutate()}
             >
               {t("app.restarted")}

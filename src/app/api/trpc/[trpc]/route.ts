@@ -2,6 +2,7 @@ import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { type NextRequest } from "next/server";
 
 import { env } from "~/env";
+import { errorId } from "~/server/api/error-id";
 import { appRouter } from "~/server/api/root";
 import { createTRPCContext } from "~/server/api/trpc";
 import { log } from "~/server/log";
@@ -30,7 +31,11 @@ const handler = (req: NextRequest) => {
         error.code === "INTERNAL_SERVER_ERROR" ||
         env.NODE_ENV === "development"
       )
-        log.error("api", "request failed", { path, error });
+        log.error("api", "request failed", {
+          id: errorId(error) ?? undefined,
+          path,
+          error,
+        });
     },
   });
 };

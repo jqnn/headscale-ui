@@ -5,17 +5,16 @@ import { useState } from "react";
 
 import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
-
 import { isCidr, isIp } from "~/lib/ip";
 import { tagName } from "~/lib/nodes";
 import { isUsed, removeAt, setAt, strings } from "~/lib/policy/model";
+import { LABEL, problemWith } from "~/lib/validate";
 import { Confirm } from "../app/confirm";
-import { FormDialog, FormRow } from "../app/form-dialog";
+import { FormDialog, FormRow, TextField } from "../app/form-dialog";
 import { Section } from "../app/page";
 import { useSelectorText } from "./selector";
 import { SelectorList } from "./selector-list";
-import { useNetwork, usePolicy, useTags } from "./use-policy";
+import { useNetworkQuery, usePolicy, useTags } from "./use-policy";
 
 type Entry = { key: string; members: string[] };
 type Removal = {
@@ -28,7 +27,7 @@ type Removal = {
 export function Groups({ editable }: { editable: boolean }) {
   const { t, listing } = useI18n();
   const { policy, text, commit } = usePolicy();
-  const { nodes } = useNetwork();
+  const nodes = useNetworkQuery().data?.nodes;
   const { known } = useTags();
   const words = useSelectorText("src");
   const [group, setGroup] = useState<Entry | null>(null);
@@ -103,14 +102,20 @@ export function Groups({ editable }: { editable: boolean }) {
         <Entries
           editable={editable}
           entries={known.map((key) => {
-            const used = nodes.filter((n) => n.tags.includes(key)).length;
+            const used = nodes?.filter((n) => n.tags.includes(key)).length ?? 0;
+            const count = !nodes
+              ? t("people.unknownDevices")
+              : used
+                ? t("common.devices", { n: used })
+                : t("common.noDevice");
             const owners = strings(policy.tagOwners?.[key]);
             return {
               key,
               title: tagName(key),
-              text: `${used ? t("common.devices", { n: used }) : t("common.noDevice")}. ${owners.length ? t("groups.ownersToo", { names: names(owners) }) : t("groups.ownersAdmins")}`,
+              text: `${count}. ${owners.length ? t("groups.ownersToo", { names: names(owners) }) : t("groups.ownersAdmins")}`,
               edit: () => setTag({ key, members: owners }),
               blocked:
+                (!nodes && t("people.unknownDevices")) ||
                 (used > 0 && t("groups.tagWorn")) ||
                 (isUsed(policy, key) && t("groups.used")),
               remove: () =>
@@ -298,14 +303,17 @@ function Entries({
   }[];
 }) {
   const { t } = useI18n();
-  if (!entries.length) return null;
+  if (!entries.length)
+    return <p className="text-muted-foreground">{t("common.noneYet")}</p>;
   return (
     <ul className="divide-y">
       {entries.map((e) => (
         <li key={e.key} className="flex min-h-14 items-center gap-2 py-2">
           <span className="min-w-0 flex-1">
-            <span className="block font-medium break-all">{e.title}</span>
-            <span className="text-muted-foreground block text-sm">
+            <span className="line-clamp-2 font-medium wrap-anywhere">
+              {e.title}
+            </span>
+            <span className="text-muted-foreground block text-sm wrap-anywhere">
               {e.text}
             </span>
           </span>
@@ -364,38 +372,37 @@ function MembersDialog({
   onClose: () => void;
   onSave: (key: string, members: string[]) => Promise<void>;
 }) {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const [name, setName] = useState("");
   const [members, setMembers] = useState(entry.members);
   const key = entry.key || `${prefix}${name.trim().toLowerCase()}`;
-  const valid =
-    entry.key !== "" || /^[a-z][a-z0-9-]*$/.test(name.trim().toLowerCase());
-  const exists = !entry.key && taken.includes(key);
+  const problem = taken.includes(key)
+    ? t("groups.nameTaken")
+    : problemWith(name.trim().toLowerCase(), LABEL, "groups.nameRules", i18n);
+  const valid = entry.key !== "" || (name.trim() !== "" && !problem);
   return (
     <FormDialog
       open
       onOpenChange={onClose}
       title={title}
       submit={entry.key ? t("common.save") : t("common.create")}
-      disabled={!valid || exists || (!optional && !members.length)}
+      disabled={!valid || (!optional && !members.length)}
       onSubmit={() => onSave(key, members)}
     >
       {!entry.key && (
-        <FormRow
+        <TextField
+          id="entry-name"
           label={t("common.name")}
-          htmlFor="entry-name"
-          help={exists ? t("groups.nameTaken") : t("groups.nameRules")}
-        >
-          <Input
-            id="entry-name"
-            autoFocus
-            autoCapitalize="none"
-            spellCheck={false}
-            placeholder={placeholder}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </FormRow>
+          help={t("groups.nameRules")}
+          problem={problem}
+          autoFocus
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder={placeholder}
+          value={name}
+          onValue={setName}
+        />
       )}
       <FormRow label={label}>
         <SelectorList
@@ -418,9 +425,24 @@ function HostDialog({
   onClose: () => void;
   onSave: (name: string, address: string) => Promise<void>;
 }) {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const [name, setName] = useState(host.name);
   const [address, setAddress] = useState(host.address);
+  const problems = {
+    name: problemWith(
+      name.trim(),
+      /^[a-zA-Z][a-zA-Z0-9-]*$/,
+      "groups.nameRules",
+      i18n,
+    ),
+    address: problemWith(
+      address.trim(),
+      (value) => isIp(value) || isCidr(value),
+      "errors.address",
+      i18n,
+    ),
+  };
   return (
     <FormDialog
       open
@@ -432,31 +454,30 @@ function HostDialog({
       }
       submit={t("common.save")}
       disabled={
-        !/^[a-zA-Z][a-zA-Z0-9-]*$/.test(name.trim()) ||
-        !(isIp(address.trim()) || isCidr(address.trim()))
+        !name.trim() || !address.trim() || !!problems.name || !!problems.address
       }
       onSubmit={() => onSave(name.trim(), address.trim())}
     >
       {!host.name && (
-        <FormRow label={t("common.name")} htmlFor="host-name">
-          <Input
-            id="host-name"
-            autoFocus
-            autoCapitalize="none"
-            placeholder={t("groups.hostPlaceholder")}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </FormRow>
-      )}
-      <FormRow label={t("groups.hostAddress")} htmlFor="host-address">
-        <Input
-          id="host-address"
-          placeholder="192.168.178.0/24"
-          value={address}
-          onChange={(e) => setAddress(e.target.value)}
+        <TextField
+          id="host-name"
+          label={t("common.name")}
+          problem={problems.name}
+          autoFocus
+          autoCapitalize="none"
+          placeholder={t("groups.hostPlaceholder")}
+          value={name}
+          onValue={setName}
         />
-      </FormRow>
+      )}
+      <TextField
+        id="host-address"
+        label={t("groups.hostAddress")}
+        problem={problems.address}
+        placeholder="192.168.178.0/24"
+        value={address}
+        onValue={setAddress}
+      />
     </FormDialog>
   );
 }
@@ -470,34 +491,33 @@ function RouteDialog({
   onClose: () => void;
   onSave: (key: string, members: string[]) => Promise<void>;
 }) {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const [route, setRoute] = useState(entry.key);
   const [members, setMembers] = useState(entry.members);
   const exit = entry.key === "exit";
+  const problem = problemWith(route.trim(), isCidr, "errors.range", i18n);
   return (
     <FormDialog
       open
       onOpenChange={onClose}
       title={exit ? t("groups.autoExit") : t("groups.autoRoute")}
       submit={t("common.save")}
-      disabled={!exit && (!isCidr(route.trim()) || !members.length)}
+      disabled={!exit && (!route.trim() || !!problem || !members.length)}
       onSubmit={() => onSave(route.trim(), members)}
     >
       {!exit && (
-        <FormRow
+        <TextField
+          id="auto-route"
           label={t("groups.network")}
-          htmlFor="auto-route"
           help={t("groups.networkHelp")}
-        >
-          <Input
-            id="auto-route"
-            autoFocus={!entry.key}
-            readOnly={entry.key !== ""}
-            placeholder="192.168.178.0/24"
-            value={route}
-            onChange={(e) => setRoute(e.target.value)}
-          />
-        </FormRow>
+          problem={problem}
+          autoFocus={!entry.key}
+          readOnly={entry.key !== ""}
+          placeholder="192.168.178.0/24"
+          value={route}
+          onValue={setRoute}
+        />
       )}
       <FormRow label={t("groups.onDevicesOf")}>
         <SelectorList

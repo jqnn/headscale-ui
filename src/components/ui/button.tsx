@@ -1,10 +1,11 @@
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
+import { Loader2 } from "lucide-react";
 import { Slot } from "radix-ui";
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-[9px] border border-transparent bg-clip-padding text-[0.9375rem] font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button relative inline-flex shrink-0 items-center justify-center rounded-[9px] border border-transparent bg-clip-padding text-[0.9375rem] font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -44,10 +45,18 @@ function Button({
   variant = "default",
   size = "default",
   asChild = false,
+  busy = false,
+  children,
+  onClick,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean;
+    /**
+     * Something is on its way. The button keeps its size, shows that the click
+     * has arrived, and ignores further ones. Not together with `asChild`.
+     */
+    busy?: boolean;
   }) {
   const Comp = asChild ? Slot.Root : "button";
 
@@ -57,8 +66,33 @@ function Button({
       data-variant={variant}
       data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}
+      aria-busy={busy || undefined}
+      onClick={
+        busy
+          ? (event: React.MouseEvent<HTMLButtonElement>) => {
+              // Also keeps a form from being submitted a second time.
+              event.preventDefault();
+              event.stopPropagation();
+            }
+          : onClick
+      }
       {...props}
-    />
+    >
+      {busy ? (
+        <>
+          {/* Transparent instead of hidden, so that the name stays readable
+              for screen readers. */}
+          <span className="contents text-transparent [&_svg]:invisible">
+            {children}
+          </span>
+          <span className="absolute inset-0 grid place-items-center">
+            <Loader2 aria-hidden className="animate-spin" />
+          </span>
+        </>
+      ) : (
+        children
+      )}
+    </Comp>
   );
 }
 

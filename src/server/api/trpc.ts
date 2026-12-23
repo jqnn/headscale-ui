@@ -8,6 +8,7 @@ import { getViewer } from "~/server/auth/session";
 import { ConfigConflict } from "~/server/config/service";
 import { db } from "~/server/db";
 import { HeadscaleError } from "~/server/headscale";
+import { errorId } from "./error-id";
 
 export const createTRPCContext = async (opts: { headers: Headers }) => ({
   db,
@@ -21,14 +22,17 @@ const t = initTRPC.context<typeof createTRPCContext>().create({
   errorFormatter({ shape, error, ctx }) {
     const issue =
       error.cause instanceof ZodError ? error.cause.issues[0] : null;
+    const id = errorId(error);
     return {
       ...shape,
       // Otherwise Zod reports a JSON list that nobody wants to read. Our own
       // checks put the key of the text there.
       message: issue
         ? (ctx?.i18n.lookup(issue.message) ?? issue.message)
-        : shape.message,
-      data: { ...shape.data, stack: undefined },
+        : id
+          ? (ctx?.i18n.t("errors.internal") ?? shape.message)
+          : shape.message,
+      data: { ...shape.data, stack: undefined, errorId: id ?? undefined },
     };
   },
 });
@@ -41,6 +45,16 @@ const translateErrors = t.middleware(async ({ ctx, next }) => {
   const result = await next();
   if (result.ok) return result;
   const cause = result.error.cause;
+  // Headscale passes on what its database says about a name that exists twice.
+  if (
+    cause instanceof HeadscaleError &&
+    /unique constraint|not unique/i.test(cause.message)
+  )
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: ctx.i18n.t("errors.nameTaken"),
+      cause,
+    });
   if (cause instanceof HeadscaleError)
     throw new TRPCError({
       code:
@@ -51,7 +65,11 @@ const translateErrors = t.middleware(async ({ ctx, next }) => {
             : cause.status === 501
               ? "NOT_IMPLEMENTED"
               : "BAD_REQUEST",
-      message: cause.message,
+      // Nobody here did anything wrong, and the message should say so.
+      message:
+        cause.status >= 500 && cause.status !== 501
+          ? ctx.i18n.t("errors.headscaleSays", { message: cause.message })
+          : cause.message,
       cause,
     });
   if (cause instanceof ConfigConflict)

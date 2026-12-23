@@ -20,11 +20,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import { Skeleton } from "~/components/ui/skeleton";
+import { useFieldError } from "~/hooks/use-field-error";
 import { Confirm } from "../app/confirm";
 import { CodeLine } from "../app/copy-button";
 import { FormRow } from "../app/form-dialog";
-import { Notice } from "../app/page";
+import { Loaded, type Loadable } from "../app/loaded";
+import { RowsSkeleton } from "../app/skeletons";
 
 export type Secret = {
   title: string;
@@ -63,11 +64,16 @@ export function Duration({
 }) {
   const { t } = useI18n();
   const [custom, setCustom] = useState(false);
+  const help = t("keys.customHelp", { max: MAX_DAYS });
+  const { error, on } = useFieldError(
+    custom && value !== "" && !validDays(value) ? help : null,
+  );
   return (
     <FormRow
       label={t("keys.validFor")}
       htmlFor="key-duration"
-      help={custom ? t("keys.customHelp", { max: MAX_DAYS }) : undefined}
+      help={custom ? help : undefined}
+      error={error}
     >
       <div className="flex gap-2">
         <Select
@@ -96,7 +102,9 @@ export function Duration({
             min={1}
             max={MAX_DAYS}
             aria-label={t("keys.customDays")}
-            aria-invalid={!validDays(value)}
+            aria-invalid={error !== null}
+            aria-describedby="key-duration-note"
+            {...on}
             className="w-28"
             value={value}
             onChange={(e) => onChange(e.target.value)}
@@ -107,30 +115,54 @@ export function Duration({
   );
 }
 
-export function Rows({
+export function Rows<T>({
+  query,
+  failed,
   rows,
-  loading,
-  error,
   empty,
 }: {
-  rows: Row[];
-  loading: boolean;
-  error?: string;
-  empty: string;
+  query: Loadable<T>;
+  /** What to say if there is no answer. */
+  failed: string;
+  rows: (data: T) => Row[];
+  empty: React.ReactNode;
 }) {
   const { t } = useI18n();
+  return (
+    <Loaded
+      query={query}
+      loading={t("keys.loading")}
+      failed={failed}
+      skeleton={<RowsSkeleton rows={2} />}
+    >
+      {(data) => {
+        const list = rows(data);
+        return list.length ? (
+          <List rows={list} />
+        ) : (
+          <div className="text-muted-foreground">{empty}</div>
+        );
+      }}
+    </Loaded>
+  );
+}
+
+function List({ rows }: { rows: Row[] }) {
+  const { t } = useI18n();
   const [asking, setAsking] = useState<Row | null>(null);
-  if (error) return <Notice tone="error">{error}</Notice>;
-  if (loading) return <Skeleton className="h-14" />;
-  if (!rows.length) return <p className="text-muted-foreground">{empty}</p>;
   return (
     <>
       <ul className="divide-y border-y">
         {rows.map((row) => (
           <li key={row.id} className="flex min-h-16 items-center gap-4 py-2.5">
             <div className="min-w-0 flex-1">
-              <p className="font-medium break-words">{row.title}</p>
-              <p className="text-muted-foreground text-sm break-words">
+              <p
+                className="line-clamp-2 font-medium wrap-anywhere"
+                title={row.title}
+              >
+                {row.title}
+              </p>
+              <p className="text-muted-foreground text-sm wrap-anywhere">
                 {row.text}
               </p>
             </div>

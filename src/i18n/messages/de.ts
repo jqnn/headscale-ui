@@ -129,6 +129,13 @@ export default {
       "Es läuft kein Headscale, das die Oberfläche sehen kann. Beide müssen im selben Pod laufen, mit shareProcessNamespace: true.",
     recordsPathByHand:
       "HEADSCALE_DNS_RECORDS_PATH ist gesetzt, in der config.yaml fehlt aber dns.extra_records_path. Trage dort den Pfad ein, unter dem Headscale dieselbe Datei sieht.",
+    internal:
+      "Das hat nicht geklappt. Der Fehler liegt an dieser Oberfläche, nicht an dir. Mehr dazu steht in ihrem Protokoll.",
+    address:
+      "Gib eine IP-Adresse oder einen Bereich an, zum Beispiel 192.168.178.0/24.",
+    range: "Gib einen Bereich an, zum Beispiel 192.168.178.0/24.",
+    headscaleSays: "Headscale meldet einen Fehler: {message}",
+    nameTaken: "Dieser Name ist schon vergeben.",
   },
   common: {
     cancel: "Abbrechen",
@@ -156,7 +163,6 @@ export default {
     username: "Benutzername",
     password: "Passwort",
     passwordHint: "Mindestens 10 Zeichen.",
-    nothingFound: "Nichts gefunden.",
     nobody: "Niemand",
     copyAddress: "Adresse kopieren",
     copyCommand: "Befehl kopieren",
@@ -170,6 +176,11 @@ export default {
     noDevice: "Kein Gerät",
     ownerless: "Ohne Besitzer",
     justNow: "gerade eben",
+    noneYet: "Noch keine.",
+    nothingFor: "Nichts passt zu „{search}“",
+    clearSearch: "Suche leeren",
+    notSet: "Nicht festgelegt",
+    unknown: "unbekannt",
   },
   setup: {
     title: "Einrichten",
@@ -199,7 +210,7 @@ export default {
     connect: "Verbinden",
   },
   config: {
-    changes: "{n, number} Änderungen",
+    changes: "{n, plural, one {# Änderung} other {# Änderungen}}",
     invalid: "Die Änderung ist ungültig.",
     moreErrors: "Und {n, plural, one {# weiterer} other {# weitere}} Fehler.",
     savedRestart: "Gespeichert. Starte Headscale jetzt neu, damit es gilt.",
@@ -211,7 +222,6 @@ export default {
       "Headscale prüft die Datei und startet damit neu. Die bisherige bleibt im Verlauf.",
     previewText:
       "Headscale prüft die Datei und startet neu. Klappt das nicht, kommt der alte Stand von selbst zurück.",
-    restarting: "Headscale startet neu",
     rolledBack: "Nicht übernommen, der alte Stand läuft wieder",
     down: "Headscale läuft gerade nicht",
     rolledBackText:
@@ -223,7 +233,6 @@ export default {
     understood: "Verstanden",
     removeSignIn: "Anmeldung entfernen",
     openChanges: "Offene Änderungen",
-    fewSeconds: "Das dauert einige Sekunden.",
     restartHint:
       "Headscale startet dafür kurz neu. Deine Geräte bleiben verbunden.",
     restartManual: "Danach musst du Headscale selbst neu starten.",
@@ -262,6 +271,12 @@ export default {
       "Neue Versionen starten oft erst wieder, wenn die config.yaml umgestellt ist.",
     moveUp: "{name} nach oben",
     moveDown: "{name} nach unten",
+    progress: {
+      check: "Die neuen Einstellungen werden geprüft.",
+      restart: "Headscale startet neu.",
+      wait: "Warte auf Headscale, höchstens noch {left, plural, one {# Sekunde} other {# Sekunden}}.",
+      undo: "Damit läuft Headscale nicht, der alte Stand kommt zurück.",
+    },
   },
   device: {
     online: "Online",
@@ -373,6 +388,15 @@ export default {
       subnet: "Gibt ein Netz frei",
       waiting: "Freigabe noch offen",
     },
+    gone: "Dieses Gerät gibt es nicht mehr. Vielleicht hat es jemand entfernt.",
+    noAddress: "Keine Adresse",
+    good: {
+      offline: "Alle Geräte sind online",
+      expired: "Alle Geräte sind angemeldet",
+      pending: "Kein Gerät wartet auf Freigabe",
+      update: "Alle Geräte sind auf dem neuesten Stand",
+      waiting: "Keine Freigabe ist offen",
+    },
   },
   groups: {
     ownersToo: "Vergeben dürfen ihn auch: {names}.",
@@ -474,6 +498,8 @@ export default {
     viaBad:
       "Das geht nur für das Internet und freigegebene Netze, nicht für „{target}“.",
     onlyVia: ", über {tags}",
+    portsBad:
+      "Gib Ports als Zahl oder Bereich an, zum Beispiel 8080 oder 9000-9010.",
   },
   policyText: {
     sampleComment: 'Personen stehen mit @ am Ende, zum Beispiel "mira@"',
@@ -581,11 +607,12 @@ export default {
       jwks: "Schlüssel (JWKS)",
       endSession: "Abmeldung (end session)",
     },
+    loading: "Lade Konten",
   },
   keys: {
     noOne: "niemanden",
     createdOn: "erstellt am {date}",
-    days: "{n, number} Tage",
+    days: "{n, plural, one {# Tag} other {# Tage}}",
     manyDevices: "Für mehrere Geräte",
     ephemeral: "Kurzlebige Geräte",
     scopes: {
@@ -678,13 +705,15 @@ export default {
     custom: "Anderer Zeitraum",
     customDays: "Tage",
     customHelp: "In Tagen, von 1 bis {max, number}.",
+    noMatch: "Kein Schlüssel passt zu dieser Auswahl.",
+    loading: "Lade Schlüssel",
   },
   system: {
     restart: "Neu starten",
     restarted: "Headscale ist neu gestartet.",
     checking: "Prüfe Headscale",
     running: "Headscale {version} läuft",
-    down: "Headscale antwortet nicht",
+    down: "{answered, select, true {Headscale meldet einen Fehler} other {Headscale antwortet nicht}}",
     health:
       "{url}, Datenbank {ok, select, true {in Ordnung} other {nicht erreichbar}}",
     reason: "Daran scheitert der Start",
@@ -712,20 +741,23 @@ export default {
     themeDark: "Dunkel",
     signOut: "Abmelden",
     toSystem: "Zum System",
-    offline: "Keine Verbindung zu Headscale",
+    offline:
+      "{answered, select, true {Headscale meldet einen Fehler} other {Keine Verbindung zu Headscale}}",
     restarted: "Ist neu gestartet",
     restartNeeded: "Headscale muss neu gestartet werden",
     restartNeededText:
       "Deine Änderungen sind gespeichert, gelten aber erst nach einem Neustart.",
     description: "Oberfläche für Headscale",
+    disconnected: "Keine Verbindung zu dieser Oberfläche",
+    signedOut: "Du bist nicht mehr angemeldet",
+    openIssues:
+      "{n, plural, one {# offene Entscheidung} other {# offene Entscheidungen}}",
     notFound: "Diese Seite gibt es nicht",
     notFoundText:
       "Vielleicht ist die Adresse falsch geschrieben oder der Link veraltet.",
     crashed: "Das hat nicht geklappt",
     crashedText:
       "Die Seite ließ sich nicht anzeigen. Versuche es noch einmal. Bleibt der Fehler, hilft ein Blick ins Protokoll der Oberfläche.",
-    errorCode: "Dort steht er unter {code}.",
-    retry: "Noch einmal versuchen",
     toHome: "Zur Startseite",
   },
   nav: {
@@ -785,9 +817,9 @@ export default {
     addName: "Name hinzufügen",
     unnamed: "Ohne Namen",
     badNames30:
-      "Mit den rot markierten Namen startet Headscale nicht. Ändere oder entferne sie.",
+      "Mit den fehlerhaften Namen in der Liste startet Headscale nicht. Ändere oder entferne sie.",
     badNames29:
-      "Die rot markierten Namen kommen bei deinen Geräten nicht an. Ab Version 0.30 startet Headscale damit nicht mehr.",
+      "Die fehlerhaften Namen in der Liste kommen bei deinen Geräten nicht an. Ab Version 0.30 startet Headscale damit nicht mehr.",
     unknownFields:
       "In der Datei stehen Angaben, mit denen Headscale nicht startet: {fields}.",
     removeFields: "Angaben entfernen",
@@ -873,6 +905,10 @@ export default {
       "Meldest du dich über einen Identity Provider an, bleibt das leer. Das Gerät erscheint dann von selbst.",
     choosePerson: "Person auswählen",
     stepWhatSelf: "Was für ein Gerät ist es?",
+    waitingLong:
+      "Noch nichts angekommen. Prüfe auf dem Gerät, ob der Befehl ohne Fehler durchgelaufen ist und ob es {url} erreicht.",
+    noUrl:
+      "Die öffentliche Adresse von Headscale ist gerade unbekannt. Ohne sie gibt es keinen vollständigen Befehl.",
   },
   attention: {
     wantsIn: "<name></name> möchte ins Netz",
@@ -899,7 +935,7 @@ export default {
     loading: "Lade Personen",
     empty: "Noch keine Personen",
     emptyText:
-      "Lege dich selbst als erste Person an. Danach kannst du deine Geräte hinzufügen.",
+      "Lege dich selbst als erste Person an, danach kannst du deine Geräte hinzufügen.",
     viaProvider: "über den Identity Provider",
     inGroups: "in {groups}",
     manual: "Von Hand angelegt",
@@ -923,6 +959,15 @@ export default {
     groupsOf: "Gruppen von {name}",
     newGroup: "Neue Gruppe, zum Beispiel familie",
     lastSeen: "zuletzt online {when}",
+    unknownDevices: "Geräte unbekannt",
+    removing: "Entferne Gerät {at, number} von {n, number}: {name}",
+    removedPartly:
+      "{done, number} von {n, number} Geräten {done, plural, one {ist} other {sind}} entfernt. {names} {failed, plural, one {ist} other {sind}} noch da: {reason}",
+    removedOnlyDevices:
+      "Die Geräte sind entfernt, die Person aber noch nicht: {reason}",
+    addFirst: "Erste Person hinzufügen",
+    emptySso:
+      "Sobald sich jemand über deinen Identity Provider anmeldet, steht er hier. Du kannst Personen auch von Hand anlegen.",
   },
   access: {
     description: "Wer in deinem Netz was erreichen darf.",
@@ -1004,6 +1049,7 @@ export default {
     periodDays: "{n, plural, one {einmal am Tag} other {alle # Tage}}",
     periodHours: "{n, plural, one {jede Stunde} other {alle # Stunden}}",
     periodMinutes: "{n, plural, one {jede Minute} other {alle # Minuten}}",
+    none: "Noch darf sich niemand per SSH anmelden.",
   },
   tags: {
     new: "Neuer Tag",
@@ -1038,6 +1084,9 @@ export default {
     restoreFailed: "Der Stand ließ sich nicht wiederherstellen.",
     restoreText:
       "Die config.yaml bekommt den Inhalt von vor dieser Änderung. Auch alles, was du danach geändert hast, ist dann wieder weg. Headscale startet dafür neu.",
+    loading: "Lade Verlauf",
+    noActions: "Noch keine Aktionen",
+    noActionsText: "Hier steht künftig, wer was geändert hat.",
   },
   oidc: {
     text: "Alle melden sich mit ihrem vorhandenen Konto an und fügen ihre Geräte selbst hinzu.",
@@ -1073,6 +1122,9 @@ export default {
     accountsKey: "Konten und Passwörter. API-Schlüssel gilt bis {date}.",
     accountsText: "Konten, Passwörter und Verbindung zu Headscale",
     historyText: "Wer was geändert hat, und frühere Stände",
+    oidcText: "Alle melden sich mit einem vorhandenen Konto an",
+    relaysText: "Umwege für Geräte, die sich nicht direkt erreichen",
+    oidcOnPlain: "An",
   },
   optionGroups: {
     certificates: "Zertifikate",
@@ -1759,5 +1811,34 @@ export default {
     next: "Nächste Fundstelle",
     replaceWith: "Ersetzen durch",
     replaceAll: "Alle ersetzen",
+  },
+  failure: {
+    offline:
+      "Der Server dieser Oberfläche antwortet nicht. Prüfe deine Verbindung und versuche es noch einmal.",
+    session: "Deine Anmeldung ist abgelaufen. Melde dich neu an.",
+    retry: "Noch einmal versuchen",
+    id: "Fehler-ID {id}",
+    copyId: "Fehler-ID kopieren",
+    outdated: "Zuletzt geladen {when}. Aktualisieren klappt gerade nicht.",
+    undone: "Nicht gespeichert, der alte Stand ist zurück",
+    devices: "Die Geräte ließen sich nicht laden",
+    person: "Deine Angaben ließen sich nicht laden",
+    people: "Die Personen ließen sich nicht laden",
+    network: "Geräte und Personen ließen sich nicht laden",
+    rules: "Die Zugriffsregeln ließen sich nicht laden",
+    config: "Die config.yaml ließ sich nicht laden",
+    joinKeys: "Die Beitrittsschlüssel ließen sich nicht laden",
+    apiKeys: "Die API-Schlüssel ließen sich nicht laden",
+    oauth: "Die OAuth-Clients ließen sich nicht laden",
+    accounts: "Die Konten ließen sich nicht laden",
+    history: "Der Verlauf ließ sich nicht laden",
+    diff: "Die Änderungen ließen sich nicht laden",
+    sso: "Die Anmeldung über den Identity Provider ließ sich nicht laden",
+    status: "Der Zustand von Headscale ist unbekannt",
+    search: "Nicht alles ließ sich laden, hier fehlt etwas.",
+    setup: "Die Suche nach Headscale hat nicht geklappt",
+  },
+  network: {
+    loading: "Lade Geräte und Personen",
   },
 } as const;

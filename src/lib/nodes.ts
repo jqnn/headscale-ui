@@ -2,7 +2,8 @@ import type { I18n } from "~/i18n";
 import type { HsNode, HsUserRef } from "~/lib/headscale-types";
 import { isExitRoute, parsePrefix } from "~/lib/ip";
 
-export const personName = (user: HsUserRef) => user.displayName || user.name;
+export const personName = (user: HsUserRef) =>
+  user.displayName || user.name || `#${user.id}`;
 
 /**
  * With manually created people and an identity provider, two "mira" can easily
@@ -109,6 +110,26 @@ export function filterNodes(nodes: HsNode[], filter: NodeFilter): HsNode[] {
       (!status || HAS_STATUS[status](n)) &&
       (!routes || HAS_ROUTES[routes](n)),
   );
+}
+
+const GOOD = ["offline", "expired", "pending", "update", "waiting"] as const;
+
+/**
+ * Filters whose empty result is good news, for example that every device is
+ * online. null: with this filter, nothing found just means nothing found.
+ */
+export function goodNews(
+  filter: NodeFilter,
+  nodes: HsNode[],
+): (typeof GOOD)[number] | null {
+  const active = Object.values(filter).filter(Boolean);
+  if (active.length !== 1) return null;
+  const found =
+    GOOD.find((g) => g === (filter.status ?? filter.routes)) ?? null;
+  // Up to 0.29 nobody knows the versions, and then there is nothing to praise.
+  if (found === "update" && nodes.every((n) => n.clientVersion === null))
+    return null;
+  return found;
 }
 
 const addressBits = (node: HsNode) =>

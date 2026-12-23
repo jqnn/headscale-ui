@@ -14,10 +14,13 @@ import { Input } from "~/components/ui/input";
 import { Switch } from "~/components/ui/switch";
 import { HIDDEN } from "~/lib/config/document";
 import { ROLES } from "~/lib/roles";
+import { isWebAddress, problemWith } from "~/lib/validate";
 import { api, type RouterOutputs } from "~/trpc/react";
 import { CodeLine } from "../app/copy-button";
-import { FormDialog, FormRow } from "../app/form-dialog";
+import { FormDialog, FormRow, TextField } from "../app/form-dialog";
+import { Loaded } from "../app/loaded";
 import { Section } from "../app/page";
+import { Line } from "../app/skeletons";
 import { useDraft } from "../config/draft";
 import { MapInput } from "../config/list-input";
 import { RoleSelect } from "./role-select";
@@ -36,13 +39,34 @@ const ENDPOINTS = [
 /** Sign-in to this interface with the identity provider. */
 export function Sso() {
   const { t } = useI18n();
-  const sso = api.auth.sso.useQuery().data;
+  const query = api.auth.sso.useQuery();
+  if (query.data) return <SsoSection sso={query.data} />;
+  return (
+    <Section title={t("nav.oidc")}>
+      <Loaded
+        query={query}
+        loading={t("config.loading")}
+        failed={t("failure.sso")}
+        skeleton={
+          <p>
+            <Line className="w-72 max-w-full" />
+          </p>
+        }
+      >
+        {() => null}
+      </Loaded>
+    </Section>
+  );
+}
+
+function SsoSection({ sso }: { sso: SsoState }) {
+  const { t } = useI18n();
   const utils = api.useUtils();
   const save = api.auth.saveSso.useMutation({
+    meta: { undone: true },
     onSuccess: () => utils.auth.sso.invalidate(),
   });
   const [open, setOpen] = useState(false);
-  if (!sso) return <Section title={t("nav.oidc")} />;
   const { settings } = sso;
   return (
     <Section
@@ -57,8 +81,7 @@ export function Sso() {
       action={
         <Switch
           id="sso-on"
-          checked={sso.enabled}
-          disabled={save.isPending}
+          checked={save.isPending ? save.variables.enabled : sso.enabled}
           onCheckedChange={(on) =>
             on ? setOpen(true) : save.mutate({ ...settings, enabled: false })
           }
@@ -67,7 +90,7 @@ export function Sso() {
     >
       {sso.enabled && (
         <div className="flex flex-wrap items-center gap-4">
-          <p className="flex-1">
+          <p className="min-w-0 flex-1 basis-60 wrap-anywhere">
             {sso.ready
               ? settings.useHeadscale
                 ? t("accounts.ssoShared")
@@ -99,7 +122,10 @@ function SsoDialog({
   onClose: () => void;
   onSave: (next: Settings) => Promise<unknown>;
 }) {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
+  const address = (value: string) =>
+    problemWith(value.trim(), isWebAddress, "errors.httpUrl", i18n);
   const draft = useDraft();
   const initial = sso.settings;
   const available =
@@ -119,8 +145,10 @@ function SsoDialog({
       submit={sso.enabled ? t("common.save") : t("accounts.enable")}
       className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
       disabled={
-        !form.useHeadscale &&
-        !(form.issuer && form.clientId && form.clientSecret)
+        (!form.useHeadscale &&
+          (!(form.issuer && form.clientId && form.clientSecret) ||
+            !!address(form.issuer))) ||
+        ENDPOINTS.some((name) => address(form.endpoints[name]))
       }
       onSubmit={() => onSave(form)}
     >
@@ -135,15 +163,15 @@ function SsoDialog({
       />
       {!form.useHeadscale && (
         <>
-          <FormRow label={t("accounts.issuer")} htmlFor="sso-issuer">
-            <Input
-              id="sso-issuer"
-              type="url"
-              placeholder="https://login.example.com"
-              value={form.issuer}
-              onChange={(e) => set({ issuer: e.target.value })}
-            />
-          </FormRow>
+          <TextField
+            id="sso-issuer"
+            label={t("accounts.issuer")}
+            problem={address(form.issuer)}
+            type="url"
+            placeholder="https://login.example.com"
+            value={form.issuer}
+            onValue={(issuer) => set({ issuer })}
+          />
           <FormRow label={t("accounts.clientId")} htmlFor="sso-client">
             <Input
               id="sso-client"
@@ -254,22 +282,17 @@ function SsoDialog({
               {t("accounts.endpointsHelp")}
             </p>
             {ENDPOINTS.map((name) => (
-              <FormRow
+              <TextField
                 key={name}
+                id={`sso-${name}`}
                 label={t(`accounts.endpoint.${name}`)}
-                htmlFor={`sso-${name}`}
-              >
-                <Input
-                  id={`sso-${name}`}
-                  type="url"
-                  value={form.endpoints[name]}
-                  onChange={(e) =>
-                    set({
-                      endpoints: { ...form.endpoints, [name]: e.target.value },
-                    })
-                  }
-                />
-              </FormRow>
+                problem={address(form.endpoints[name])}
+                type="url"
+                value={form.endpoints[name]}
+                onValue={(value) =>
+                  set({ endpoints: { ...form.endpoints, [name]: value } })
+                }
+              />
             ))}
           </fieldset>
         </CollapsibleContent>

@@ -1,4 +1,9 @@
-import { ChevronLeft } from "lucide-react";
+import {
+  ChevronLeft,
+  CircleAlert,
+  CircleCheck,
+  TriangleAlert,
+} from "lucide-react";
 import Link from "next/link";
 
 import { useI18n, type MessageKey } from "~/i18n";
@@ -40,6 +45,7 @@ export function PageHeader({
       {back && (
         <Link
           href={back.href}
+          prefetch
           className="text-muted-foreground hover:text-foreground mb-3 -ml-1 inline-flex items-center gap-1 rounded-md text-sm font-medium"
         >
           <ChevronLeft className="size-4" />
@@ -48,7 +54,7 @@ export function PageHeader({
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <h1 className="text-[1.75rem] leading-tight font-semibold tracking-[-0.02em]">
+          <h1 className="text-[1.75rem] leading-tight font-semibold tracking-[-0.02em] wrap-anywhere">
             {title}
           </h1>
           {description && (
@@ -106,15 +112,26 @@ export function Empty({
   title,
   children,
   action,
+  done,
 }: {
   title: string;
   children?: React.ReactNode;
   action?: React.ReactNode;
+  /** Empty because everything is taken care of, which is good news. */
+  done?: boolean;
 }) {
   return (
     <div className="bg-muted flex flex-col items-start gap-3 rounded-xl px-6 py-7">
-      <div>
-        <p className="font-semibold">{title}</p>
+      <div className="max-w-full">
+        <p className="flex items-start gap-2 font-semibold wrap-anywhere">
+          {done && (
+            <CircleCheck
+              aria-hidden
+              className="text-success mt-0.5 size-[1.125rem] shrink-0"
+            />
+          )}
+          <span className="min-w-0">{title}</span>
+        </p>
         {children && (
           <p className="text-muted-foreground max-w-[60ch]">{children}</p>
         )}
@@ -143,7 +160,22 @@ export function Notice({
         tone === "error" && "bg-destructive/10",
       )}
     >
-      <div className="min-w-0 flex-1 basis-64">{children}</div>
+      <div className="flex min-w-0 flex-1 basis-64 items-start gap-3">
+        {/* Color alone says nothing to those who cannot tell it apart. */}
+        {tone === "error" && (
+          <CircleAlert
+            aria-hidden
+            className="text-destructive mt-0.5 size-5 shrink-0"
+          />
+        )}
+        {tone === "warning" && (
+          <TriangleAlert
+            aria-hidden
+            className="text-warning mt-0.5 size-5 shrink-0"
+          />
+        )}
+        <div className="min-w-0 flex-1 wrap-anywhere">{children}</div>
+      </div>
       {action}
     </div>
   );

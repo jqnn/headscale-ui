@@ -7,6 +7,8 @@ import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { parseDocument } from "yaml";
 
 import type { I18n } from "~/i18n";
+import { finished, working } from "./progress";
+import { Explained } from "~/server/explained";
 import { getI18n } from "~/i18n/server";
 import { writeSummary } from "~/lib/audit-text";
 import { atLeast, type Generation } from "~/lib/headscale-types";
@@ -309,7 +311,7 @@ export type ApplyResult =
 let queue: Promise<unknown> = Promise.resolve();
 /** Never two changes at the same time: both would write the same file. */
 function exclusive<T>(work: () => Promise<T>): Promise<T> {
-  const run = queue.then(work, work);
+  const run = queue.then(work, work).finally(finished);
   queue = run.catch(() => undefined);
   return run;
 }
@@ -350,6 +352,7 @@ export const apply = (
     );
     if (problems.length) return { outcome: "invalid", problems };
 
+    working("check");
     const verdict = await checkWithHeadscale(after, generation);
     if (verdict && !verdict.ok)
       return {
@@ -383,6 +386,7 @@ export const restoreRevision = (id: string, actor: string) =>
       await getI18n(),
     );
     if (problems.length) return { outcome: "invalid", problems };
+    working("check");
     const verdict = await checkWithHeadscale(target, generation);
     if (verdict && !verdict.ok)
       return {
@@ -533,7 +537,7 @@ async function swap(
 
   await writeConfig(before);
   const { t } = await getI18n();
-  const second = await restartAndWait({ lenient: true });
+  const second = await restartAndWait({ lenient: true, undo: true });
   return finish(
     second
       ? {
@@ -570,13 +574,15 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * only the sign of life counts: after a crash, the restart command often
  * reports an error even though the service then comes back.
  */
-export async function restartAndWait({ lenient = false } = {}): Promise<
-  string | null
-> {
+export async function restartAndWait({
+  lenient = false,
+  undo = false,
+} = {}): Promise<string | null> {
   const { t } = await getI18n();
   const control = controller();
   const timeoutMs = control.patienceMs;
   let failure: string | null = null;
+  working("restart", { undo });
   try {
     await control.restart();
   } catch (error) {
@@ -586,6 +592,7 @@ export async function restartAndWait({ lenient = false } = {}): Promise<
   const connection = await getConnection();
   if (!connection) return failure;
 
+  working("wait", { limitMs: timeoutMs, undo });
   const deadline = Date.now() + timeoutMs;
   let healthy = 0;
   // The old process may still respond briefly, so only a series of good
@@ -687,13 +694,13 @@ export const saveRecords = (records: DnsRecord[], actor: string) =>
     );
     const state = await readRecords(values);
     if (state.store !== "file" || !state.writable)
-      throw new Error(i18n.t("errors.recordsNotWritable"));
+      throw new Explained(i18n.t("errors.recordsNotWritable"));
     // What is already there may stay. Otherwise, with several unusable records,
     // none could be removed individually.
     const problem = newRecords(state.records, records)
       .map((record) => checkRecord(record, i18n))
       .find(Boolean);
-    if (problem) throw new Error(problem);
+    if (problem) throw new Explained(problem);
     await writeFile(
       recordsFile(state.path),
       JSON.stringify(records, null, 2) + "\n",
@@ -705,7 +712,7 @@ export const saveRecords = (records: DnsRecord[], actor: string) =>
 export async function prepareRecordsFile(): Promise<Changes> {
   // Only whoever mounted this file knows where Headscale sees it.
   if (env.HEADSCALE_DNS_RECORDS_PATH)
-    throw new Error((await getI18n()).t("errors.recordsPathByHand"));
+    throw new Explained((await getI18n()).t("errors.recordsPathByHand"));
   const generation = await currentGeneration();
   const values = readValues(await readConfig(), generation);
   const current = values["dns.extra_records"]?.value;
@@ -718,7 +725,9 @@ export async function prepareRecordsFile(): Promise<Changes> {
     );
   } catch {
     const { t } = await getI18n();
-    throw new Error(t("errors.recordsNotCreatable", { path: localPath(path) }));
+    throw new Explained(
+      t("errors.recordsNotCreatable", { path: localPath(path) }),
+    );
   }
   return { "dns.extra_records": null, "dns.extra_records_path": path };
 }

@@ -1,6 +1,5 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -17,10 +16,13 @@ import {
 import { labelOf } from "~/lib/config/text";
 import type { Changes, ConfigProblem } from "~/lib/config/document";
 
+import { markShown } from "~/lib/failure";
 import { api, type RouterOutputs } from "~/trpc/react";
+import { FormError } from "../app/form-dialog";
 import { Notice } from "../app/page";
 import { Diff } from "./diff";
 import { useDraft } from "./draft";
+import { RestartProgress } from "./restart-progress";
 
 type Edit =
   { kind: "changes"; changes: Changes } | { kind: "text"; text: string };
@@ -91,6 +93,7 @@ export function useApply(options: {
     view: async (target: Edit) => {
       const preview = await show(target);
       if (!preview) return;
+      applying.reset();
       setShown(preview);
       setEdit(target);
     },
@@ -126,7 +129,9 @@ export function useApply(options: {
                 {risk}
               </Notice>
             ))}
+            {applying.error && <FormError error={applying.error} />}
             {shown && <Diff patch={shown.diff} />}
+            {applying.isPending && state?.canRestart && <RestartProgress />}
             <DialogFooter>
               <Button
                 variant="outline"
@@ -136,13 +141,10 @@ export function useApply(options: {
                 {t("common.back")}
               </Button>
               <Button
-                disabled={applying.isPending}
-                onClick={() => edit && run(edit).catch(() => undefined)}
+                busy={applying.isPending}
+                onClick={() => edit && run(edit).catch(markShown)}
               >
-                {applying.isPending && <Loader2 className="animate-spin" />}
-                {applying.isPending
-                  ? t("config.restarting")
-                  : t("common.apply")}
+                {t("common.apply")}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -190,6 +192,8 @@ export function DraftBar() {
   const { t, listing } = i18n;
   const draft = useDraft();
   const keys = Object.keys(draft.changes);
+  /** Which of the two buttons is waiting for the preview. */
+  const [viewing, setViewing] = useState(false);
   const { apply, view, busy, loading, dialogs } = useApply({
     onDone: draft.discard,
     onProblems: (problems) =>
@@ -223,16 +227,16 @@ export function DraftBar() {
         >
           <div className="dark:bg-popover dark:ring-border flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl bg-[#1d1a24] p-3 pl-5 text-white shadow-lg dark:ring-1">
             <div className="min-w-0 flex-1 basis-56">
-              <p className="font-semibold">
-                {busy ? t("config.restarting") : title}
-              </p>
-              <p className="text-sm text-[#c3bfcc]">
-                {busy
-                  ? t("config.fewSeconds")
-                  : draft.state?.canRestart
+              <p className="font-semibold wrap-anywhere">{title}</p>
+              {busy && draft.state?.canRestart ? (
+                <RestartProgress />
+              ) : (
+                <p className="text-sm text-[#c3bfcc]">
+                  {draft.state?.canRestart
                     ? t("config.restartHint")
                     : t("config.restartManual")}
-              </p>
+                </p>
+              )}
             </div>
             <div className="flex gap-2">
               <Button
@@ -245,18 +249,25 @@ export function DraftBar() {
               </Button>
               <Button
                 variant="ghost"
+                busy={loading && viewing}
                 disabled={busy || loading}
                 className="text-[#dedae5] hover:bg-white/10 hover:text-white"
-                onClick={() => view(edit).catch(() => undefined)}
+                onClick={() => {
+                  setViewing(true);
+                  view(edit).catch(() => undefined);
+                }}
               >
                 {t("common.view")}
               </Button>
               <Button
-                disabled={busy || loading}
+                busy={busy || (loading && !viewing)}
+                disabled={loading}
                 className="bg-white text-[#1d1a24] hover:bg-white/90"
-                onClick={() => apply(edit).catch(() => undefined)}
+                onClick={() => {
+                  setViewing(false);
+                  apply(edit).catch(() => undefined);
+                }}
               >
-                {(busy || loading) && <Loader2 className="animate-spin" />}
                 {t("common.apply")}
               </Button>
             </div>

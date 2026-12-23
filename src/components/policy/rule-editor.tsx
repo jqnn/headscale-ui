@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronsUpDown, Plus, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronsUpDown, Plus, X } from "lucide-react";
 import { useState } from "react";
 
 import { useI18n } from "~/i18n";
@@ -19,20 +19,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
+import { useFieldError } from "~/hooks/use-field-error";
 import { atLeast } from "~/lib/headscale-types";
 import { protoName, SERVICES } from "~/lib/policy/describe";
 import {
   defineTags,
   hasPorts,
-  removeAt,
   updateRule,
   type Destination,
   type Rule,
 } from "~/lib/policy/model";
 import { allowsVia } from "~/lib/policy/upgrade";
 import { api } from "~/trpc/react";
+import { FieldError } from "../app/failure";
 import { FormDialog, FormRow } from "../app/form-dialog";
 import { Effect } from "./effect";
+import { RemoveRule } from "./remove-rule";
 import { SelectorIcon, SelectorPicker, useSelectorText } from "./selector";
 import { SelectorList } from "./selector-list";
 import { TagPicker } from "./tag-picker";
@@ -164,14 +166,9 @@ export function RuleEditor({
           {generation && atLeast(generation, "0.29") && (
             <FormRow
               label={t("rules.via")}
-              help={
-                badVia ? (
-                  <span className="text-destructive">
-                    {t("rules.viaBad", { target: words(badVia.target) })}
-                  </span>
-                ) : (
-                  t("rules.viaHelp")
-                )
+              help={t("rules.viaHelp")}
+              error={
+                badVia && t("rules.viaBad", { target: words(badVia.target) })
               }
             >
               <TagPicker value={via} onChange={setVia} />
@@ -181,20 +178,11 @@ export function RuleEditor({
       </Collapsible>
       {valid && next !== text && <Effect next={next} />}
       {rule && (
-        <Button
-          type="button"
-          variant="ghost"
-          className="text-destructive hover:text-destructive -ml-3.5"
-          onClick={async () => {
-            await commit(
-              removeAt(text, [rule.kind, rule.index]),
-              t("rules.removed"),
-            ).then(onClose, () => undefined);
-          }}
-        >
-          <Trash2 />
-          {t("rules.remove")}
-        </Button>
+        <RemoveRule
+          path={[rule.kind, rule.index]}
+          message={t("rules.removed")}
+          onRemoved={onClose}
+        />
       )}
     </FormDialog>
   );
@@ -223,6 +211,11 @@ function DestinationRow({
   const known =
     row.ports === "*" || SERVICES.some((s) => s.ports === row.ports);
   const [custom, setCustom] = useState(!known);
+  const { error, on } = useFieldError(
+    ports && custom && row.ports.trim() && !PORTS.test(row.ports.trim())
+      ? t("rules.portsBad")
+      : null,
+  );
   return (
     <li className="flex flex-wrap items-center gap-2">
       <SelectorPicker
@@ -276,7 +269,8 @@ function DestinationRow({
           placeholder="8080, 9000-9010"
           className="w-40"
           value={row.ports}
-          aria-invalid={row.ports !== "" && !PORTS.test(row.ports.trim())}
+          aria-invalid={error !== null}
+          {...on}
           onChange={(e) => onChange({ ports: e.target.value })}
         />
       )}
@@ -291,6 +285,7 @@ function DestinationRow({
           <X />
         </Button>
       )}
+      {error && <FieldError className="basis-full">{error}</FieldError>}
     </li>
   );
 }
