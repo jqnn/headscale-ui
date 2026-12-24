@@ -8,7 +8,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 FROM base AS build
 COPY --from=oven/bun:1 /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /app
-COPY package.json bun.lock ./
+COPY package.json bun.lock prisma.config.js ./
 COPY prisma ./prisma
 RUN bun install --frozen-lockfile
 COPY . .
@@ -16,7 +16,7 @@ COPY . .
 RUN BASE_PATH=/__hsui_base__ STANDALONE=1 SKIP_ENV_VALIDATION=1 bun run build \
   && mv .next/standalone /package \
   && mv .next/static /package/.next/static \
-  && cp -r LICENSE server prisma /package/ \
+  && cp -r LICENSE server prisma prisma.config.js /package/ \
   && cd /package \
   && node server/base-path.mjs
 # Only the database tool, without the other dependencies. The "overrides" apply
