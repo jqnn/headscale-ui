@@ -464,6 +464,19 @@ export default {
     addTarget: "Weiteres Ziel",
     removed: "Regel entfernt.",
     remove: "Regel entfernen",
+    move: "Regel {n} verschieben",
+    moved: "Reihenfolge geändert.",
+    moveRole: "verschiebbar",
+    moveHelp:
+      "Mit der Leertaste nimmst du die Regel auf, mit den Pfeiltasten verschiebst du sie. Die Leertaste legt sie ab, Escape bricht ab.",
+    moveStart: "Regel an Position {n} von {total} aufgenommen.",
+    moveOver: "Position {n} von {total}.",
+    moveEnd: "Regel an Position {n} von {total} abgelegt.",
+    moveCancel: "Abgebrochen. Die Regel bleibt, wo sie war.",
+    order:
+      "Die Reihenfolge dient nur der Übersicht. Sie ändert nichts daran, was erlaubt ist.",
+    separate:
+      "Headscale führt zwei getrennte Listen, deshalb lässt sich eine Regel nur innerhalb ihrer eigenen verschieben.",
     chooseTarget: "Ziel auswählen",
     services: "Dienste",
     allServices: "Alle Dienste",
@@ -1023,6 +1036,8 @@ export default {
     anyUserRoot: "jeder Benutzer, auch root",
     anyUser: "jeder Benutzer außer root",
     text: "Mit Tailscale SSH meldest du dich ohne Passwort und ohne Schlüsseldateien an. Wer wohin darf, steht hier.",
+    order: "Passen mehrere Regeln auf eine Anmeldung, gilt die oberste.",
+    orderCheck: "Regeln mit Bestätigung im Browser haben dabei immer Vorrang.",
     allow: "SSH erlauben",
     sentence:
       "<src></src> {many, select, true {dürfen} other {darf}} sich auf <dst></dst> anmelden",

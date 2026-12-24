@@ -454,6 +454,19 @@ export default {
     addTarget: "Another destination",
     removed: "Rule removed.",
     remove: "Remove rule",
+    move: "Move rule {n}",
+    moved: "Order changed.",
+    moveRole: "movable",
+    moveHelp:
+      "Press space to pick up the rule and the arrow keys to move it. Space puts it down, Escape cancels.",
+    moveStart: "Picked up the rule at position {n} of {total}.",
+    moveOver: "Position {n} of {total}.",
+    moveEnd: "Put the rule down at position {n} of {total}.",
+    moveCancel: "Canceled. The rule stays where it was.",
+    order:
+      "The order is only for your overview. It does not change what is allowed.",
+    separate:
+      "Headscale keeps two separate lists, so a rule can only be moved within its own.",
     chooseTarget: "Choose a destination",
     services: "Services",
     allServices: "All services",
@@ -1000,6 +1013,9 @@ export default {
     anyUserRoot: "any user, including root",
     anyUser: "any user except root",
     text: "With Tailscale SSH you sign in without a password and without key files. Who may go where is listed here.",
+    order: "If several rules match a sign-in, the topmost one applies.",
+    orderCheck:
+      "Rules with confirmation in the browser always take precedence.",
     allow: "Allow SSH",
     sentence: "<src></src> may sign in to <dst></dst>",
     as: "As {users}{check, select, true {, with a new sign-in in the browser} other {}}",
