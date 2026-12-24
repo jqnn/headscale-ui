@@ -5,6 +5,7 @@ import { Fragment, useState } from "react";
 
 import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
+import { useParam } from "~/hooks/use-param";
 import { capital } from "~/lib/format";
 import { tagName } from "~/lib/nodes";
 import { portsText, protoName } from "~/lib/policy/describe";
@@ -56,11 +57,15 @@ export function Rules({
 }) {
   const { t } = useI18n();
   const { policy, text, commit } = usePolicy();
-  const [editing, setEditing] = useState<Rule | "new" | null>(null);
   const [template, setTemplate] = useState<(typeof TEMPLATES)[number] | null>(
     null,
   );
   const rules = listRules(policy);
+  // Links to a single rule open it.
+  const [linked, setLinked] = useParam("rule");
+  const [editing, setEditing] = useState<Rule | "new" | null>(
+    () => (editable && rules.find((r) => r.id === linked && r.simple)) || null,
+  );
   const open = policy.acls === undefined && policy.grants === undefined;
   const templated = template ? setAt(text, ["acls"], template.rules) : text;
 
@@ -127,7 +132,10 @@ export function Rules({
       {editing && (
         <RuleEditor
           rule={editing === "new" ? null : editing}
-          onClose={() => setEditing(null)}
+          onClose={() => {
+            setEditing(null);
+            setLinked(null);
+          }}
         />
       )}
       {template && (
@@ -177,7 +185,7 @@ export function Names({
   });
 }
 
-function Sentence({ rule }: { rule: Rule }) {
+export function Sentence({ rule }: { rule: Rule }) {
   const i18n = useI18n();
   const { t } = i18n;
   const words = useSelectorText("dst");

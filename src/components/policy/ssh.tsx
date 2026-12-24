@@ -15,7 +15,7 @@ import {
 } from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
 import { useFieldError } from "~/hooks/use-field-error";
-
+import { useParam } from "~/hooks/use-param";
 import { capital } from "~/lib/format";
 import { atLeast } from "~/lib/headscale-types";
 import { periodMinutes, validPeriod } from "~/lib/policy/period";
@@ -35,11 +35,14 @@ function usersText(users: string[], { t, listing }: I18n): string {
 }
 
 export function Ssh({ editable }: { editable: boolean }) {
-  const i18n = useI18n();
-  const { t } = i18n;
+  const { t } = useI18n();
   const { policy } = usePolicy();
   const rules = Array.isArray(policy.ssh) ? policy.ssh : [];
-  const [editing, setEditing] = useState<number | "new" | null>(null);
+  // Links to a single rule open it.
+  const [linked, setLinked] = useParam("rule");
+  const [editing, setEditing] = useState<number | "new" | null>(() =>
+    editable && linked && rules[Number(linked)] ? Number(linked) : null,
+  );
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -65,30 +68,7 @@ export function Ssh({ editable }: { editable: boolean }) {
                 className="enabled:hover:bg-muted -mx-3 flex w-[calc(100%+1.5rem)] items-start gap-3 rounded-lg px-3 py-3.5 text-left"
               >
                 <Terminal className="text-muted-foreground mt-0.5 size-5 shrink-0" />
-                <span className="min-w-0">
-                  <span className="block">
-                    {t.rich("ssh.sentence", {
-                      many: String(
-                        strings(rule.src).length > 1 ||
-                          /^(autogroup:|tag:)/.test(strings(rule.src)[0] ?? ""),
-                      ),
-                      src: () => (
-                        <Names selectors={strings(rule.src)} side="src" />
-                      ),
-                      dst: () => (
-                        <Names selectors={strings(rule.dst)} side="dst" />
-                      ),
-                    })}
-                  </span>
-                  <span className="text-muted-foreground block text-sm">
-                    {t("ssh.as", {
-                      users: usersText(strings(rule.users), i18n),
-                      check: String(rule.action === "check"),
-                    })}
-                    {rule.action === "check" &&
-                      `, ${periodText(rule.checkPeriod ?? "", i18n)}`}
-                  </span>
-                </span>
+                <SshSentence rule={rule} />
               </button>
             </li>
           ))}
@@ -106,10 +86,40 @@ export function Ssh({ editable }: { editable: boolean }) {
           rule={editing === "new" ? null : (rules[editing] ?? null)}
           index={editing === "new" ? null : editing}
           count={rules.length}
-          onClose={() => setEditing(null)}
+          onClose={() => {
+            setEditing(null);
+            setLinked(null);
+          }}
         />
       )}
     </>
+  );
+}
+
+export function SshSentence({ rule }: { rule: SshRule }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  return (
+    <span className="min-w-0">
+      <span className="block">
+        {t.rich("ssh.sentence", {
+          many: String(
+            strings(rule.src).length > 1 ||
+              /^(autogroup:|tag:)/.test(strings(rule.src)[0] ?? ""),
+          ),
+          src: () => <Names selectors={strings(rule.src)} side="src" />,
+          dst: () => <Names selectors={strings(rule.dst)} side="dst" />,
+        })}
+      </span>
+      <span className="text-muted-foreground block text-sm">
+        {t("ssh.as", {
+          users: usersText(strings(rule.users), i18n),
+          check: String(rule.action === "check"),
+        })}
+        {rule.action === "check" &&
+          `, ${periodText(rule.checkPeriod ?? "", i18n)}`}
+      </span>
+    </span>
   );
 }
 
