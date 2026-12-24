@@ -9,9 +9,6 @@ const config = {
   // In the Docker image this is a placeholder, see server/base-path.mjs.
   basePath: process.env.BASE_PATH,
   poweredByHeader: false,
-  // Prisma loads its database engine at runtime; Next does not find it on its
-  // own.
-  outputFileTracingIncludes: { "/*": ["./generated/prisma/**/*"] },
   // Only needed for next/image, which we do not use.
   outputFileTracingExcludes: {
     "next-server": ["./node_modules/sharp/**/*", "./node_modules/@img/**/*"],

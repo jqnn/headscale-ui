@@ -1,6 +1,6 @@
 import "server-only";
 
-import { Prisma, type Account } from "../../../generated/prisma";
+import { Prisma, type Account } from "../../../generated/prisma/client";
 
 import { isRole, type Role } from "~/lib/roles";
 import { audit } from "~/server/audit";

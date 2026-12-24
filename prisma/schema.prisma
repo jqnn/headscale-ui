@@ -1,12 +1,11 @@
 generator client {
-    provider      = "prisma-client-js"
-    output        = "../generated/prisma"
-    binaryTargets = ["native"]
+    provider = "prisma-client"
+    output   = "../generated/prisma"
+    runtime  = "nodejs"
 }
 
 datasource db {
     provider = "sqlite"
-    url      = env("DATABASE_URL")
 }
 
 /// Someone who may sign in to this interface (not a Headscale user).

@@ -7,7 +7,7 @@
   "scripts": {
     "build": "next build",
     "check": "eslint . && tsc --noEmit && bun test",
-    "db:generate": "prisma migrate dev",
+    "db:generate": "prisma migrate dev && prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:studio": "prisma studio",
     "dev": "next dev --turbo",
@@ -24,7 +24,8 @@
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
-    "@prisma/client": "^6.6.0",
+    "@prisma/adapter-libsql": "^7.10.1",
+    "@prisma/client": "^7.10.1",
     "@t3-oss/env-nextjs": "^0.13.11",
     "@tanstack/react-query": "^5.69.0",
     "@trpc/client": "^11.0.0",
@@ -67,7 +68,7 @@
     "postcss": "^8.5.3",
     "prettier": "^3.5.3",
     "prettier-plugin-tailwindcss": "^0.8.1",
-    "prisma": "^6.6.0",
+    "prisma": "^7.10.1",
     "tailwindcss": "^4.0.15",
     "typescript": "^5.8.2",
     "typescript-eslint": "^8.27.0"
@@ -75,6 +76,7 @@
   "overrides": {
     "deepmerge-ts": "^8.0.3",
     "effect": "^3.22.1",
+    "mysql2": "^3.25.0",
     "postcss": "^8.5.18"
   },
   "ct3aMetadata": {

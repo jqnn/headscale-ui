@@ -1,7 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import type { PrismaClient } from "../../../../generated/prisma";
+import type { PrismaClient } from "../../../../generated/prisma/client";
 import type { I18n, MessageKey } from "~/i18n";
 import { env } from "~/env";
 import type { HsUser } from "~/lib/headscale-types";
