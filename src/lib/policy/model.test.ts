@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 import {
   defineTags,
   listRules,
+  moveAt,
   parsePolicy,
   removeAt,
   setAt,
@@ -207,6 +208,83 @@ describe("changes to the text", () => {
     expect(removeAt(names, ["groups", "group:x", 2])).toBe(
       '{\n  "groups": { "group:x": ["a@", "b@"] },\n}',
     );
+  });
+});
+
+describe("moveAt", () => {
+  it("takes the comments of an entry along", () => {
+    const list = `{
+  "acls": [ // all rules
+    // one
+    {"a": 1}, // eins
+
+    /* two */
+    {"b": 2},
+    {"c": 3} // drei
+    // end
+  ],
+}`;
+    expect(moveAt(list, ["acls"], 0, 2)).toBe(`{
+  "acls": [ // all rules
+    /* two */
+    {"b": 2},
+
+    {"c": 3}, // drei
+    // one
+    {"a": 1} // eins
+    // end
+  ],
+}`);
+  });
+
+  it("keeps single-line lists on one line", () => {
+    expect(moveAt('{"a": [1, 2, 3]}', ["a"], 2, 0)).toBe('{"a": [3, 1, 2]}');
+    expect(moveAt('{"a": [ 1, /* x */ 2, ]}', ["a"], 1, 0)).toBe(
+      '{"a": [ /* x */ 2, 1, ]}',
+    );
+  });
+
+  it("does not let a line comment swallow the next entry", () => {
+    const next = moveAt('{"a": [1, 2, // zwei\n 3]}', ["a"], 1, 0);
+    expect(next).toBe('{"a": [2, // zwei\n 1,\n 3]}');
+    expect(moveAt('{"a": [\n1, // eins\n2]}', ["a"], 0, 1)).toBe(
+      '{"a": [\n2,\n1 // eins\n]}',
+    );
+  });
+
+  it("changes nothing without a valid place", () => {
+    for (const [from, to] of [
+      [0, 0],
+      [0, 1],
+      [-1, 0],
+      [3, 0],
+    ] as const)
+      expect(moveAt('{"a": [1]}', ["a"], from, to)).toBe('{"a": [1]}');
+    expect(moveAt("", ["a"], 0, 1)).toBe("");
+    expect(moveAt('{"a": {"b": 1, "c": 2}}', ["a"], 0, 1)).toBe(
+      '{"a": {"b": 1, "c": 2}}',
+    );
+  });
+
+  it("only changes the order, whatever is between the entries", () => {
+    const gaps = ["", " ", "\n  ", "\r\n", " // a, [b]\n", " /* c,\n\n d */ "];
+    // Always the same sequence, so that a failure can be repeated.
+    let seed = 1;
+    const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const gap = () => gaps[random(gaps.length)]! + gaps[random(gaps.length)]!;
+    const comments = (source: string) =>
+      (source.match(/\/\/ a, \[b\]|\/\* c,\n\n d \*\//g) ?? []).sort();
+    for (let round = 0; round < 3000; round++) {
+      const values = Array.from({ length: 2 + random(4) }, (_, i) => `// ${i}`);
+      const body = values.map((v) => gap() + JSON.stringify(v) + gap());
+      const source = `{"a": [${body.join(",")}${random(2) ? `,${gap()}` : ""}]}`;
+      const [from, to] = [random(values.length), random(values.length)];
+      const expected = [...values];
+      expected.splice(to, 0, ...expected.splice(from, 1));
+      const next = moveAt(source, ["a"], from, to);
+      expect(parsePolicy(next)).toEqual({ policy: { a: expected } });
+      expect(comments(next)).toEqual(comments(source));
+    }
   });
 });
 

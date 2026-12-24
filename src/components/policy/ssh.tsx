@@ -25,6 +25,7 @@ import { CodeLine } from "../app/copy-button";
 import { FormDialog, FormRow } from "../app/form-dialog";
 import { ListInput } from "../config/list-input";
 import { RemoveRule } from "./remove-rule";
+import { RuleList } from "./rule-list";
 import { Names } from "./rules";
 import { SelectorList } from "./selector-list";
 import { usePolicy } from "./use-policy";
@@ -36,7 +37,8 @@ function usersText(users: string[], { t, listing }: I18n): string {
 
 export function Ssh({ editable }: { editable: boolean }) {
   const { t } = useI18n();
-  const { policy } = usePolicy();
+  const { policy, text } = usePolicy();
+  const generation = api.status.get.useQuery().data?.generation;
   const rules = Array.isArray(policy.ssh) ? policy.ssh : [];
   // Links to a single rule open it.
   const [linked, setLinked] = useParam("rule");
@@ -58,21 +60,23 @@ export function Ssh({ editable }: { editable: boolean }) {
         <p className="text-muted-foreground mt-5">{t("ssh.none")}</p>
       )}
       {rules.length > 0 && (
-        <ul className="mt-5 divide-y border-y">
-          {rules.map((rule, index) => (
-            <li key={index}>
-              <button
-                type="button"
-                disabled={!editable}
-                onClick={() => setEditing(index)}
-                className="enabled:hover:bg-muted -mx-3 flex w-[calc(100%+1.5rem)] items-start gap-3 rounded-lg px-3 py-3.5 text-left"
-              >
-                <Terminal className="text-muted-foreground mt-0.5 size-5 shrink-0" />
-                <SshSentence rule={rule} />
-              </button>
-            </li>
-          ))}
-        </ul>
+        <RuleList
+          kind="ssh"
+          text={text}
+          rules={rules}
+          editable={editable}
+          onOpen={(_, index) => setEditing(index)}
+        >
+          {(rule) => <SshSentence rule={rule} />}
+        </RuleList>
+      )}
+      {rules.length > 1 && (
+        <p className="text-muted-foreground mt-3 max-w-[60ch] text-sm">
+          {t("ssh.order")}
+          {generation &&
+            atLeast(generation, "0.29") &&
+            ` ${t("ssh.orderCheck")}`}
+        </p>
       )}
       <div className="mt-8 space-y-2">
         <p className="text-muted-foreground">{t("ssh.enable")}</p>
@@ -99,25 +103,30 @@ export function Ssh({ editable }: { editable: boolean }) {
 export function SshSentence({ rule }: { rule: SshRule }) {
   const i18n = useI18n();
   const { t } = i18n;
+  const src = strings(rule.src);
   return (
-    <span className="min-w-0">
-      <span className="block">
-        {t.rich("ssh.sentence", {
-          many: String(
-            strings(rule.src).length > 1 ||
-              /^(autogroup:|tag:)/.test(strings(rule.src)[0] ?? ""),
-          ),
-          src: () => <Names selectors={strings(rule.src)} side="src" />,
-          dst: () => <Names selectors={strings(rule.dst)} side="dst" />,
-        })}
+    <span className="flex items-start gap-3">
+      <span className="grid size-6 shrink-0 place-items-center">
+        <Terminal className="text-muted-foreground size-5" />
       </span>
-      <span className="text-muted-foreground block text-sm">
-        {t("ssh.as", {
-          users: usersText(strings(rule.users), i18n),
-          check: String(rule.action === "check"),
-        })}
-        {rule.action === "check" &&
-          `, ${periodText(rule.checkPeriod ?? "", i18n)}`}
+      <span className="min-w-0">
+        <span className="block">
+          {t.rich("ssh.sentence", {
+            many: String(
+              src.length > 1 || /^(autogroup:|tag:)/.test(src[0] ?? ""),
+            ),
+            src: () => <Names selectors={src} side="src" />,
+            dst: () => <Names selectors={strings(rule.dst)} side="dst" />,
+          })}
+        </span>
+        <span className="text-muted-foreground block text-sm">
+          {t("ssh.as", {
+            users: usersText(strings(rule.users), i18n),
+            check: String(rule.action === "check"),
+          })}
+          {rule.action === "check" &&
+            `, ${periodText(rule.checkPeriod ?? "", i18n)}`}
+        </span>
       </span>
     </span>
   );

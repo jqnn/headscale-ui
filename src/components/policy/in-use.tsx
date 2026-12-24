@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  Braces,
-  ChevronRight,
-  Network,
-  Tag,
-  Terminal,
-  Users,
-} from "lucide-react";
+import { Braces, ChevronRight, Network, Tag, Users } from "lucide-react";
 import Link from "next/link";
 
 import { useI18n } from "~/i18n";
@@ -81,12 +74,7 @@ export function InUse({
         if (!rule) return null;
         return (
           <RowLink href={`/access?view=ssh&rule=${use.index}`}>
-            <span className="flex items-start gap-3">
-              <IconBox>
-                <Terminal className={ICON} />
-              </IconBox>
-              <SshSentence rule={rule} />
-            </span>
+            <SshSentence rule={rule} />
           </RowLink>
         );
       }

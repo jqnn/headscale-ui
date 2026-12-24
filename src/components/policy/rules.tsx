@@ -13,6 +13,7 @@ import { listRules, setAt, type Rule } from "~/lib/policy/model";
 import { FormDialog } from "../app/form-dialog";
 import { Effect } from "./effect";
 import { RuleEditor } from "./rule-editor";
+import { RuleList } from "./rule-list";
 import { SelectorIcon, useSelectorText } from "./selector";
 import { usePolicy } from "./use-policy";
 
@@ -87,21 +88,28 @@ export function Rules({
         )}
       </div>
 
-      {rules.length > 0 && (
-        <ul className="mt-5 divide-y border-y">
-          {rules.map((rule) => (
-            <li key={rule.id}>
-              <button
-                type="button"
-                disabled={!editable}
-                onClick={() => (rule.simple ? setEditing(rule) : onText())}
-                className="enabled:hover:bg-muted -mx-3 block w-[calc(100%+1.5rem)] rounded-lg px-3 py-3.5 text-left"
-              >
-                <Sentence rule={rule} />
-              </button>
-            </li>
-          ))}
-        </ul>
+      {(["acls", "grants"] as const).map((kind) => {
+        const own = rules.filter((rule) => rule.kind === kind);
+        return (
+          own.length > 0 && (
+            <RuleList
+              key={kind}
+              kind={kind}
+              text={text}
+              rules={own}
+              editable={editable}
+              onOpen={(rule) => (rule.simple ? setEditing(rule) : onText())}
+            >
+              {(rule) => <Sentence rule={rule} />}
+            </RuleList>
+          )
+        );
+      })}
+      {editable && rules.length > 1 && (
+        <p className="text-muted-foreground mt-3 max-w-[60ch] text-sm">
+          {t("rules.order")}
+          {rules[0]!.kind !== rules.at(-1)!.kind && ` ${t("rules.separate")}`}
+        </p>
       )}
 
       {editable && rules.length === 0 && (
