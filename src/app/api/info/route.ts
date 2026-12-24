@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 import { env } from "~/env";
 import { headscale } from "~/server/headscale";
-import app from "../../../../package.json";
+import { uiVersion } from "~/server/version";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
     .catch(() => ({ reachable: false, version: null, healthy: false }));
   return Response.json({
     status: server.healthy ? "ok" : "degraded",
-    version: process.env.HSUI_VERSION?.replace(/^v/, "") || app.version,
+    version: uiVersion(),
     headscale: server,
     runtime: { node: process.versions.node, platform: process.platform },
   });
