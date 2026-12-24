@@ -86,15 +86,22 @@ function wrapServer() {
     next(req, res);
   };
 
-  // @ts-expect-error: Next only calls the form with one argument.
-  http.createServer = (/** @type {http.RequestListener} */ listener) => {
+  // @ts-expect-error: Next only calls the form with two arguments.
+  http.createServer = (
+    /** @type {http.ServerOptions} */ options,
+    /** @type {http.RequestListener} */ listener,
+  ) => {
     http.createServer = createServer;
-    if (!TLS_CERT_FILE || !TLS_KEY_FILE) return createServer(wrap(listener));
+    if (!TLS_CERT_FILE || !TLS_KEY_FILE)
+      return createServer(options, wrap(listener));
     const read = () => ({
       cert: readFileSync(TLS_CERT_FILE),
       key: readFileSync(TLS_KEY_FILE),
     });
-    const server = https.createServer(read(), wrap(listener));
+    const server = https.createServer(
+      { ...options, ...read() },
+      wrap(listener),
+    );
     // Certificates expire and are replaced without anyone restarting.
     for (const file of [TLS_CERT_FILE, TLS_KEY_FILE])
       watchFile(file, { interval: 30_000, persistent: false }, () => {
