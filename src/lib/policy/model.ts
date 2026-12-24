@@ -388,13 +388,60 @@ export function defineTags(text: string, tags: string[]): string {
     .reduce((next, tag) => setAt(next, ["tagOwners", tag], []), text);
 }
 
-/** Does the entry occur outside its own definition? */
-export function isUsed(policy: Policy, name: string): boolean {
+/** A place in the rules that mentions a group, tag or named address. */
+export type Use =
+  | { kind: "rule"; id: string }
+  | { kind: "ssh"; index: number }
+  /** Automatic approval of a network. */
+  | { kind: "route"; key: string }
+  /** Automatic approval of exit nodes. */
+  | { kind: "exit" }
+  | { kind: "group" | "tag"; key: string }
+  /** Can only be edited in the text view. `key` is the section. */
+  | { kind: "text"; key: string };
+
+/** Where the entry occurs outside its own definition. */
+export function usesOf(policy: Policy, name: string): Use[] {
+  const mentions = (value: unknown) => {
+    const text = JSON.stringify(value) ?? "";
+    return text.includes(`"${name}"`) || text.includes(`"${name}:`);
+  };
+  /** Keys under which `section` mentions the entry. */
+  const keys = (section: object | undefined) =>
+    Object.entries(section ?? {})
+      .filter(([, value]) => mentions(value))
+      .map(([key]) => key);
+
   const { groups, tagOwners, hosts: _, ...rest } = policy;
-  const lists = [
-    ...Object.entries(groups ?? {}),
-    ...Object.entries(tagOwners ?? {}),
-  ].filter(([key]) => key !== name);
-  const text = JSON.stringify([rest, lists.map(([, members]) => members)]);
-  return text.includes(`"${name}"`) || text.includes(`"${name}:`);
+  const uses = keys(rest).flatMap((section): Use[] => {
+    const value = rest[section];
+    if (section === "autoApprovers") {
+      const { routes, exitNode, ...others } = policy.autoApprovers!;
+      return [
+        ...keys(routes).map((key): Use => ({ kind: "route", key })),
+        ...(mentions(exitNode) ? [{ kind: "exit" } as const] : []),
+        ...(mentions(others) ? [{ kind: "text", key: section } as const] : []),
+      ];
+    }
+    if (Array.isArray(value)) {
+      if (section === "acls" || section === "grants")
+        return keys(value).map((i) => ({
+          kind: "rule",
+          id: `${section}/${i}`,
+        }));
+      if (section === "ssh")
+        return keys(value).map((i) => ({ kind: "ssh", index: Number(i) }));
+    }
+    return [{ kind: "text", key: section }];
+  });
+  const others = (section: object | undefined) =>
+    keys(section).filter((key) => key !== name);
+  return [
+    ...uses,
+    ...others(groups).map((key): Use => ({ kind: "group", key })),
+    ...others(tagOwners).map((key): Use => ({ kind: "tag", key })),
+  ];
 }
+
+export const isUsed = (policy: Policy, name: string) =>
+  usesOf(policy, name).length > 0;
