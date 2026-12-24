@@ -25,14 +25,15 @@ body:
     id: version
     attributes:
       label: headscale-ui version
-      placeholder: 0.3.0, or nightly with its date
+      description: Shown at the bottom of every page.
+      placeholder: 0.3.0, or nightly-1a2b3c4-20261224-16:00
     validations:
       required: true
   - type: input
     id: headscale
     attributes:
       label: Headscale version
-      description: Shown under Settings → System, or by `headscale version`.
+      description: Shown at the bottom of every page, or by `headscale version`.
       placeholder: 0.29.9
     validations:
       required: true

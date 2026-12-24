@@ -1,6 +1,7 @@
 import { basePath } from "~/lib/base-path";
 import { cn } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
+import { PublicFooter } from "./footer";
 import { Outlet } from "./outlet";
 
 /** Centered card for pages outside the navigation. */
@@ -15,6 +16,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
         <div className="bg-card rounded-2xl border p-6 sm:p-8">
           <Outlet>{children}</Outlet>
         </div>
+        <PublicFooter />
       </div>
     </main>
   );
