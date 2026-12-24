@@ -226,6 +226,80 @@ export function insertAt(text: string, path: JSONPath, value: unknown): string {
   );
 }
 
+/** Whitespace, comments and at most one comma: what is between two entries. */
+const GAP = /\/\/[^\n]*|\/\*[^]*?\*\/|,|\n|[^\S\n]+/g;
+
+/**
+ * Where the text between two entries is divided: a comment on the same line
+ * belongs to the entry before it, everything after that to the next one.
+ */
+function splitGap(gap: string, isLast: boolean) {
+  const tokens = [...gap.matchAll(GAP)];
+  const comma = tokens.findIndex(([token]) => token === ",");
+  const start = comma < 0 ? 0 : tokens[comma]!.index + 1;
+  const lineEnd = tokens.slice(comma + 1).find(([token]) => token === "\n");
+  const end = lineEnd?.index ?? (isLast ? gap.trimEnd().length : start);
+  const cut = Math.max(start, end);
+  const before = comma < 0 ? "" : gap.slice(0, start - 1);
+  return {
+    comma: comma >= 0,
+    tail: (before + gap.slice(start, cut)).trimEnd(),
+    rest: gap.slice(cut),
+  };
+}
+
+/** Moves an entry of a list. Comments stay with the entry they belong to. */
+export function moveAt(
+  text: string,
+  path: JSONPath,
+  from: number,
+  to: number,
+): string {
+  const tree = parseTree(text, [], { allowTrailingComma: true });
+  const list = tree && findNodeAtLocation(tree, path);
+  const items = list?.type === "array" ? (list.children ?? []) : [];
+  if (!list || from === to || !items[from] || !items[to]) return text;
+
+  const start = list.offset + 1;
+  const end = list.offset + list.length - 1;
+  const opening = splitGap(text.slice(start, items[0]!.offset), false);
+  let rest = opening.rest;
+  const entries = items.map((item, i) => {
+    const itemEnd = item.offset + item.length;
+    const isLast = i === items.length - 1;
+    const gap = splitGap(
+      text.slice(itemEnd, isLast ? end : items[i + 1]!.offset),
+      isLast,
+    );
+    // The space belongs to the place, not to the entry.
+    const lead = rest.trimStart();
+    const space = rest.slice(0, rest.length - lead.length);
+    rest = gap.rest;
+    const value = lead + text.slice(item.offset, itemEnd);
+    return { space, value, tail: gap.tail, comma: gap.comma };
+  });
+  const closing = rest;
+
+  const order = [...entries];
+  order.splice(to, 0, ...order.splice(from, 1));
+  // A line comment must not swallow what follows it at its new place.
+  const after = (tail: string | undefined, space: string) =>
+    tail?.includes("//") && !space.includes("\n") ? `\n${space}` : space;
+  return [
+    text.slice(0, start),
+    opening.tail,
+    ...order.map(
+      ({ value, tail }, i) =>
+        after(order[i - 1]?.tail, entries[i]!.space) +
+        value +
+        (entries[i]!.comma ? "," : "") +
+        tail,
+    ),
+    after(order.at(-1)!.tail, closing),
+    text.slice(end),
+  ].join("");
+}
+
 export type RuleInput = {
   src: string[];
   dst: Destination[];
