@@ -26,8 +26,6 @@ const config = {
   // The pages themselves contain no data. Once prefetched, they stay valid for
   // a long time, and switching pages does not need the server.
   experimental: { staleTimes: { static: 3600, dynamic: 3600 } },
-  // eslint runs through "bun run check".
-  eslint: { ignoreDuringBuilds: true },
 };
 
 export default createNextIntlPlugin("./src/i18n/request.ts")(config);

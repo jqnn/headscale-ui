@@ -11,7 +11,7 @@ import { copyText } from "~/components/app/copy-button";
 import { useI18n } from "~/i18n";
 import { basePath } from "~/lib/base-path";
 import { explainFailure, wasShown, type Problem } from "~/lib/failure";
-import { type AppRouter } from "~/server/api/root";
+import type { AppRouter } from "~/server/api/root";
 import { fetchChanged } from "./fetch";
 import { createQueryClient } from "./query-client";
 import { transformer } from "./transformer";
