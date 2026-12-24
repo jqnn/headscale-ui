@@ -59,22 +59,26 @@ describe("summary", () => {
         { action: "accept", src: ["mira@"], dst: ["mira@:*", "tag:server:*"] },
       ],
     };
-    const texts = summarize(compareReach({}, after, net), nodes, de).map(
-      (l) => l.text,
-    );
+    const { lines } = summarize(compareReach({}, after, net), nodes, de);
+    const texts = lines.map((l) => l.text);
     expect(texts).toContain("Alle Geräte von mira erreichen pc nicht mehr");
     expect(texts).toContain("pc erreicht nas nicht mehr");
     expect(texts).toContain("nas erreicht alle Geräte von mira nicht mehr");
     expect(texts).toHaveLength(5);
+
+    const short = summarize(compareReach({}, after, net), nodes, de, 2);
+    expect(short).toEqual({ lines: lines.slice(0, 2), more: 3 });
   });
 
   it("names services and the direction", () => {
     const before = { acls: [{ src: ["theo@"], dst: ["tag:server:*"] }] };
     const after = { acls: [{ src: ["theo@"], dst: ["tag:server:22"] }] };
-    expect(summarize(compareReach(before, after, net), nodes, de)).toEqual([
-      { text: "pc erreicht nas nur noch über SSH", gained: false },
-    ]);
-    expect(summarize(compareReach(after, before, net), nodes, de)).toEqual([
+    expect(
+      summarize(compareReach(before, after, net), nodes, de).lines,
+    ).toEqual([{ text: "pc erreicht nas nur noch über SSH", gained: false }]);
+    expect(
+      summarize(compareReach(after, before, net), nodes, de).lines,
+    ).toEqual([
       { text: "pc erreicht nas jetzt über alle Dienste", gained: true },
     ]);
   });

@@ -2,7 +2,7 @@
 
 import { Globe, Network as NetworkIcon, Plus } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 
 import { useI18n } from "~/i18n";
 import { capital } from "~/lib/format";
@@ -17,11 +17,13 @@ import {
 import { Skeleton } from "~/components/ui/skeleton";
 import { useParam } from "~/hooks/use-param";
 
+import type { HsNode } from "~/lib/headscale-types";
 import { portsText, visitorsOf, visitorsText } from "~/lib/policy/describe";
 import { reachFrom, targetName, type Target } from "~/lib/policy/evaluate";
-import { layoutMap, type Spot } from "~/lib/policy/layout";
+import { layoutMap, type MapNode, type Spot } from "~/lib/policy/layout";
 import { cn } from "~/lib/utils";
 import { colorOf } from "../app/avatar";
+import { LazyRows } from "../app/lazy";
 import { Loaded } from "../app/loaded";
 import { Empty } from "../app/page";
 import { Line } from "../app/skeletons";
@@ -117,9 +119,20 @@ function MapView({ net }: { net: Network }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [shape, width, i18n],
   );
-  const online = new Set(net.nodes.filter((n) => n.online).map((n) => n.id));
+  const spots = useMemo(
+    () => new Map(layout?.nodes.map((n) => [n.node.id, n])),
+    [layout],
+  );
+  const online = useMemo(
+    () => new Set(net.nodes.filter((n) => n.online).map((n) => n.id)),
+    [net.nodes],
+  );
+  const byId = useMemo(
+    () => new Map(net.nodes.map((n) => [n.id, n])),
+    [net.nodes],
+  );
 
-  const selected = net.nodes.find((n) => n.id === selectedId);
+  const selected = byId.get(selectedId ?? "");
   const targets = useMemo(
     () => (selected ? reachFrom(policy, net, selected.id) : []),
     [policy, net, selected],
@@ -131,14 +144,12 @@ function MapView({ net }: { net: Network }) {
   const ends = new Set(
     targets.flatMap((t) => (t.kind === "node" ? [] : [endId(t)])),
   );
-  const spot = (id: string) => layout?.nodes.find((n) => n.node.id === id);
-  const from = selected && spot(selected.id);
-  const crowded = (layout?.slot ?? 0) < 56;
-  /**
-   * Diameter of a device; on small screens everything moves closer together.
-   */
-  const dot = Math.min(44, Math.max(24, (layout?.slot ?? 88) * 0.5));
-
+  const from = selected && spots.get(selected.id);
+  const litGroups = new Set(
+    [...reached, ...(selected ? [selected.id] : [])].map(
+      (id) => spots.get(id)?.group,
+    ),
+  );
   return (
     <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr] lg:gap-y-0">
       <div ref={box} className="min-w-0 max-lg:order-2 lg:row-span-2">
@@ -155,13 +166,7 @@ function MapView({ net }: { net: Network }) {
               height={layout.height}
             >
               {layout.groups.map((g) => {
-                const lit =
-                  !selected ||
-                  layout.nodes.some(
-                    (n) =>
-                      n.group === g.title &&
-                      (n.node.id === selected.id || reached.has(n.node.id)),
-                  );
+                const lit = !selected || litGroups.has(g.title);
                 return (
                   <circle
                     key={g.id}
@@ -177,7 +182,7 @@ function MapView({ net }: { net: Network }) {
               })}
               {layout.edges.flatMap((end) =>
                 end.via.map((via) => {
-                  const start = spot(via.id);
+                  const start = spots.get(via.id);
                   if (!start) return null;
                   const active = !selected || ends.has(end.id);
                   return (
@@ -197,81 +202,48 @@ function MapView({ net }: { net: Network }) {
                   );
                 }),
               )}
-              {from &&
-                [...reached].map((id) => {
-                  const to = spot(id);
-                  return (
-                    to && (
-                      <path
-                        key={id}
-                        d={curve(from, to)}
-                        fill="none"
-                        strokeWidth={1.75}
-                        className="stroke-primary animate-in fade-in duration-200"
-                      />
-                    )
-                  );
-                })}
+              {from && (
+                <g
+                  key={from.node.id}
+                  className="stroke-primary animate-in fade-in duration-200"
+                  fill="none"
+                  strokeWidth={1.75}
+                >
+                  {[...reached].map((id) => {
+                    const to = spots.get(id);
+                    return to && <path key={id} d={curve(from, to)} />;
+                  })}
+                </g>
+              )}
             </svg>
 
-            {layout.groups.map((g) => (
-              <span
-                key={g.id}
-                aria-hidden
-                className="text-muted-foreground bg-background pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 truncate rounded-md px-2 text-sm font-semibold"
-                style={{ left: g.x, top: g.y - g.r, maxWidth: 2 * g.r + 16 }}
-              >
-                {g.title}
-              </span>
-            ))}
-
-            {layout.nodes.map(({ node, x, y, group, kind }) => {
-              const active = node.id === selected?.id;
-              const lit = !selected || active || reached.has(node.id);
-              return (
-                <button
-                  key={node.id}
-                  type="button"
-                  aria-pressed={active}
-                  title={node.name}
-                  onClick={() => select(active ? null : node.id)}
-                  className={cn(
-                    "group absolute flex -translate-x-1/2 flex-col items-center gap-1 rounded-lg transition-opacity duration-200 outline-none",
-                    !lit && "opacity-35",
-                  )}
-                  style={{ left: x, top: y - dot / 2, width: layout.slot - 4 }}
-                >
+            {layout.groups.map(
+              (g) =>
+                // Less than this leaves room for a single letter at most.
+                g.r >= 16 && (
                   <span
-                    className={cn(
-                      "grid place-items-center rounded-full",
-                      "group-focus-visible:ring-ring group-focus-visible:ring-3",
-                      online.has(node.id)
-                        ? kind === "person"
-                          ? colorOf(group)
-                          : "bg-foreground/85 text-background"
-                        : "border-control text-muted-foreground bg-background border-2 border-dashed",
-                      active &&
-                        "ring-primary ring-offset-background ring-2 ring-offset-3",
-                    )}
-                    style={{ width: dot, height: dot }}
+                    key={g.id}
+                    aria-hidden
+                    className="text-muted-foreground bg-background pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 truncate rounded-md px-2 text-sm font-semibold"
+                    style={{
+                      left: g.x,
+                      top: g.y - g.r,
+                      maxWidth: 2 * g.r + 16,
+                    }}
                   >
-                    <NodeIcon node={node} />
+                    {g.title}
                   </span>
-                  {(!crowded || active) && (
-                    <span
-                      className={cn(
-                        "bg-background/80 rounded px-1 text-xs font-medium",
-                        crowded
-                          ? "relative z-10 whitespace-nowrap"
-                          : "line-clamp-2 w-max max-w-[calc(100%+1.5rem)] leading-tight wrap-anywhere",
-                      )}
-                    >
-                      {node.name}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+                ),
+            )}
+
+            <Devices
+              spots={layout.nodes}
+              slot={layout.slot}
+              online={online}
+              active={selected?.id ?? null}
+              reached={reached}
+              onSelect={select}
+            />
 
             {layout.edges.map((end) => (
               <div
@@ -302,18 +274,7 @@ function MapView({ net }: { net: Network }) {
       </div>
 
       <div className="max-lg:order-1 lg:col-start-2">
-        <Select value={selected?.id ?? ""} onValueChange={select}>
-          <SelectTrigger aria-label={t("map.device")} className="w-full">
-            <SelectValue placeholder={t("map.chooseDevice")} />
-          </SelectTrigger>
-          <SelectContent>
-            {net.nodes.map((n) => (
-              <SelectItem key={n.id} value={n.id}>
-                {n.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <DevicePicker nodes={net.nodes} selected={selected} onSelect={select} />
       </div>
       <div className="max-lg:order-3 lg:col-start-2">
         {selected ? (
@@ -341,6 +302,207 @@ function MapView({ net }: { net: Network }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** Diameter of a device; on small screens everything moves closer together. */
+const dotFor = (slot: number) =>
+  slot < 24 ? slot * 0.8 : Math.min(44, Math.max(24, slot * 0.5));
+/** Not enough room for names. */
+const isCrowded = (slot: number) => slot < 56;
+
+function Devices({
+  spots,
+  slot,
+  online,
+  active,
+  reached,
+  onSelect,
+}: {
+  spots: MapNode[];
+  slot: number;
+  online: Set<string>;
+  active: string | null;
+  reached: Set<string>;
+  onSelect: (id: string | null) => void;
+}) {
+  const crowded = isCrowded(slot);
+  const lit = (id: string) => !active || id === active || reached.has(id);
+  const devices = spots.map((spot) => {
+    const { id } = spot.node;
+    return (
+      <Device
+        key={id}
+        spot={spot}
+        slot={slot}
+        online={online.has(id)}
+        active={id === active}
+        faded={!crowded && !lit(id)}
+        onSelect={onSelect}
+      />
+    );
+  });
+  if (!crowded) return devices;
+  // Fading thousands of devices one by one would stutter. All of them fade
+  // together instead, and those within reach are drawn once more on top.
+  return (
+    <>
+      <div
+        className={cn(
+          "transition-opacity duration-200 will-change-[opacity]",
+          active && "opacity-35",
+        )}
+      >
+        {devices}
+      </div>
+      {active && (
+        <div aria-hidden className="pointer-events-none">
+          {spots
+            .filter(({ node }) => lit(node.id))
+            .map((spot) => (
+              <div
+                key={spot.node.id}
+                className={PLACE}
+                style={placeOf(spot, slot)}
+              >
+                <Face
+                  spot={spot}
+                  slot={slot}
+                  online={online.has(spot.node.id)}
+                  active={spot.node.id === active}
+                />
+              </div>
+            ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+const PLACE = "absolute flex -translate-x-1/2 flex-col items-center gap-1";
+const placeOf = ({ x, y }: Spot, slot: number) => ({
+  left: x,
+  top: y - dotFor(slot) / 2,
+  width: Math.max(slot - 4, dotFor(slot)),
+});
+
+/** Memoized, so that choosing a device does not render all the others. */
+const Device = memo(function Device({
+  spot,
+  slot,
+  online,
+  active,
+  faded,
+  onSelect,
+}: {
+  spot: MapNode;
+  slot: number;
+  online: boolean;
+  active: boolean;
+  faded: boolean;
+  onSelect: (id: string | null) => void;
+}) {
+  const { node } = spot;
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      title={node.name}
+      onClick={() => onSelect(active ? null : node.id)}
+      className={cn(
+        "group rounded-lg transition-opacity duration-200 outline-none",
+        PLACE,
+        faded && "opacity-35",
+      )}
+      style={placeOf(spot, slot)}
+    >
+      <Face
+        spot={spot}
+        slot={slot}
+        online={online}
+        active={active && !isCrowded(slot)}
+      />
+    </button>
+  );
+});
+
+function Face({
+  spot: { node, group, kind },
+  slot,
+  online,
+  active,
+}: {
+  spot: MapNode;
+  slot: number;
+  online: boolean;
+  active: boolean;
+}) {
+  const crowded = isCrowded(slot);
+  const dot = dotFor(slot);
+  return (
+    <>
+      <span
+        className={cn(
+          "grid place-items-center rounded-full",
+          "group-focus-visible:ring-ring group-focus-visible:ring-3",
+          online
+            ? kind === "person"
+              ? colorOf(group)
+              : "bg-foreground/85 text-background"
+            : "border-control text-muted-foreground bg-background border-2 border-dashed",
+          active && "ring-primary ring-offset-background ring-2 ring-offset-3",
+        )}
+        style={{ width: dot, height: dot }}
+      >
+        {dot >= 24 && <NodeIcon node={node} />}
+      </span>
+      {(!crowded || active) && (
+        <span
+          className={cn(
+            "bg-background/80 rounded px-1 text-xs font-medium",
+            crowded
+              ? "relative z-10 whitespace-nowrap"
+              : "line-clamp-2 w-max max-w-[calc(100%+1.5rem)] leading-tight wrap-anywhere",
+          )}
+        >
+          {node.name}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** Radix renders all entries even while closed, and that takes a while. */
+function DevicePicker({
+  nodes,
+  selected,
+  onSelect,
+}: {
+  nodes: HsNode[];
+  selected: HsNode | undefined;
+  onSelect: (id: string) => void;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const shown = open ? nodes : selected ? [selected] : [];
+  return (
+    <Select
+      open={open}
+      onOpenChange={setOpen}
+      value={selected?.id ?? ""}
+      onValueChange={onSelect}
+    >
+      <SelectTrigger aria-label={t("map.device")} className="w-full">
+        <SelectValue placeholder={t("map.chooseDevice")} />
+      </SelectTrigger>
+      <SelectContent>
+        {shown.map((n) => (
+          <SelectItem key={n.id} value={n.id}>
+            {n.name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -375,48 +537,50 @@ function Reach({
           <p className="text-muted-foreground">{t("map.nothing")}</p>
         )}
         <ul className="mt-1 divide-y">
-          {targets.map((target) => {
-            const content = (
-              <>
-                {target.kind === "node" ? (
-                  <NodeIcon node={target.node} />
-                ) : target.kind === "internet" ? (
-                  <Globe className="size-[1.125rem]" />
-                ) : (
-                  <NetworkIcon className="size-[1.125rem]" />
-                )}
-                <span className="min-w-0 flex-1">
-                  <span
-                    className="block truncate font-medium"
-                    title={targetName(target)}
-                  >
-                    {targetName(target)}
+          <LazyRows rows={targets} height={3.9}>
+            {(target) => {
+              const content = (
+                <>
+                  {target.kind === "node" ? (
+                    <NodeIcon node={target.node} />
+                  ) : target.kind === "internet" ? (
+                    <Globe className="size-[1.125rem]" />
+                  ) : (
+                    <NetworkIcon className="size-[1.125rem]" />
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className="block truncate font-medium"
+                      title={targetName(target)}
+                    >
+                      {targetName(target)}
+                    </span>
+                    <span className="text-muted-foreground block text-sm">
+                      {capital(portsText(target.ports, i18n))}
+                      {target.kind !== "node" &&
+                        ` ${t("map.via", { names: listing(target.via.map((v) => v.name)) })}`}
+                    </span>
                   </span>
-                  <span className="text-muted-foreground block text-sm">
-                    {capital(portsText(target.ports, i18n))}
-                    {target.kind !== "node" &&
-                      ` ${t("map.via", { names: listing(target.via.map((v) => v.name)) })}`}
-                  </span>
-                </span>
-              </>
-            );
-            const style = "flex w-full items-center gap-3 py-2.5 text-left";
-            return (
-              <li key={targetName(target) + target.kind}>
-                {target.kind === "node" ? (
-                  <button
-                    type="button"
-                    className={cn(style, "hover:text-primary rounded-md")}
-                    onClick={() => onSelect(target.node.id)}
-                  >
-                    {content}
-                  </button>
-                ) : (
-                  <div className={style}>{content}</div>
-                )}
-              </li>
-            );
-          })}
+                </>
+              );
+              const style = "flex w-full items-center gap-3 py-2.5 text-left";
+              return (
+                <li key={targetName(target) + target.kind}>
+                  {target.kind === "node" ? (
+                    <button
+                      type="button"
+                      className={cn(style, "hover:text-primary rounded-md")}
+                      onClick={() => onSelect(target.node.id)}
+                    >
+                      {content}
+                    </button>
+                  ) : (
+                    <div className={style}>{content}</div>
+                  )}
+                </li>
+              );
+            }}
+          </LazyRows>
         </ul>
         {blocked.length > 0 && targets.length > 0 && (
           <p className="text-muted-foreground mt-2 text-sm">

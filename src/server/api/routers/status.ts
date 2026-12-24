@@ -14,7 +14,7 @@ export const statusRouter = createTRPCRouter({
     const connection = await getConnection();
     const control = controller();
     const ask = async () => {
-      const client = await headscale();
+      const client = await headscale({ shared: true });
       const [health, keys] = await Promise.all([
         client.health(),
         client.apiKeys(),

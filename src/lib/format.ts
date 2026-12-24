@@ -44,8 +44,7 @@ function build(locale: string, { justNow, unknown }: Words) {
     listing: (items: string[]) => lists.format(items),
     /** Like `listing`, when the entries should become elements of their own. */
     listParts: (items: string[]) => lists.formatToParts(items),
-    byName: (a: string, b: string) =>
-      a.localeCompare(b, locale, { numeric: true }),
+    byName: new Intl.Collator(locale, { numeric: true }).compare,
   };
 }
 

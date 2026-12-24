@@ -792,6 +792,7 @@ export default {
     dnsShort: "DNS",
   },
   palette: {
+    more: "Es passen noch mehr Geräte. Tippe weiter, um sie zu finden.",
     description: "Suche nach Geräten, Personen und Einstellungen",
     placeholder: "Gerät, Person oder Einstellung",
     pages: "Seiten",

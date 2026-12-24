@@ -9,7 +9,7 @@ import {
 } from "~/lib/headscale-types";
 import type { HeadscaleClient } from "./client";
 import { getI18n } from "~/i18n/server";
-import { HeadscaleError, isPast, time, type Http } from "./http";
+import { HeadscaleError, isPast, once, time, type Http } from "./http";
 
 type V1User = {
   id: string;
@@ -114,7 +114,7 @@ export function v1Client(http: Http, version: string): HeadscaleClient {
 
     async nodes() {
       const { nodes } = await http<{ nodes: V1Node[] }>(base + "/node");
-      return nodes.map((n): HsNode => {
+      const convert = (n: V1Node): HsNode => {
         const expiry = orNever(time(n.expiry));
         const tags = tagsOf(n);
         return {
@@ -140,7 +140,8 @@ export function v1Client(http: Http, version: string): HeadscaleClient {
           ephemeral: n.preAuthKey?.ephemeral ?? null,
           approved: true,
         };
-      });
+      };
+      return once(nodes, convert, (n) => n.expired === isPast(n.expiry));
     },
     async renameNode(id, name) {
       await post(`/node/${id}/rename/${encodeURIComponent(name)}`);

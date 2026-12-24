@@ -29,6 +29,7 @@ import {
 import { cn } from "~/lib/utils";
 import { api } from "~/trpc/react";
 import { Avatar } from "../app/avatar";
+import { LazyGroups, LazyRows } from "../app/lazy";
 import { Loaded } from "../app/loaded";
 import { Empty, Notice, Page, PageHeader } from "../app/page";
 import { useCan } from "../app/viewer";
@@ -54,6 +55,8 @@ function headline(nodes: HsNode[], { t }: I18n) {
 }
 
 const NONE: HsNode[] = [];
+/** Height of a row (h-11) in rem. */
+const ROW = 2.75;
 const HEADING = "mb-1 flex items-center gap-3 font-semibold";
 
 export function Devices() {
@@ -87,6 +90,10 @@ export function Devices() {
     [found, sort, i18n],
   );
   const { users } = useNetwork();
+  const avatars = useMemo(
+    () => new Map(users.map((u) => [u.id, u.avatar])),
+    [users],
+  );
   const selected = nodes?.find((n) => n.id === selectedId);
   const close = () => select(null);
   const seen = (node: HsNode) =>
@@ -195,46 +202,61 @@ export function Devices() {
                 />
               ) : sort ? (
                 <ul>
-                  {flat.map((node) => (
-                    <li key={node.id} className="lazy-row -mx-3">
-                      <NodeRow
-                        node={node}
-                        sort={sort}
-                        active={node.id === selectedId}
-                        seen={seen(node)}
-                        onSelect={select}
-                      />
-                    </li>
-                  ))}
+                  <LazyRows rows={flat} height={ROW}>
+                    {(node) => (
+                      <li key={node.id} className="lazy-row -mx-3">
+                        <NodeRow
+                          node={node}
+                          sort={sort}
+                          active={node.id === selectedId}
+                          seen={seen(node)}
+                          onSelect={select}
+                        />
+                      </li>
+                    )}
+                  </LazyRows>
                 </ul>
               ) : (
                 <div className="space-y-6">
-                  {groups.map((group) => (
-                    <section key={group.id} aria-label={group.title}>
-                      <h2 className={HEADING}>
-                        <Avatar
-                          name={group.title}
-                          kind={group.kind}
-                          src={users.find((u) => u.id === group.id)?.avatar}
-                        />
-                        <span className="min-w-0 truncate" title={group.title}>
-                          {group.title}
-                        </span>
-                      </h2>
-                      <ul>
-                        {group.nodes.map((node) => (
-                          <li key={node.id} className="lazy-row -mx-3">
-                            <NodeRow
-                              node={node}
-                              active={node.id === selectedId}
-                              seen={seen(node)}
-                              onSelect={select}
-                            />
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  ))}
+                  <LazyGroups
+                    groups={groups}
+                    sizeOf={(group) => group.nodes.length}
+                    heading={2}
+                    gap={1.5}
+                    row={ROW}
+                  >
+                    {(group, list) => (
+                      <section key={group.id} aria-label={group.title}>
+                        <h2 className={HEADING}>
+                          <Avatar
+                            name={group.title}
+                            kind={group.kind}
+                            src={avatars.get(group.id)}
+                          />
+                          <span
+                            className="min-w-0 truncate"
+                            title={group.title}
+                          >
+                            {group.title}
+                          </span>
+                        </h2>
+                        <ul>
+                          <LazyRows rows={group.nodes} {...list}>
+                            {(node) => (
+                              <li key={node.id} className="lazy-row -mx-3">
+                                <NodeRow
+                                  node={node}
+                                  active={node.id === selectedId}
+                                  seen={seen(node)}
+                                  onSelect={select}
+                                />
+                              </li>
+                            )}
+                          </LazyRows>
+                        </ul>
+                      </section>
+                    )}
+                  </LazyGroups>
                 </div>
               )
             }

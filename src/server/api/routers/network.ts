@@ -59,7 +59,7 @@ async function requireSelf(viewer: Viewer, userId?: string) {
 export const nodesRouter = createTRPCRouter({
   /** Members only see their own devices. */
   list: protectedProcedure.query(async ({ ctx }) => {
-    const client = await headscale();
+    const client = await headscale({ shared: true });
     const nodes = await client.nodes();
     if (!roleCan(ctx.viewer.role, "read"))
       return ownNodes(nodes, await linkPerson(ctx.viewer.id));
@@ -205,10 +205,12 @@ export const usersRouter = createTRPCRouter({
       return person ? [person] : [];
     }
     const picture = await pictures();
-    return distinguish(await (await headscale()).users()).map((u) => ({
-      ...u,
-      avatar: picture(u.avatar, u.email),
-    }));
+    return distinguish(await (await headscale({ shared: true })).users()).map(
+      (u) => ({
+        ...u,
+        avatar: picture(u.avatar, u.email),
+      }),
+    );
   }),
 
   /** The person that belongs to the own account. */

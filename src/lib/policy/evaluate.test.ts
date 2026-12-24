@@ -1,7 +1,13 @@
 import { describe, expect, it } from "bun:test";
 
 import type { HsNode, HsUser } from "~/lib/headscale-types";
-import { compareReach, reachFrom, reachTo, type Network } from "./evaluate";
+import {
+  compareReach,
+  reachFrom,
+  reachTo,
+  targetName,
+  type Network,
+} from "./evaluate";
 import { parsePolicy } from "./model";
 
 const user = (id: string, name: string, email = ""): HsUser => ({
@@ -218,13 +224,49 @@ describe("compareReach", () => {
     ).policy;
     const diff = compareReach(before, after, net);
     expect(
-      diff.map((d) => `${d.from.name}>${d.to}:${d.before}=>${d.after}`),
-    ).toEqual([
-      "laptop>pc-theo:=>22",
-      "telefon>pc-theo:=>22",
-      "pc-theo>nas:*=>443",
-      "pc-theo>vps:*=>443",
-    ]);
+      diff.map(
+        (d) =>
+          `${d.from.map((n) => n.name).join()}>${d.to.join()}:${d.before}=>${d.after}`,
+      ),
+    ).toEqual(["laptop,telefon>pc-theo:=>22", "pc-theo>nas,vps:*=>443"]);
+  });
+
+  it("agrees with looking at every device on its own", () => {
+    const policies = [
+      "{}",
+      '{"acls":[]}',
+      '{"acls":[{"src":["*"],"dst":["autogroup:self:22","192.168.178.40:80"]}]}',
+      '{"acls":[{"src":["mira@"],"dst":["mira@:80","100.64.0.0/10:22"]},{"src":["mira@"],"dst":["autogroup:self:*"]}]}',
+      '{"grants":[{"src":["*"],"dst":["autogroup:internet","tag:server"],"ip":["tcp:443","22"]}]}',
+    ].map((text) => parsePolicy(text).policy);
+    for (const before of policies)
+      for (const after of policies) {
+        const pairs = compareReach(before, after, net).flatMap((c) =>
+          c.from.flatMap((from) =>
+            c.to
+              .filter((to) => to !== from.name)
+              .map((to) => `${from.name}>${to}:${c.before}=>${c.after}`),
+          ),
+        );
+        const single = net.nodes.flatMap((from) => {
+          const [a, b] = [before, after].map(
+            (p) =>
+              new Map(
+                reachFrom(p, net, from.id).map((t) => [
+                  targetName(t),
+                  [...t.ports].sort().join(", "),
+                ]),
+              ),
+          ) as [Map<string, string>, Map<string, string>];
+          return [...new Set([...a.keys(), ...b.keys()])]
+            .filter((to) => a.get(to) !== b.get(to))
+            .map(
+              (to) =>
+                `${from.name}>${to}:${a.get(to) ?? ""}=>${b.get(to) ?? ""}`,
+            );
+        });
+        expect(pairs.sort()).toEqual(single.sort());
+      }
   });
 });
 
@@ -251,12 +293,12 @@ describe("Large networks", () => {
   };
 
   it("stay responsive while editing", () => {
-    // Runs in the browser on every input. Calculated device by device, it took
-    // many seconds, so a generous limit is enough here.
-    const start = performance.now();
-    const changes = compareReach(policy, { acls: [] }, large);
-    expect(changes.length).toBeGreaterThan(10_000);
-    expect(performance.now() - start).toBeLessThan(2000);
+    // Runs in the browser on every input. Between "everything" and "nothing"
+    // lie a million pairs of devices, which must never be listed one by one.
+    const changes = compareReach({}, { acls: [] }, large);
+    const pairs = changes.reduce((n, c) => n + c.from.length * c.to.length, 0);
+    expect(pairs).toBeGreaterThanOrEqual(1000 * 999);
+    expect(changes.length).toBeLessThan(20_000);
   });
 
   it("give the same result in both directions", () => {

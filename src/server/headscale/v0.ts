@@ -9,7 +9,7 @@ import type {
 } from "~/lib/headscale-types";
 import type { HeadscaleClient } from "./client";
 import { getI18n } from "~/i18n/server";
-import { HeadscaleError, time, type Http } from "./http";
+import { HeadscaleError, once, time, type Http } from "./http";
 
 type V0User = {
   id: string;
@@ -65,8 +65,12 @@ export function v0Client(http: Http, version: string): HeadscaleClient {
       const page: Record<string, unknown> = await http(base + path, {
         query: { pageToken },
       });
-      items.push(...((page[field] as T[] | undefined) ?? []));
-      pageToken = page.nextPageToken as string | undefined;
+      const entries = (page[field] as T[] | undefined) ?? [];
+      const next = page.nextPageToken as string | undefined;
+      // Usually everything fits on one page, and then `once` recognizes it.
+      if (!pageToken && !next) return entries;
+      items.push(...entries);
+      pageToken = next;
     } while (pageToken);
     return items;
   }
@@ -95,7 +99,7 @@ export function v0Client(http: Http, version: string): HeadscaleClient {
 
     async nodes() {
       const nodes = await all<V0Node>("/nodes", "nodes");
-      return nodes.map((n): HsNode => ({
+      return once(nodes, (n): HsNode => ({
         id: n.id,
         name: n.name,
         hostname: n.hostname,

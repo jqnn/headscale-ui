@@ -773,6 +773,7 @@ export default {
     dnsShort: "DNS",
   },
   palette: {
+    more: "More devices match. Keep typing to find them.",
     description: "Search for devices, people and settings",
     placeholder: "Device, person or setting",
     pages: "Pages",

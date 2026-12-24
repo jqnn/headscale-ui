@@ -25,6 +25,40 @@ type Options = {
 
 export type Http = <T>(path: string, options?: Options) => Promise<T>;
 
+/**
+ * Every open page asks every few seconds, but hardly anything ever changes. An
+ * answer that is the same as the last one is therefore not read again, and
+ * `once` recognizes it as the same.
+ */
+const last = new Map<string, { text: string; json: unknown }>();
+
+function read(url: string, text: string): unknown {
+  const known = last.get(url);
+  if (known?.text === text) return known.json;
+  const json: unknown = JSON.parse(text);
+  // Some addresses contain a number, so that there can be any amount of them.
+  if (last.size >= 100) last.clear();
+  last.set(url, { text, json });
+  return json;
+}
+
+const converted = new WeakMap<object, unknown[]>();
+
+/**
+ * Converts a list from Headscale only once as long as it stays the same. With
+ * `current` an entry can say that it has become outdated on its own.
+ */
+export function once<T, R>(
+  list: T[],
+  convert: (entry: T) => R,
+  current: (entry: R) => boolean = () => true,
+): R[] {
+  let result = converted.get(list) as R[] | undefined;
+  if (!result?.every(current))
+    converted.set(list, (result = list.map(convert)));
+  return result;
+}
+
 export function http(baseUrl: string, apiKey?: string): Http {
   return async <T>(path: string, options: Options = {}) => {
     const url = new URL(baseUrl.replace(/\/+$/, "") + path);
@@ -62,7 +96,11 @@ export function http(baseUrl: string, apiKey?: string): Http {
     const text = await response.text();
     let json: unknown;
     try {
-      json = text ? JSON.parse(text) : undefined;
+      json = !text
+        ? undefined
+        : response.ok && !options.method
+          ? read(url.href, text)
+          : JSON.parse(text);
     } catch {
       json = undefined;
     }
