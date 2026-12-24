@@ -380,7 +380,7 @@ Values and comments are preserved. Where 0.30 has a different default, the migra
 | Headscale is not found in Kubernetes                                        | Set `shareProcessNamespace: true` for the pod, and start Headscale with the binary `headscale` and the argument `serve`.                    |
 | A device cannot be updated from the interface                               | This requires Headscale 0.30 and the device's consent: `sudo tailscale set --auto-update`.                                                  |
 
-For other problems, check `docker compose logs ui` and `docker compose logs headscale`, then open an [issue](https://github.com/jqnn/headscale-ui/issues). Include the versions of Headscale and headscale-ui, and remove secrets from logs and configuration files. Report vulnerabilities through the [security policy](SECURITY.md) instead.
+For other problems, check `docker compose logs ui` and `docker compose logs headscale`, then click **Report a problem** at the bottom of any page. This opens an [issue](https://github.com/jqnn/headscale-ui/issues) with the versions of Headscale and headscale-ui already filled in. Remove secrets from logs and configuration files. Report vulnerabilities through the [security policy](SECURITY.md) instead.
 
 ## Development
 
@@ -413,12 +413,13 @@ git tag v0.3.0 && git push origin v0.3.0
 
 The image is published as `ghcr.io/jqnn/headscale-ui` with these tags:
 
-| Image tag      | Content                                                                                                |
-| -------------- | ------------------------------------------------------------------------------------------------------ |
-| `0.3.0`        | The release with that version                                                                          |
-| `latest`       | The latest stable release                                                                              |
-| `0.4.0-beta.1` | A pre-release, which does not change `latest`                                                          |
-| `nightly`      | The current state of `main`, rebuilt every 4 hours if it has changed. Not intended for production use. |
+| Image tag                       | Content                                                                                                |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `0.3.0`                         | The release with that version                                                                          |
+| `latest`                        | The latest stable release                                                                              |
+| `0.4.0-beta.1`                  | A pre-release, which does not change `latest`                                                          |
+| `nightly`                       | The current state of `main`, rebuilt every 4 hours if it has changed. Not intended for production use. |
+| `nightly-1a2b3c4-20261224-1600` | One particular nightly build, with its commit and time (Europe/Berlin)                                 |
 
 ## License
 

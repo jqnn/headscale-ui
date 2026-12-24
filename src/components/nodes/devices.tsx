@@ -104,8 +104,8 @@ export function Devices() {
         : t("devices.neverOnline");
 
   return (
-    <div className="flex">
-      <div className="min-w-0 flex-1">
+    <div className="flex flex-1">
+      <div className="flex min-w-0 flex-1 flex-col">
         <Page>
           <PageHeader
             title={nodes ? headline(nodes, i18n) : t("nav.devices")}

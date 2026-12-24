@@ -8,6 +8,7 @@ import Link from "next/link";
 
 import { useI18n, type MessageKey } from "~/i18n";
 import { cn } from "~/lib/utils";
+import { Footer } from "./footer";
 
 export function Page({
   children,
@@ -19,11 +20,12 @@ export function Page({
   return (
     <div
       className={cn(
-        "mx-auto w-full px-4 pt-6 pb-28 sm:px-8 md:pt-9",
+        "mx-auto flex w-full flex-1 flex-col px-4 pt-6 pb-28 sm:px-8 md:pt-9 md:pb-6",
         wide ? "max-w-6xl" : "max-w-[52rem]",
       )}
     >
-      {children}
+      <div className="flex-1">{children}</div>
+      <Footer />
     </div>
   );
 }
