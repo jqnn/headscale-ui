@@ -2,7 +2,7 @@
 
 import { Plus, Settings2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { useI18n } from "~/i18n";
 import {
@@ -14,6 +14,7 @@ import {
   CommandItem,
   CommandList,
 } from "~/components/ui/command";
+import type { HsNode, HsUser } from "~/lib/headscale-types";
 import { personName, tagName } from "~/lib/nodes";
 import { optionsFor } from "~/lib/config/catalog";
 import { labelOf } from "~/lib/config/text";
@@ -37,6 +38,37 @@ function match(value: string, search: string, keywords: string[] = []): number {
   const first = words[0] ?? "";
   return name.startsWith(first) ? 1 : name.includes(first) ? 0.7 : 0.4;
 }
+
+/** More than anyone reads; whoever looks for something else types on. */
+const MOST = 50;
+
+/** The best matches, in the order in which the list below shows them. */
+function best<T>(
+  items: T[],
+  search: string,
+  entry: (item: T) => { value: string; keywords: string[] },
+): T[] {
+  if (items.length <= MOST) return items;
+  if (!search.trim()) return items.slice(0, MOST);
+  return items
+    .map((item) => {
+      const { value, keywords } = entry(item);
+      return { item, score: match(value, search, keywords) };
+    })
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, MOST)
+    .map(({ item }) => item);
+}
+
+const deviceEntry = (n: HsNode) => ({
+  value: `${n.name} device-${n.id}`,
+  keywords: [...n.addresses, ...n.tags, n.owner?.name ?? ""],
+});
+const personEntry = (u: HsUser) => ({
+  value: `${personName(u)} person-${u.id}`,
+  keywords: [u.name, u.email],
+});
 
 /** Search across devices, people, pages and every single setting. */
 export function Palette({
@@ -67,8 +99,16 @@ function Results({ onClose }: { onClose: () => void }) {
   const can = useCan();
   const { generation } = useDraft();
   const network = useNetworkQuery();
-  const { nodes, users } = network.data ?? { nodes: [], users: [] };
   const [search, setSearch] = useState("");
+  const net = network.data;
+  const nodes = useMemo(
+    () => best(net?.nodes ?? [], search, deviceEntry),
+    [net, search],
+  );
+  const users = useMemo(
+    () => best(net?.users ?? [], search, personEntry),
+    [net, search],
+  );
   const go = (href: string) => {
     onClose();
     router.push(href);
@@ -94,8 +134,7 @@ function Results({ onClose }: { onClose: () => void }) {
           {nodes.map((n) => (
             <CommandItem
               key={n.id}
-              value={`${n.name} device-${n.id}`}
-              keywords={[...n.addresses, ...n.tags, n.owner?.name ?? ""]}
+              {...deviceEntry(n)}
               onSelect={() => go(`/devices?device=${n.id}`)}
             >
               <NodeIcon node={n} />
@@ -105,6 +144,11 @@ function Results({ onClose }: { onClose: () => void }) {
               </span>
             </CommandItem>
           ))}
+          {nodes.length === MOST && nodes.length < (net?.nodes.length ?? 0) && (
+            <p className="text-muted-foreground px-2.5 py-2 text-sm">
+              {t("palette.more")}
+            </p>
+          )}
           {can("devices") && (
             <CommandItem
               value={t("devices.add")}
@@ -119,8 +163,7 @@ function Results({ onClose }: { onClose: () => void }) {
           {users.map((u) => (
             <CommandItem
               key={u.id}
-              value={`${personName(u)} person-${u.id}`}
-              keywords={[u.name, u.email]}
+              {...personEntry(u)}
               onSelect={() => go(`/devices?person=${u.id}`)}
             >
               <Avatar

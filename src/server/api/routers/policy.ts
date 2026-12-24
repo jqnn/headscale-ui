@@ -20,7 +20,7 @@ const text = z
 
 export const policyRouter = createTRPCRouter({
   get: procedureFor("read").query(async () => {
-    const client = await headscale();
+    const client = await headscale({ shared: true });
     const [policy, state] = await Promise.all([client.policy(), readState()]);
     // Up to 0.29, only config.yaml reveals where the rules are stored.
     const mode =

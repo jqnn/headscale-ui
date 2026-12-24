@@ -20,15 +20,16 @@ export function Effect({ next }: { next: string }) {
   const { policy } = usePolicy();
   const network = useNetworkQuery();
   const net = network.data;
-  const lines = useMemo(
+  const { lines, more } = useMemo(
     () =>
       net
         ? summarize(
             compareReach(policy, parsePolicy(next).policy, net),
             net.nodes,
             i18n,
+            LIMIT,
           )
-        : [],
+        : { lines: [], more: 0 },
     [policy, next, net, i18n],
   );
   // "Nothing changes" would be a claim nobody has checked yet.
@@ -42,7 +43,7 @@ export function Effect({ next }: { next: string }) {
       </p>
       {lines.length > 0 && (
         <ul className="mt-1.5 space-y-0.5 text-sm">
-          {lines.slice(0, LIMIT).map((line) => (
+          {lines.map((line) => (
             <li
               key={line.text}
               className="flex items-start gap-2 [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0"
@@ -55,9 +56,9 @@ export function Effect({ next }: { next: string }) {
               {line.text}
             </li>
           ))}
-          {lines.length > LIMIT && (
+          {more > 0 && (
             <li className="text-muted-foreground pl-6">
-              {t("access.moreEffects", { n: lines.length - LIMIT })}
+              {t("access.moreEffects", { n: more })}
             </li>
           )}
         </ul>

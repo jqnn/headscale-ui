@@ -28,6 +28,7 @@ import { Avatar } from "../app/avatar";
 import { Confirm } from "../app/confirm";
 import { FieldError } from "../app/failure";
 import { FormDialog, TextField } from "../app/form-dialog";
+import { LazyRows } from "../app/lazy";
 import { Loaded } from "../app/loaded";
 import { Empty, Page, PageHeader } from "../app/page";
 import { Progress } from "../app/progress";
@@ -100,121 +101,126 @@ export function PeoplePage() {
             </Empty>
           ) : (
             <ul className="divide-y border-y">
-              {users.map((user) => {
-                const own = nodesOf.get(user.id) ?? [];
-                const online = own.filter((n) => n.online).length;
-                const seen = own
-                  .flatMap((n) => n.lastSeen ?? [])
-                  .sort()
-                  .at(-1);
-                const groups = groupsOf(policy, user).map(groupName);
-                return (
-                  <li key={user.id} className="flex items-center gap-4 py-3.5">
-                    <Avatar
-                      name={personName(user)}
-                      src={user.avatar}
-                      className="size-10 text-base"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p
-                        className="truncate font-semibold"
-                        title={personName(user)}
-                      >
-                        {personName(user)}
-                        {user.displayName &&
-                          !`${user.displayName} (`.startsWith(
-                            `${user.name} (`,
-                          ) && (
-                            <span className="text-muted-foreground ml-2 font-normal">
-                              {user.name}
-                            </span>
+              <LazyRows rows={users} height={4.75}>
+                {(user) => {
+                  const own = nodesOf.get(user.id) ?? [];
+                  const online = own.filter((n) => n.online).length;
+                  const seen = own
+                    .flatMap((n) => n.lastSeen ?? [])
+                    .sort()
+                    .at(-1);
+                  const groups = groupsOf(policy, user).map(groupName);
+                  return (
+                    <li
+                      key={user.id}
+                      className="flex items-center gap-4 py-3.5"
+                    >
+                      <Avatar
+                        name={personName(user)}
+                        src={user.avatar}
+                        className="size-10 text-base"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className="truncate font-semibold"
+                          title={personName(user)}
+                        >
+                          {personName(user)}
+                          {user.displayName &&
+                            !`${user.displayName} (`.startsWith(
+                              `${user.name} (`,
+                            ) && (
+                              <span className="text-muted-foreground ml-2 font-normal">
+                                {user.name}
+                              </span>
+                            )}
+                        </p>
+                        <p className="text-muted-foreground line-clamp-2 text-sm wrap-anywhere">
+                          {[
+                            user.email,
+                            user.provider === "oidc" && t("people.viaProvider"),
+                            groups.length > 0 &&
+                              t("people.inGroups", { groups: listing(groups) }),
+                          ]
+                            .filter(Boolean)
+                            .join(", ") || t("people.manual")}
+                        </p>
+                      </div>
+                      {!nodes ? (
+                        <span className="text-muted-foreground shrink-0">
+                          {devices.error ? (
+                            t("people.unknownDevices")
+                          ) : (
+                            <Line className="w-20" />
                           )}
-                      </p>
-                      <p className="text-muted-foreground line-clamp-2 text-sm wrap-anywhere">
-                        {[
-                          user.email,
-                          user.provider === "oidc" && t("people.viaProvider"),
-                          groups.length > 0 &&
-                            t("people.inGroups", { groups: listing(groups) }),
-                        ]
-                          .filter(Boolean)
-                          .join(", ") || t("people.manual")}
-                      </p>
-                    </div>
-                    {!nodes ? (
-                      <span className="text-muted-foreground shrink-0">
-                        {devices.error ? (
-                          t("people.unknownDevices")
-                        ) : (
-                          <Line className="w-20" />
-                        )}
-                      </span>
-                    ) : own.length > 0 ? (
-                      <Link
-                        href={`/devices?person=${user.id}`}
-                        className="hover:text-primary shrink-0 rounded-md text-right underline-offset-4 hover:underline"
-                      >
-                        {t("common.devices", { n: own.length })}
-                        <span className="text-muted-foreground block text-sm">
-                          {online === own.length
-                            ? t("people.allOnline")
-                            : online || !seen
-                              ? t("people.someOnline", { online })
-                              : t("people.lastSeen", { when: ago(seen) })}
                         </span>
-                      </Link>
-                    ) : (
-                      <span className="text-muted-foreground shrink-0">
-                        {t("common.noDevice")}
-                      </span>
-                    )}
-                    {(can("people") || mayEditGroups) && (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={t("common.editItem", {
-                              name: personName(user),
-                            })}
-                          >
-                            <MoreHorizontal />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          {mayEditGroups && (
-                            <DropdownMenuItem
-                              onSelect={() => setGrouping(user)}
+                      ) : own.length > 0 ? (
+                        <Link
+                          href={`/devices?person=${user.id}`}
+                          className="hover:text-primary shrink-0 rounded-md text-right underline-offset-4 hover:underline"
+                        >
+                          {t("common.devices", { n: own.length })}
+                          <span className="text-muted-foreground block text-sm">
+                            {online === own.length
+                              ? t("people.allOnline")
+                              : online || !seen
+                                ? t("people.someOnline", { online })
+                                : t("people.lastSeen", { when: ago(seen) })}
+                          </span>
+                        </Link>
+                      ) : (
+                        <span className="text-muted-foreground shrink-0">
+                          {t("common.noDevice")}
+                        </span>
+                      )}
+                      {(can("people") || mayEditGroups) && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={t("common.editItem", {
+                                name: personName(user),
+                              })}
                             >
-                              <Users />
-                              {t("people.changeGroups")}
-                            </DropdownMenuItem>
-                          )}
-                          {can("people") && user.provider === "local" && (
-                            <DropdownMenuItem
-                              onSelect={() => setRenaming(user)}
-                            >
-                              <Pencil />
-                              {t("common.rename")}
-                            </DropdownMenuItem>
-                          )}
-                          {can("people") && (
-                            <DropdownMenuItem
-                              variant="destructive"
-                              // It has to say which devices go with the person.
-                              disabled={!nodes}
-                              onSelect={() => setRemoving(user)}
-                            >
-                              <Trash2 />
-                              {t("common.remove")}
-                            </DropdownMenuItem>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )}
-                  </li>
-                );
-              })}
+                              <MoreHorizontal />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {mayEditGroups && (
+                              <DropdownMenuItem
+                                onSelect={() => setGrouping(user)}
+                              >
+                                <Users />
+                                {t("people.changeGroups")}
+                              </DropdownMenuItem>
+                            )}
+                            {can("people") && user.provider === "local" && (
+                              <DropdownMenuItem
+                                onSelect={() => setRenaming(user)}
+                              >
+                                <Pencil />
+                                {t("common.rename")}
+                              </DropdownMenuItem>
+                            )}
+                            {can("people") && (
+                              <DropdownMenuItem
+                                variant="destructive"
+                                // It has to say which devices go with the person.
+                                disabled={!nodes}
+                                onSelect={() => setRemoving(user)}
+                              >
+                                <Trash2 />
+                                {t("common.remove")}
+                              </DropdownMenuItem>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
+                    </li>
+                  );
+                }}
+              </LazyRows>
             </ul>
           )
         }

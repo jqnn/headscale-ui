@@ -1,5 +1,4 @@
 import { initTRPC, TRPCError } from "@trpc/server";
-import superjson from "superjson";
 import { ZodError } from "zod";
 
 import { getI18n } from "~/i18n/server";
@@ -8,6 +7,7 @@ import { getViewer } from "~/server/auth/session";
 import { ConfigConflict } from "~/server/config/service";
 import { db } from "~/server/db";
 import { HeadscaleError } from "~/server/headscale";
+import { transformer } from "~/trpc/transformer";
 import { errorId } from "./error-id";
 
 export const createTRPCContext = async (opts: { headers: Headers }) => ({
@@ -18,7 +18,7 @@ export const createTRPCContext = async (opts: { headers: Headers }) => ({
 });
 
 const t = initTRPC.context<typeof createTRPCContext>().create({
-  transformer: superjson,
+  transformer,
   errorFormatter({ shape, error, ctx }) {
     const issue =
       error.cause instanceof ZodError ? error.cause.issues[0] : null;

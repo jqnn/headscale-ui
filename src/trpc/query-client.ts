@@ -1,5 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
-import SuperJSON from "superjson";
+
+import { pageData } from "./transformer";
 
 export const createQueryClient = () =>
   new QueryClient({
@@ -11,10 +12,10 @@ export const createQueryClient = () =>
         retry: typeof window === "undefined" ? false : 1,
       },
       dehydrate: {
-        serializeData: SuperJSON.serialize,
+        serializeData: pageData.serialize,
       },
       hydrate: {
-        deserializeData: SuperJSON.deserialize,
+        deserializeData: pageData.deserialize,
       },
     },
   });

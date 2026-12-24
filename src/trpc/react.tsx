@@ -6,14 +6,15 @@ import { createTRPCReact } from "@trpc/react-query";
 import { type inferRouterInputs, type inferRouterOutputs } from "@trpc/server";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import SuperJSON from "superjson";
 
 import { copyText } from "~/components/app/copy-button";
 import { useI18n } from "~/i18n";
 import { basePath } from "~/lib/base-path";
 import { explainFailure, wasShown, type Problem } from "~/lib/failure";
 import { type AppRouter } from "~/server/api/root";
+import { fetchChanged } from "./fetch";
 import { createQueryClient } from "./query-client";
+import { transformer } from "./transformer";
 
 let clientQueryClientSingleton: QueryClient | undefined = undefined;
 const getQueryClient = () => {
@@ -57,7 +58,8 @@ export function TRPCReactProvider(props: { children: React.ReactNode }) {
         // No streaming link: it sends the headers immediately, and then no
         // cookie could be set when signing in.
         httpBatchLink({
-          transformer: SuperJSON,
+          transformer,
+          fetch: fetchChanged,
           url: `${getBaseUrl()}${basePath}/api/trpc`,
           headers: () => {
             const headers = new Headers();

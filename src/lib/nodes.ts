@@ -34,6 +34,44 @@ export const pendingSubnets = (n: HsNode) =>
   subnets(n.advertisedRoutes).filter((r) => !n.enabledRoutes.includes(r));
 export const exitPending = (n: HsNode) => offersExit(n) && !isExitNode(n);
 
+type Compare = I18n["byName"];
+
+/** Position of each text in the order of `byName`; equal ones share it. */
+function rank(texts: string[], byName: Compare): Map<string, number> {
+  const ranks = new Map<string, number>();
+  let last: string | undefined;
+  let position = 0;
+  for (const text of [...new Set(texts)].sort(byName)) {
+    if (last !== undefined && byName(last, text) !== 0) position++;
+    ranks.set((last = text), position);
+  }
+  return ranks;
+}
+
+type Ranks = WeakMap<Compare, Map<string, number>>;
+const nameRanks: Ranks = new WeakMap();
+const titleRanks: Ranks = new WeakMap();
+
+/**
+ * Compares by a text such as the name. Comparing in the order of a language is
+ * slow, and names hardly ever change, so their order is kept and only worked
+ * out again for new ones.
+ */
+function ranked<T>(
+  kept: Ranks,
+  list: T[],
+  textOf: (item: T) => string,
+  byName: Compare,
+) {
+  let ranks = kept.get(byName);
+  if (!ranks || list.some((item) => !ranks!.has(textOf(item))))
+    kept.set(byName, (ranks = rank(list.map(textOf), byName)));
+  const known = ranks;
+  return (a: T, b: T) => known.get(textOf(a))! - known.get(textOf(b))!;
+}
+const nameOf = (node: HsNode) => node.name;
+const titleOf = (group: NodeGroup) => group.title;
+
 export type NodeGroup = {
   id: string;
   title: string;
@@ -55,12 +93,13 @@ export function groupNodes(nodes: HsNode[], { t, byName }: I18n): NodeGroup[] {
     group.nodes.push(node);
     groups.set(id, group);
   }
-  for (const group of groups.values())
-    group.nodes.sort((a, b) => byName(a.name, b.name));
-  return [...groups.values()].sort(
+  const byRank = ranked(nameRanks, nodes, nameOf, byName);
+  for (const group of groups.values()) group.nodes.sort(byRank);
+  const list = [...groups.values()];
+  const byTitle = ranked(titleRanks, list, titleOf, byName);
+  return list.sort(
     (a, b) =>
-      Number(b.kind === "tag") - Number(a.kind === "tag") ||
-      byName(a.title, b.title),
+      Number(b.kind === "tag") - Number(a.kind === "tag") || byTitle(a, b),
   );
 }
 
@@ -132,8 +171,11 @@ export function goodNews(
   return found;
 }
 
-const addressBits = (node: HsNode) =>
-  parsePrefix(node.addresses[0] ?? "")?.bits ?? "";
+/** Sorts as text: devices without an address first, then IPv4, then IPv6. */
+const address = (node: HsNode) => {
+  const prefix = parsePrefix(node.addresses[0] ?? "");
+  return prefix ? prefix.family + prefix.bits : "";
+};
 /** Whoever is online was seen just now. */
 const seen = (node: HsNode) =>
   node.online ? Infinity : node.lastSeen ? Date.parse(node.lastSeen) : 0;
@@ -144,18 +186,26 @@ export function sortNodes(
   by: NodeSort,
   { byName }: I18n,
 ): HsNode[] {
-  const compare: Record<NodeSort, (a: HsNode, b: HsNode) => number> = {
-    name: () => 0,
-    ip: (a, b) =>
-      addressBits(a).length - addressBits(b).length ||
-      addressBits(a).localeCompare(addressBits(b)),
-    version: (a, b) =>
-      Number(!a.clientVersion) - Number(!b.clientVersion) ||
-      byName(a.clientVersion ?? "", b.clientVersion ?? ""),
-    // Subtracting infinity from infinity would give NaN.
-    seen: (a, b) => (seen(a) === seen(b) ? 0 : seen(b) - seen(a)),
-  };
-  return [...nodes].sort((a, b) => compare[by](a, b) || byName(a.name, b.name));
+  const sorted = [...nodes].sort(ranked(nameRanks, nodes, nameOf, byName));
+  if (by === "name") return sorted;
+  // Sorting is stable, so the same value leaves devices in order of name.
+  const values = new Map<HsNode, number | string>();
+  if (by === "version") {
+    const versions = rank(
+      sorted.map((n) => n.clientVersion ?? ""),
+      byName,
+    );
+    for (const n of sorted)
+      values.set(
+        n,
+        n.clientVersion ? versions.get(n.clientVersion)! : Infinity,
+      );
+  } else
+    for (const n of sorted) values.set(n, by === "ip" ? address(n) : -seen(n));
+  return sorted.sort((a, b) => {
+    const [x, y] = [values.get(a)!, values.get(b)!];
+    return x < y ? -1 : x > y ? 1 : 0;
+  });
 }
 
 export function searchNodes(nodes: HsNode[], query: string): HsNode[] {
