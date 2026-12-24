@@ -25,7 +25,7 @@ body:
     id: version
     attributes:
       label: headscale-ui version
-      placeholder: 0.2.1, or nightly with its date
+      placeholder: 0.3.0, or nightly with its date
     validations:
       required: true
   - type: input

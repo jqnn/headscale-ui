@@ -172,6 +172,9 @@ describe("apiKeyIn", () => {
     expect(apiKeyIn('"hskey-api-abc_DEF-123"\n')).toBe("hskey-api-abc_DEF-123");
     const old = `aBcDeF1.${"x".repeat(43)}`;
     expect(apiKeyIn(`2026-12-22 INF bereit\n"${old}"\n`)).toBe(old);
+    // The random part may begin with a hyphen.
+    const hyphen = `-cBdEf1.${"x".repeat(43)}`;
+    expect(apiKeyIn(`"${hyphen}"\n`)).toBe(hyphen);
     expect(apiKeyIn("Error: 127.0.0.1:50443 refused")).toBeNull();
   });
 });

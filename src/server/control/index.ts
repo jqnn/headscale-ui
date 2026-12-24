@@ -218,7 +218,7 @@ async function check(
 
 /** Up to 0.27 keys have no prefix marker, they are "prefix.secret". */
 export const apiKeyIn = (output: string): string | null =>
-  /hskey-api-[A-Za-z0-9_-]+|\b[A-Za-z0-9_-]{7}\.[A-Za-z0-9_-]{32,}/.exec(
+  /hskey-api-[A-Za-z0-9_-]+|(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{7}\.[A-Za-z0-9_-]{32,}/.exec(
     output.replace(ANSI, ""),
   )?.[0] ?? null;
 
