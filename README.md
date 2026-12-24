@@ -305,7 +305,7 @@ With `INFO_SECRET` set, `GET /api/info` with the header `Authorization: Bearer <
 ```json
 {
   "status": "ok",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "headscale": { "reachable": true, "version": "v0.29.9", "healthy": true },
   "runtime": { "node": "26.4.0", "platform": "linux" }
 }
@@ -408,16 +408,16 @@ All texts of the interface are in [`src/i18n/messages`](src/i18n/messages). To a
 Set `version` in `package.json` and merge it. Pushing a version tag on `main` then builds the Docker image for both platforms and publishes it to the GitHub Container Registry, with an SBOM and signed build provenance:
 
 ```sh
-git tag v0.2.1 && git push origin v0.2.1
+git tag v0.3.0 && git push origin v0.3.0
 ```
 
 The image is published as `ghcr.io/jqnn/headscale-ui` with these tags:
 
 | Image tag      | Content                                                                                                |
 | -------------- | ------------------------------------------------------------------------------------------------------ |
-| `0.2.1`        | The release with that version                                                                          |
+| `0.3.0`        | The release with that version                                                                          |
 | `latest`       | The latest stable release                                                                              |
-| `0.3.0-beta.1` | A pre-release, which does not change `latest`                                                          |
+| `0.4.0-beta.1` | A pre-release, which does not change `latest`                                                          |
 | `nightly`      | The current state of `main`, rebuilt every 4 hours if it has changed. Not intended for production use. |
 
 ## License
