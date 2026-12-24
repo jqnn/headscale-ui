@@ -4,7 +4,7 @@ import { de } from "~/test/setup";
 import type { HsNode } from "~/lib/headscale-types";
 import { portsText, visitorsOf, visitorsText } from "./describe";
 import { compareReach } from "./evaluate";
-import { isUsed, renameSelector } from "./model";
+import { isUsed, renameSelector, usesOf, type Policy } from "./model";
 import { summarize } from "./summary";
 
 const person = (id: string, name: string) => ({ id, name, displayName: "" });
@@ -131,5 +131,49 @@ describe("references", () => {
     expect(isUsed(policy, "group:b")).toBe(true);
     expect(isUsed(policy, "tag:x")).toBe(false);
     expect(isUsed(policy, "tag:y")).toBe(true);
+  });
+
+  it("says where a group or tag is used", () => {
+    const policy = {
+      groups: { "group:a": ["mira@"], "group:ab": ["theo@"] },
+      tagOwners: { "tag:x": ["group:a"], "tag:y": ["tag:x"] },
+      acls: [
+        { src: ["mira@"], dst: ["*:*"] },
+        { src: ["group:a"], dst: ["tag:x:22"] },
+      ],
+      grants: [{ src: ["*"], dst: ["*"], ip: ["*"], via: ["tag:x"] }],
+      ssh: [{ src: ["group:a"], dst: ["tag:x"], users: ["root"] }],
+      autoApprovers: {
+        routes: { "10.0.0.0/8": ["group:a"], "10.1.0.0/16": ["tag:y"] },
+        exitNode: ["tag:x"],
+      },
+      nodeAttrs: [{ target: ["tag:x"], attr: ["funnel"] }],
+    };
+    expect(usesOf(policy, "group:a")).toEqual([
+      { kind: "rule", id: "acls/1" },
+      { kind: "ssh", index: 0 },
+      { kind: "route", key: "10.0.0.0/8" },
+      { kind: "tag", key: "tag:x" },
+    ]);
+    expect(usesOf(policy, "tag:x")).toEqual([
+      { kind: "rule", id: "acls/1" },
+      { kind: "rule", id: "grants/0" },
+      { kind: "ssh", index: 0 },
+      { kind: "exit" },
+      { kind: "text", key: "nodeAttrs" },
+      { kind: "tag", key: "tag:y" },
+    ]);
+    expect(usesOf(policy, "group:ab")).toEqual([]);
+  });
+
+  it("finds uses in sections of an unexpected shape", () => {
+    const policy = {
+      acls: { src: ["tag:x"] },
+      autoApprovers: ["tag:x"],
+    } as unknown as Policy;
+    expect(usesOf(policy, "tag:x")).toEqual([
+      { kind: "text", key: "acls" },
+      { kind: "text", key: "autoApprovers" },
+    ]);
   });
 });

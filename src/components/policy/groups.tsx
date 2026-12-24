@@ -7,17 +7,20 @@ import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import { isCidr, isIp } from "~/lib/ip";
 import { tagName } from "~/lib/nodes";
-import { isUsed, removeAt, setAt, strings } from "~/lib/policy/model";
+import { removeAt, setAt, strings, usesOf, type Use } from "~/lib/policy/model";
 import { LABEL, problemWith } from "~/lib/validate";
 import { Confirm } from "../app/confirm";
 import { FormDialog, FormRow, TextField } from "../app/form-dialog";
 import { Section } from "../app/page";
+import { InUse } from "./in-use";
 import { useSelectorText } from "./selector";
 import { SelectorList } from "./selector-list";
 import { useNetworkQuery, usePolicy, useTags } from "./use-policy";
 
 type Entry = { key: string; members: string[] };
 type Removal = {
+  /** What it is called while something still uses it. */
+  name?: string;
   path: (string | number)[];
   title: string;
   text: string;
@@ -42,6 +45,29 @@ export function Groups({ editable }: { editable: boolean }) {
   const hosts = Object.entries(policy.hosts ?? {});
   const auto = Object.entries(policy.autoApprovers?.routes ?? {});
   const autoExit = strings(policy.autoApprovers?.exitNode);
+  // Looked up only now: for every entry in every render would be too much.
+  const entry = String(removal?.path.at(-1));
+  const uses = removal?.name ? usesOf(policy, entry) : [];
+  const worn =
+    removal?.path[0] === "tagOwners"
+      ? { tag: entry, nodes: nodes?.filter((n) => n.tags.includes(entry)) }
+      : undefined;
+  const inUse = uses.length > 0 || !!worn?.nodes?.length;
+  // Nobody knows yet whether a device has the tag.
+  const blocked = inUse || (!!worn && !worn.nodes);
+  const edit = (use: Use) => {
+    setRemoval(null);
+    if (use.kind === "group")
+      setGroup({ key: use.key, members: strings(policy.groups?.[use.key]) });
+    if (use.kind === "tag")
+      setTag({ key: use.key, members: strings(policy.tagOwners?.[use.key]) });
+    if (use.kind === "exit") setRoute({ key: "exit", members: autoExit });
+    if (use.kind === "route")
+      setRoute({
+        key: use.key,
+        members: strings(policy.autoApprovers?.routes?.[use.key]),
+      });
+  };
   const names = (list: string[]) =>
     list.length ? listing(list.map(words)) : t("common.nobody");
 
@@ -70,9 +96,11 @@ export function Groups({ editable }: { editable: boolean }) {
             title: key.replace(/^group:/, ""),
             text: names(strings(members)),
             edit: () => setGroup({ key, members: strings(members) }),
-            blocked: isUsed(policy, key) && t("groups.used"),
             remove: () =>
               setRemoval({
+                name: t("groups.groupName", {
+                  name: key.replace(/^group:/, ""),
+                }),
                 path: ["groups", key],
                 title: t("groups.removeAsk", {
                   name: key.replace(/^group:/, ""),
@@ -114,12 +142,9 @@ export function Groups({ editable }: { editable: boolean }) {
               title: tagName(key),
               text: `${count}. ${owners.length ? t("groups.ownersToo", { names: names(owners) }) : t("groups.ownersAdmins")}`,
               edit: () => setTag({ key, members: owners }),
-              blocked:
-                (!nodes && t("people.unknownDevices")) ||
-                (used > 0 && t("groups.tagWorn")) ||
-                (isUsed(policy, key) && t("groups.used")),
               remove: () =>
                 setRemoval({
+                  name: t("groups.tagTitle", { name: tagName(key) }),
                   path: ["tagOwners", key],
                   title: t("groups.removeTagAsk", { name: tagName(key) }),
                   text: t("groups.removeTagText"),
@@ -152,9 +177,9 @@ export function Groups({ editable }: { editable: boolean }) {
             title: name,
             text: String(address),
             edit: () => setHost({ name, address: String(address) }),
-            blocked: isUsed(policy, name) && t("groups.used"),
             remove: () =>
               setRemoval({
+                name,
                 path: ["hosts", name],
                 title: t("common.removeAsk", { name }),
                 text: t("groups.removeHostText"),
@@ -272,8 +297,21 @@ export function Groups({ editable }: { editable: boolean }) {
           }
         />
       )}
+      {removal && blocked && (
+        <InUse
+          title={
+            inUse
+              ? t("groups.inUse", { name: removal.name ?? "" })
+              : removal.title
+          }
+          uses={uses}
+          worn={worn}
+          onEdit={edit}
+          onClose={() => setRemoval(null)}
+        />
+      )}
       <Confirm
-        open={removal !== null}
+        open={removal !== null && !blocked}
         onOpenChange={() => setRemoval(null)}
         title={removal?.title ?? ""}
         confirm={t("common.remove")}
@@ -299,7 +337,6 @@ function Entries({
     text: string;
     edit: () => void;
     remove?: () => void;
-    blocked?: string | false;
   }[];
 }) {
   const { t } = useI18n();
@@ -328,20 +365,14 @@ function Entries({
                 <Pencil />
               </Button>
               {e.remove && (
-                // Disabled buttons do not show a tooltip, so it is attached to
-                // the wrapper.
-                <span title={e.blocked || undefined}>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={t("common.removeItem", { name: e.title })}
-                    aria-description={e.blocked || undefined}
-                    disabled={!!e.blocked}
-                    onClick={e.remove}
-                  >
-                    <Trash2 />
-                  </Button>
-                </span>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t("common.removeItem", { name: e.title })}
+                  onClick={e.remove}
+                >
+                  <Trash2 />
+                </Button>
               )}
             </>
           )}
