@@ -43,7 +43,8 @@ VOLUME /data
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
   CMD ["node", "server/health.mjs"]
-# Shown in /api/info. Comes last so that a new number does not rebuild anything.
+# Shown in the footer and in /api/info. Comes last so that a new number does not
+# rebuild anything.
 ARG VERSION=
 ENV HSUI_VERSION=$VERSION
 CMD ["node", "server/start.mjs"]

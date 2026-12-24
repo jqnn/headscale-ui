@@ -762,6 +762,10 @@ export default {
       "The page could not be shown. Try again. If the error persists, check the log of this UI.",
     toHome: "Go to the home page",
   },
+  footer: {
+    help: "Help",
+    report: "Report a problem",
+  },
   nav: {
     devices: "Devices",
     people: "People",

@@ -781,6 +781,10 @@ export default {
       "Die Seite ließ sich nicht anzeigen. Versuche es noch einmal. Bleibt der Fehler, hilft ein Blick ins Protokoll der Oberfläche.",
     toHome: "Zur Startseite",
   },
+  footer: {
+    help: "Hilfe",
+    report: "Problem melden",
+  },
   nav: {
     devices: "Geräte",
     people: "Personen",

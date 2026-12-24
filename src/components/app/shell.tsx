@@ -76,7 +76,7 @@ export function Shell({
         >
           {t("app.skip")}
         </a>
-        <div className="md:pl-53">
+        <div className="flex min-h-dvh flex-col md:pl-53">
           <nav
             aria-label={t("app.mainNav")}
             className="bg-sidebar text-sidebar-foreground fixed inset-y-0 left-0 z-30 hidden w-53 flex-col px-3.5 py-5 md:flex"
@@ -142,7 +142,11 @@ export function Shell({
             <AccountMenu viewer={viewer} compact />
           </header>
 
-          <main id="content" tabIndex={-1} className="min-w-0 outline-none">
+          <main
+            id="content"
+            tabIndex={-1}
+            className="flex min-w-0 flex-1 flex-col outline-none"
+          >
             <Banner />
             <Outlet>{children}</Outlet>
           </main>
@@ -191,18 +195,20 @@ export function MemberShell({
 }) {
   return (
     <ViewerProvider value={viewer}>
-      <header className="flex h-16 items-center gap-2.5 border-b px-4 sm:px-8">
-        <Mark />
-        <span className="text-[1.0625rem] font-bold tracking-tight">
-          Headscale
-        </span>
-        <div className="ml-auto">
-          <AccountMenu viewer={viewer} compact />
-        </div>
-      </header>
-      <main className="min-w-0">
-        <Outlet>{children}</Outlet>
-      </main>
+      <div className="flex min-h-dvh flex-col">
+        <header className="flex h-16 items-center gap-2.5 border-b px-4 sm:px-8">
+          <Mark />
+          <span className="text-[1.0625rem] font-bold tracking-tight">
+            Headscale
+          </span>
+          <div className="ml-auto">
+            <AccountMenu viewer={viewer} compact />
+          </div>
+        </header>
+        <main className="flex min-w-0 flex-1 flex-col">
+          <Outlet>{children}</Outlet>
+        </main>
+      </div>
     </ViewerProvider>
   );
 }

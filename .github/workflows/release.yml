@@ -2,7 +2,8 @@ name: Release
 
 # A tag such as v0.1.0 publishes the image as 0.1.0 and latest.
 # Pre-releases such as v0.2.0-beta.1 only get their version, not latest.
-# The unreleased state of main is published every 4 hours as nightly.
+# The unreleased state of main is published every 4 hours as nightly, and also
+# under a name of its own with commit and time.
 on:
   push:
     tags: ["v*.*.*"]
@@ -27,7 +28,15 @@ jobs:
     timeout-minutes: 5
     outputs:
       build: ${{ steps.compare.outputs.build }}
+      nightly: ${{ steps.name.outputs.nightly }}
+      nightly-tag: ${{ steps.name.outputs.tag }}
     steps:
+      # Image tags must not contain a colon.
+      - id: name
+        run: |
+          nightly="nightly-${GITHUB_SHA::7}-$(TZ=Europe/Berlin date +%Y%m%d-%H:%M)"
+          echo "nightly=$nightly" >> "$GITHUB_OUTPUT"
+          echo "tag=${nightly//:/}" >> "$GITHUB_OUTPUT"
       - id: compare
         if: github.event_name == 'schedule'
         env:
@@ -47,11 +56,12 @@ jobs:
       push: true
       platforms: linux/amd64,linux/arm64
       build-args: |
-        VERSION=${{ github.ref_type == 'tag' && github.ref_name || 'nightly' }}
+        VERSION=${{ github.ref_type == 'tag' && github.ref_name || needs.changes.outputs.nightly }}
       meta-images: ghcr.io/${{ github.repository }}
       meta-tags: |
         type=semver,pattern={{version}}
         type=raw,value=nightly,enable=${{ github.ref_name == 'main' }}
+        type=raw,value=${{ needs.changes.outputs.nightly-tag }},enable=${{ github.ref_name == 'main' }}
       set-meta-labels: true
       sbom: true
       # Signatures are recorded in a public log, so a private repository does not

@@ -1,9 +1,11 @@
 import { redirect } from "next/navigation";
 
+import { VersionProvider } from "~/components/app/footer";
 import { Shell } from "~/components/app/shell";
 import { roleCan } from "~/lib/roles";
 import { getViewer, isSetUp } from "~/server/auth/session";
 import { getConnection } from "~/server/settings";
+import { uiVersion } from "~/server/version";
 import { api, HydrateClient } from "~/trpc/server";
 
 // Depends on sign-in and database, so it must never be generated at build time.
@@ -32,7 +34,9 @@ export default async function AppLayout({
   ]);
   return (
     <HydrateClient>
-      <Shell viewer={viewer}>{children}</Shell>
+      <VersionProvider version={uiVersion()}>
+        <Shell viewer={viewer}>{children}</Shell>
+      </VersionProvider>
     </HydrateClient>
   );
 }
