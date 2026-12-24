@@ -4,7 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
 
-import type { Account } from "../../../generated/prisma";
+import type { Account } from "../../../generated/prisma/client";
 import { env } from "~/env";
 import { basePath } from "~/lib/base-path";
 import type { Role } from "~/lib/roles";
