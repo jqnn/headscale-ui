@@ -9,7 +9,7 @@ import { parseDocument } from "yaml";
  * visible here; if one is ended, Kubernetes starts it again.
  */
 export async function findHeadscale(proc = "/proc"): Promise<number | null> {
-  for (const entry of await readdir(proc)) {
+  for (const entry of await readdir(/* turbopackIgnore: true */ proc)) {
     if (!/^\d+$/.test(entry)) continue;
     const args = await readFile(join(proc, entry, "cmdline"), "utf8")
       .then((text) => text.split("\0"))
