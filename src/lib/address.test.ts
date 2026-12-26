@@ -77,7 +77,7 @@ describe("moveAddress", () => {
   });
   it("knows how IPv6 addresses are written in rules", () => {
     const rules = (a: string) =>
-      `["${a}", "${a}/128", "[${a}]", "[${a}]:22", "[${a}]:80,443"]`;
+      `{ "hosts": { "nas": "${a}/128" }, "acls": [{ "src": ["${a}", "[${a}]"], "dst": ["[${a}]:22", "[${a}]:80,443", "${a}:*"] }] }`;
     expect(moveAddress(rules("fd7a::2"), "fd7a::2", "fd7a:115c:a1e0::77")).toBe(
       rules("fd7a:115c:a1e0::77"),
     );
@@ -89,7 +89,10 @@ describe("moveAddress", () => {
           {
             action: "accept",
             src: [a, "fd7a:115c:a1e0::1234:5678"],
-            dst: ["[fd7a:115c:a1e0::1234:5678]:22", "fd7a:115c:a1e0::1234:*"],
+            dst: [
+              "[fd7a:115c:a1e0::1234:5678]:22",
+              "fd7a:115c:a1e0::1234:5678:22",
+            ],
           },
         ],
       });
@@ -100,5 +103,15 @@ describe("moveAddress", () => {
         "fd7a:115c:a1e0::99",
       ),
     ).toBe(rules("fd7a:115c:a1e0::99"));
+  });
+  it("reads a colon as ports only in ACL destinations", () => {
+    const text = JSON.stringify({
+      hosts: { other: "fd7a::2:5678" },
+      groups: { "group:x": ["fd7a::2:5678"] },
+      acls: [{ src: ["fd7a::2:5678"], dst: ["tag:web:*"] }],
+      grants: [{ src: ["*"], dst: ["fd7a::2:5678"], ip: ["*"] }],
+      tests: [{ src: "fd7a::2:5678", accept: ["tag:web:22"] }],
+    });
+    expect(moveAddress(text, "fd7a::2", "fd7a::77")).toBe(text);
   });
 });
