@@ -9,7 +9,7 @@ import { getI18n } from "~/i18n/server";
 import type { HsUser } from "~/lib/headscale-types";
 import type { News } from "~/lib/news";
 import { personName } from "~/lib/nodes";
-import { oneByOne } from "~/lib/one-by-one";
+import { sharedOneByOne } from "~/lib/one-by-one";
 import { audit } from "~/server/audit";
 import { linkedPerson } from "~/server/auth/person";
 import { db } from "~/server/db";
@@ -21,8 +21,11 @@ type WithUses = Invite & { uses: InviteUse[] };
 const HOUR = 60 * 60_000;
 const uses = { uses: { orderBy: { createdAt: "asc" } } } as const;
 
-/** Two devices at the same time must not both get the last place. */
-const turn = oneByOne();
+/**
+ * Two devices at the same time must not both get the last place, and tidying
+ * up in the background must not settle the same invitation as a request.
+ */
+const turn = sharedOneByOne("invites");
 
 const digest = (token: string) =>
   createHash("sha256").update(token).digest("hex");
