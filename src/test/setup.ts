@@ -17,4 +17,5 @@ export const en = i18nFor("en");
 // Outside of a request there is no language.
 void mock.module("~/i18n/server", () => ({
   getI18n: () => Promise.resolve(de),
+  inLanguage: (_: Locale, work: () => Promise<unknown>) => work(),
 }));

@@ -52,9 +52,24 @@ export const SETTINGS_PAGES = [
     hint: "nav.hints.system",
   },
   {
+    href: "/settings/log",
+    label: "nav.log",
+    hint: "nav.hints.log",
+  },
+  {
     href: "/settings/file",
     label: "nav.file",
     hint: "nav.hints.file",
+  },
+  {
+    href: "/settings/backup",
+    label: "nav.backup",
+    hint: "nav.hints.backup",
+  },
+  {
+    href: "/settings/notifications",
+    label: "nav.notifications",
+    hint: "nav.hints.notifications",
   },
   {
     href: "/settings/accounts",
@@ -72,7 +87,10 @@ export const SETTINGS_PAGES = [
 const NEEDS: Record<string, Capability[]> = {
   "/settings/keys": ["keys", "audit"],
   "/settings/file": ["admin", "audit"],
-  "/settings/history": ["audit"],
+  "/settings/log": ["admin", "audit"],
+  "/settings/backup": ["admin"],
+  "/settings/notifications": ["admin"],
+  "/settings/history": ["audit", "policy"],
 };
 
 export const mayOpen = (href: string, can: (c: Capability) => boolean) =>

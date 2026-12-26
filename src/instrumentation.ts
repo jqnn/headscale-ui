@@ -1,5 +1,7 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  const { startBackground } = await import("~/server/background");
+  startBackground();
   const { isSetUp } = await import("~/server/auth/session");
   const { log } = await import("~/server/log");
   const { setupCode } = await import("~/server/secrets");

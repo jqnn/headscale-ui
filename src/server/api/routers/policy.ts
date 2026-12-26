@@ -12,7 +12,15 @@ import {
 import { audit } from "~/server/audit";
 import { apply, readState } from "~/server/config/service";
 import { controller } from "~/server/control";
+import { knownPeople } from "~/server/groups";
 import { headscale, HeadscaleError } from "~/server/headscale";
+import {
+  policyMode,
+  policyRevision,
+  savePolicy,
+  withBans,
+  writePolicy,
+} from "~/server/policy";
 
 const text = z
   .string()
@@ -22,12 +30,7 @@ export const policyRouter = createTRPCRouter({
   get: procedureFor("read").query(async () => {
     const client = await headscale({ shared: true });
     const [policy, state] = await Promise.all([client.policy(), readState()]);
-    // Up to 0.29, only config.yaml reveals where the rules are stored.
-    const mode =
-      policy.mode !== "unknown"
-        ? policy.mode
-        : ((state.file?.values["policy.mode"]?.value as
-            "file" | "database" | undefined) ?? "unknown");
+    const mode = policyMode(policy.mode, state);
     return {
       text: policy.text,
       updated: policy.updated,
@@ -40,6 +43,11 @@ export const policyRouter = createTRPCRouter({
         controller().canRestart,
     };
   }),
+
+  /** Whom the identity provider has named groups for, and which. */
+  provider: procedureFor("policy").query(async () =>
+    knownPeople(await headscale({ shared: true })),
+  ),
 
   check: procedureFor("policy")
     .input(z.object({ text }))
@@ -54,9 +62,15 @@ export const policyRouter = createTRPCRouter({
           }),
         };
       try {
-        await (await headscale()).checkPolicy(input.text || "{}");
+        const client = await headscale();
+        const { text: before } = await client.policy();
+        await client.checkPolicy(
+          await withBans(before, input.text || "{}", client),
+        );
         return { ok: true, message: null };
       } catch (cause) {
+        if (cause instanceof TRPCError)
+          return { ok: false, message: cause.message };
         if (
           cause instanceof HeadscaleError &&
           cause.status !== 0 &&
@@ -71,26 +85,32 @@ export const policyRouter = createTRPCRouter({
     }),
 
   save: procedureFor("policy")
-    .input(z.object({ text, previous: z.string() }))
+    .input(
+      z.object({
+        text,
+        previous: z.string(),
+        /** The text is an earlier state that is brought back. */
+        restored: z.boolean().optional(),
+      }),
+    )
     .mutation(async ({ input, ctx }) => {
-      const client = await headscale();
-      if ((await client.policy()).text !== input.previous)
-        throw new TRPCError({
-          code: "CONFLICT",
-          message: ctx.i18n.t("errors.policyConflict"),
-        });
-      await client.setPolicy(input.text || "{}").catch((cause: unknown) => {
-        if (!(cause instanceof HeadscaleError)) throw cause;
-        const message = explainPolicyError(cause.message, ctx.i18n);
-        // Some versions answer mistakes in the rules with 500, too. Once
-        // explained, they are not a failure of Headscale.
-        throw new HeadscaleError(
-          message,
-          message !== cause.message && cause.status >= 500 ? 400 : cause.status,
-        );
+      await savePolicy(input.text, {
+        actor: ctx.viewer.username,
+        previous: input.previous,
+        why: input.restored ? "restored" : undefined,
       });
-      await audit(ctx.viewer.username, "policy.save");
     }),
+
+  history: procedureFor("audit", "policy").query(({ ctx }) =>
+    ctx.db.policyRevision.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 100,
+      select: { id: true, createdAt: true, actor: true, summary: true },
+    }),
+  ),
+  revision: procedureFor("audit", "policy")
+    .input(z.object({ id: z.string() }))
+    .query(({ input }) => policyRevision(input.id)),
 
   /** Switches from the file to the database and takes the rules along. */
   moveToDatabase: adminProcedure.mutation(async ({ ctx }) => {
@@ -112,10 +132,12 @@ export const policyRouter = createTRPCRouter({
     const result = await switchTo("database");
     if (result.outcome !== "applied") return result;
     try {
-      const client = await headscale();
       // The database may still contain old rules.
-      if (current.trim() || (await client.policy()).text.trim())
-        await client.setPolicy(current.trim() ? current : "{}");
+      if (current.trim() || (await (await headscale()).policy()).text.trim())
+        await writePolicy(current, {
+          actor: ctx.viewer.username,
+          moved: true,
+        });
     } catch (error) {
       // Without rules everything would be open, so go back to the file.
       await switchTo("file");

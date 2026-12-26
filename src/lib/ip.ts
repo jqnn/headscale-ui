@@ -65,3 +65,13 @@ export function contains(outer: Prefix, inner: Prefix): boolean {
 
 export const isExitRoute = (route: string) =>
   route === "0.0.0.0/0" || route === "::/0";
+
+/** Whether a host can only be reached from the same computer or home network. */
+export function isLocalHost(host: string): boolean {
+  const name = host.replace(/^\[|\]$/g, "").toLowerCase();
+  if (ipaddr.isValid(name)) return ipaddr.process(name).range() !== "unicast";
+  return (
+    !name.includes(".") ||
+    /\.(local|lan|home|internal|intranet|localdomain|home\.arpa)$/.test(name)
+  );
+}

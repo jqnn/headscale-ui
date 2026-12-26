@@ -12,7 +12,12 @@ export function RestartProgress() {
     gcTime: 0,
   });
   const step = data?.step ?? "check";
-  const at = { check: 0.5, restart: 1.2, wait: 1.6 + 1.4 * (data?.share ?? 0) };
+  const at = {
+    check: 0.5,
+    save: 0.8,
+    restart: 1.2,
+    wait: 1.6 + 1.4 * (data?.share ?? 0),
+  };
   return (
     <Progress at={at[step]} of={3}>
       {data?.undo && `${t("config.progress.undo")} `}

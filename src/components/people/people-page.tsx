@@ -1,6 +1,13 @@
 "use client";
 
-import { MoreHorizontal, Pencil, Plus, Trash2, Users } from "lucide-react";
+import {
+  Link as LinkIcon,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Trash2,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -35,7 +42,8 @@ import { Progress } from "../app/progress";
 import { Line, RowsSkeleton } from "../app/skeletons";
 import { useCan } from "../app/viewer";
 import { useDraft } from "../config/draft";
-import { usePolicy } from "../policy/use-policy";
+import { usePolicy, useProviderGroups } from "../policy/use-policy";
+import { InviteDialog, InviteLink, Invites, type NewInvite } from "./invites";
 
 export function PeoplePage() {
   const { t, listing, ago } = useI18n();
@@ -48,6 +56,8 @@ export function PeoplePage() {
   const nodes = devices.data;
   const { policy, editable: mayEditGroups } = usePolicy();
   const [adding, setAdding] = useState(false);
+  const [inviting, setInviting] = useState<{ user?: HsUser } | null>(null);
+  const [invite, setInvite] = useState<NewInvite | null>(null);
   const [grouping, setGrouping] = useState<HsUser | null>(null);
   const [renaming, setRenaming] = useState<HsUser | null>(null);
   const [removing, setRemoving] = useState<HsUser | null>(null);
@@ -71,10 +81,20 @@ export function PeoplePage() {
         description={oidc ? t("people.textSso") : t("people.text")}
         actions={
           can("people") && (
-            <Button onClick={() => setAdding(true)}>
-              <Plus />
-              {t("people.add")}
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                disabled={!users.data}
+                onClick={() => setInviting({})}
+              >
+                <LinkIcon />
+                {t("invite.invite")}
+              </Button>
+              <Button onClick={() => setAdding(true)}>
+                <Plus />
+                {t("people.add")}
+              </Button>
+            </>
           )
         }
       />
@@ -187,6 +207,14 @@ export function PeoplePage() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
+                            {can("people") && (
+                              <DropdownMenuItem
+                                onSelect={() => setInviting({ user })}
+                              >
+                                <LinkIcon />
+                                {t("invite.invite")}
+                              </DropdownMenuItem>
+                            )}
                             {mayEditGroups && (
                               <DropdownMenuItem
                                 onSelect={() => setGrouping(user)}
@@ -225,6 +253,7 @@ export function PeoplePage() {
           )
         }
       </Loaded>
+      {can("people") && <Invites />}
       {!oidc && can("features") && draft.state?.file && (
         <p className="text-muted-foreground mt-6">
           {t.rich("people.ssoHint", {
@@ -241,6 +270,21 @@ export function PeoplePage() {
       )}
 
       {adding && <AddPerson onClose={() => setAdding(false)} />}
+      {inviting && (
+        <InviteDialog
+          user={inviting.user}
+          users={users.data ?? []}
+          onClose={() => setInviting(null)}
+          onCreated={setInvite}
+        />
+      )}
+      {invite && (
+        <InviteLink
+          invite={invite}
+          sso={oidc}
+          onClose={() => setInvite(null)}
+        />
+      )}
       {grouping && (
         <GroupsDialog user={grouping} onClose={() => setGrouping(null)} />
       )}
@@ -317,7 +361,8 @@ function GroupsDialog({
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const { policy, text, commit } = usePolicy();
+  const { policy, text, sources, commit } = usePolicy();
+  const known = useProviderGroups().some((p) => p.user.id === user.id);
   const [chosen, setChosen] = useState(() => groupsOf(policy, user));
   const [added, setAdded] = useState("");
   const [created, setCreated] = useState<string[]>([]);
@@ -352,6 +397,7 @@ function GroupsDialog({
               <label className="hover:bg-muted -mx-2 flex min-h-10 items-center gap-3 rounded-lg px-2">
                 <Checkbox
                   checked={chosen.includes(key)}
+                  disabled={known && sources.has(key)}
                   onCheckedChange={(on) =>
                     setChosen(
                       on === true
@@ -361,6 +407,11 @@ function GroupsDialog({
                   }
                 />
                 <span className="min-w-0 truncate">{groupName(key)}</span>
+                {known && sources.has(key) && (
+                  <span className="text-muted-foreground text-sm">
+                    {t("groups.decidedThere")}
+                  </span>
+                )}
               </label>
             </li>
           ))}

@@ -1,11 +1,25 @@
 import { env } from "~/env";
 import { isOurs } from "~/lib/api-key";
 import { roleCan } from "~/lib/roles";
-import { createTRPCRouter, protectedProcedure } from "~/server/api/trpc";
-import { configAccess, crashReason, readState } from "~/server/config/service";
+import { isRoutine, parseLog } from "~/lib/log-lines";
+import {
+  createTRPCRouter,
+  procedureFor,
+  protectedProcedure,
+} from "~/server/api/trpc";
+import {
+  configAccess,
+  crashReason,
+  publicUrl,
+  readState,
+} from "~/server/config/service";
 import { controller } from "~/server/control";
 import { headscale, HeadscaleError } from "~/server/headscale";
 import { getConnection } from "~/server/settings";
+
+const LOG_LINES = 1000;
+/** Most of them are requests that say nothing. */
+const LINES_TO_READ = 10 * LOG_LINES;
 
 export const statusRouter = createTRPCRouter({
   /** Overview for the header, notices and system page. */
@@ -26,15 +40,9 @@ export const statusRouter = createTRPCRouter({
       readState().catch(() => null),
       ask().catch((error: unknown) => ({ error })),
     ]);
-    const publicUrl = state?.file?.values.server_url?.value;
     const base = {
       url: full ? (connection?.url ?? null) : null,
-      /** Address for devices; falls back to the internal one. */
-      publicUrl:
-        env.HEADSCALE_PUBLIC_URL?.replace(/\/+$/, "") ??
-        (typeof publicUrl === "string" && publicUrl
-          ? publicUrl
-          : (connection?.url ?? null)),
+      publicUrl: publicUrl(state, connection?.url),
       baseDomain:
         state?.file?.values["dns.magic_dns"]?.value &&
         typeof state.file.values["dns.base_domain"]?.value === "string"
@@ -46,6 +54,7 @@ export const statusRouter = createTRPCRouter({
       control: control.kind,
       canRestart: control.canRestart,
       canCheck: control.run !== null,
+      hasLog: control.logs !== null,
       config: full ? config : ({ state: "ok" } as const),
       keyFromEnv: env.HEADSCALE_API_KEY !== undefined,
     };
@@ -76,5 +85,14 @@ export const statusRouter = createTRPCRouter({
       health: full ? health : { ...health, warnings: [] },
       keyExpiry: own?.expiry ?? null,
     };
+  }),
+
+  /** What Headscale has written lately. null: nothing says how to read it. */
+  log: procedureFor("admin", "audit").query(async () => {
+    const { logs } = controller();
+    if (!logs) return null;
+    return parseLog(await logs(LINES_TO_READ))
+      .filter((line) => !isRoutine(line))
+      .slice(-LOG_LINES);
   }),
 });

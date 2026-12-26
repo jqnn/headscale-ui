@@ -1,6 +1,7 @@
 "use client";
 
-import { CircleCheck, CircleX, RotateCw } from "lucide-react";
+import { CircleCheck, CircleX, RotateCw, ScrollText } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -10,6 +11,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { api } from "~/trpc/react";
 import { Confirm } from "../app/confirm";
 import { Loaded } from "../app/loaded";
+import { mayOpen } from "../app/nav";
 import { Page, PageHeader } from "../app/page";
 import { Line } from "../app/skeletons";
 import { useCan } from "../app/viewer";
@@ -82,6 +84,14 @@ export function SystemPage() {
                     : status.problem}
                 </p>
               </div>
+              {status.hasLog && mayOpen("/settings/log", can) && (
+                <Button variant="outline" asChild>
+                  <Link href="/settings/log">
+                    <ScrollText />
+                    {t("system.log")}
+                  </Link>
+                </Button>
+              )}
               {can("admin") && (
                 <Button
                   variant="outline"

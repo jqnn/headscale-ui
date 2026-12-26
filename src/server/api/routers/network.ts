@@ -2,12 +2,15 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 import type { MessageKey } from "~/i18n";
+import { getI18n } from "~/i18n/server";
 import type { HsAuthKey, HsUserRef } from "~/lib/headscale-types";
+import { tidyAddress } from "~/lib/address";
 import { isCidr } from "~/lib/ip";
 import { roleCan } from "~/lib/roles";
 import { authIdFrom } from "~/lib/join";
 import { distinguish, personName } from "~/lib/nodes";
 import { NODE_NAME, USER_NAME } from "~/lib/validate";
+import { addressRanges, changeAddress } from "~/server/address";
 import {
   adminProcedure,
   createTRPCRouter,
@@ -23,7 +26,13 @@ import {
   requirePerson,
 } from "~/server/auth/person";
 import type { Viewer } from "~/server/auth/session";
-import { forgetConnection, headscale } from "~/server/headscale";
+import { forgetBlocked, rememberBlocked, withBlocked } from "~/server/blocked";
+import {
+  forgetConnection,
+  headscale,
+  HeadscaleError,
+  type HeadscaleClient,
+} from "~/server/headscale";
 import { pictures } from "~/server/pictures";
 import { getConnection, setSetting } from "~/server/settings";
 import { env } from "~/env";
@@ -56,11 +65,20 @@ async function requireSelf(viewer: Viewer, userId?: string) {
   if ((await requirePerson(viewer)).id !== userId) throw await forbidden();
 }
 
+async function findNode(client: HeadscaleClient, id: string) {
+  const node = (await client.nodes()).find((n) => n.id === id);
+  if (node) return node;
+  throw new TRPCError({
+    code: "NOT_FOUND",
+    message: (await getI18n()).t("devices.gone"),
+  });
+}
+
 export const nodesRouter = createTRPCRouter({
   /** Members only see their own devices. */
   list: protectedProcedure.query(async ({ ctx }) => {
     const client = await headscale({ shared: true });
-    const nodes = await client.nodes();
+    const nodes = await withBlocked(await client.nodes());
     if (!roleCan(ctx.viewer.role, "read"))
       return ownNodes(nodes, await linkPerson(ctx.viewer.id));
     const owners = new Map(
@@ -145,11 +163,61 @@ export const nodesRouter = createTRPCRouter({
       );
     }),
 
+  /** Where a new address can come from. null: it cannot be changed here. */
+  addressRanges: adminProcedure.query(() => addressRanges()),
+
+  setAddress: adminProcedure
+    .input(
+      z.object({
+        id,
+        changes: z
+          .array(
+            z.object({
+              from: z.string(),
+              to: z.string().transform(tidyAddress),
+            }),
+          )
+          .min(1)
+          .max(2),
+      }),
+    )
+    .mutation(({ input, ctx }) =>
+      changeAddress(input.id, input.changes, ctx.viewer.username),
+    ),
+
+  /** Lets in a device that is waiting or was locked out. */
   approve: devices
     .input(z.object({ node: target }))
     .mutation(async ({ input, ctx }) => {
-      await (await headscale()).approveNode(input.node.id);
-      await audit(ctx.viewer.username, "node.approve", input.node.name);
+      const client = await headscale();
+      const node = await findNode(client, input.node.id);
+      await client.setApproval(node.id, true);
+      const back = await forgetBlocked(node.machineKey);
+      await audit(
+        ctx.viewer.username,
+        back ? "node.unblock" : "node.approve",
+        input.node.name,
+      );
+    }),
+
+  /** Anyone may lock out their own, but only a manager lets it back in. */
+  block: protectedProcedure
+    .input(z.object({ node: target }))
+    .mutation(async ({ input, ctx }) => {
+      await requireNode(ctx.viewer, input.node.id);
+      const client = await headscale();
+      const node = await findNode(client, input.node.id);
+      await client.setApproval(node.id, false);
+      await rememberBlocked(node, ctx.viewer.username);
+      await audit(ctx.viewer.username, "node.block", input.node.name);
+    }),
+
+  connection: protectedProcedure
+    .input(z.object({ id }))
+    .query(async ({ input, ctx }) => {
+      if (!roleCan(ctx.viewer.role, "read"))
+        await requireNode(ctx.viewer, input.id);
+      return (await headscale({ shared: true })).connection(input.id);
     }),
 
   updateClient: devices
@@ -165,7 +233,16 @@ export const nodesRouter = createTRPCRouter({
     .input(z.object({ node: target }))
     .mutation(async ({ input, ctx }) => {
       await requireNode(ctx.viewer, input.node.id);
-      await (await headscale()).deleteNode(input.node.id);
+      const client = await headscale();
+      const nodes = await client.nodes();
+      const node = nodes.find((n) => n.id === input.node.id);
+      await client.deleteNode(input.node.id);
+      // Should it ever come back, it asks for approval like any other.
+      if (
+        node &&
+        !nodes.some((n) => n !== node && n.machineKey === node.machineKey)
+      )
+        await forgetBlocked(node.machineKey);
       await audit(ctx.viewer.username, "node.delete", input.node.name);
     }),
 
@@ -195,6 +272,52 @@ export const nodesRouter = createTRPCRouter({
       );
       await audit(ctx.viewer.username, "node.register", name, user.name);
       return { name };
+    }),
+});
+
+const waitingSsh = procedureFor("devices", "policy").input(
+  z.object({ request: z.string().trim() }),
+);
+/** The key from the link, and what to say if nobody is waiting for it. */
+async function sshRequest(request: string) {
+  const { t } = await getI18n();
+  const authId = authIdFrom(request);
+  if (!authId)
+    throw new TRPCError({ code: "BAD_REQUEST", message: t("errors.noAuthId") });
+  return {
+    authId,
+    gone: (error: unknown) => {
+      if (error instanceof HeadscaleError && error.status === 404)
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: t("errors.sshGone"),
+        });
+      throw error;
+    },
+  };
+}
+
+/** SSH sign-ins that someone has to confirm because a rule says so. */
+export const sshRouter = createTRPCRouter({
+  // The key is a secret, and the address of a query ends up in logs.
+  request: waitingSsh.mutation(async ({ input }) => {
+    const { authId, gone } = await sshRequest(input.request);
+    return (await headscale()).sshRequest(authId).catch(gone);
+  }),
+
+  answer: waitingSsh
+    .input(z.object({ allow: z.boolean() }))
+    .mutation(async ({ input, ctx }) => {
+      const { authId, gone } = await sshRequest(input.request);
+      const client = await headscale();
+      const asked = await client.sshRequest(authId).catch(gone);
+      await client.answerSsh(authId, input.allow).catch(gone);
+      await audit(
+        ctx.viewer.username,
+        input.allow ? "ssh.approve" : "ssh.reject",
+        asked.source?.name,
+        asked.destination?.name,
+      );
     }),
 });
 
@@ -253,6 +376,7 @@ export const usersRouter = createTRPCRouter({
         where: { personId: input.user.id },
         data: { personId: null, personCreated: null },
       });
+      await ctx.db.invite.deleteMany({ where: { personId: input.user.id } });
       await audit(ctx.viewer.username, "user.delete", input.user.name);
     }),
 });
@@ -292,7 +416,7 @@ export const keysRouter = createTRPCRouter({
         if (input.tags.length) throw await forbidden();
         await requireSelf(ctx.viewer, input.userId);
       }
-      const key = await (
+      const { key } = await (
         await headscale()
       ).createAuthKey({
         ...input,

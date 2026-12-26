@@ -11,10 +11,12 @@ import { tagName } from "~/lib/nodes";
 import { portsText, protoName } from "~/lib/policy/describe";
 import { listRules, setAt, type Rule } from "~/lib/policy/model";
 import { FormDialog } from "../app/form-dialog";
+import { Bans } from "./bans";
 import { Effect } from "./effect";
 import { RuleEditor } from "./rule-editor";
 import { RuleList } from "./rule-list";
 import { SelectorIcon, useSelectorText } from "./selector";
+import { Ending } from "./until";
 import { usePolicy } from "./use-policy";
 
 const TEMPLATES = [
@@ -57,13 +59,14 @@ export function Rules({
   onText: () => void;
 }) {
   const { t } = useI18n();
-  const { policy, text, commit } = usePolicy();
+  const { policy, text, endings, bans, commit } = usePolicy();
   const [template, setTemplate] = useState<(typeof TEMPLATES)[number] | null>(
     null,
   );
-  const rules = listRules(policy);
+  const rules = listRules(policy, endings);
   // Links to a single rule open it.
   const [linked, setLinked] = useParam("rule");
+  const [ban] = useParam("ban");
   const [editing, setEditing] = useState<Rule | "new" | null>(
     () => (editable && rules.find((r) => r.id === linked && r.simple)) || null,
   );
@@ -137,6 +140,15 @@ export function Rules({
         </section>
       )}
 
+      {/* Without rules everything is allowed, so there is nothing to ban yet. */}
+      {(bans.length > 0 || (editable && !open)) && (
+        <Bans
+          editable={editable}
+          linked={ban === null ? null : Number(ban)}
+          onRule={setEditing}
+        />
+      )}
+
       {editing && (
         <RuleEditor
           rule={editing === "new" ? null : editing}
@@ -163,7 +175,7 @@ export function Rules({
   );
 }
 
-const isMany = (selectors: string[]) =>
+export const isMany = (selectors: string[]) =>
   selectors.length > 1 || /^(\*|autogroup:|tag:)/.test(selectors[0] ?? "");
 
 export function Names({
@@ -230,6 +242,7 @@ export function Sentence({ rule }: { rule: Rule }) {
           {rule.via.length > 0 &&
             t("rules.onlyVia", { tags: i18n.listing(rule.via.map(tagName)) })}
         </span>
+        <Ending until={rule.until} />
       </span>
     </span>
   );

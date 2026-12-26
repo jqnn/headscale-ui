@@ -22,6 +22,8 @@ type Status =
 export function issuesOf(nodes: HsNode[], status: Status | undefined): Issue[] {
   const issues: Issue[] = [];
   for (const node of nodes) {
+    // Whoever was locked out has been decided on, whatever it still offers.
+    if (node.blocked) continue;
     if (!node.approved)
       issues.push({ id: `approve/${node.id}`, kind: "approve", node });
     const routes = pendingSubnets(node);

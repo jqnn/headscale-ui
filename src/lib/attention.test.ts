@@ -31,6 +31,16 @@ describe("issuesOf", () => {
     ]);
   });
 
+  it("asks nothing more about a device that was locked out", () => {
+    const blocked = node("1", {
+      approved: false,
+      blocked: "2026-12-01T10:00:00Z",
+      advertisedRoutes: ["10.0.0.0/24"],
+      expiry: inDays(1),
+    });
+    expect(issuesOf([blocked], online())).toEqual([]);
+  });
+
   it("warns before a device or the key expires, but not about tags", () => {
     const soon = inDays(3);
     const nodes = [

@@ -19,7 +19,12 @@ import { useParam } from "~/hooks/use-param";
 
 import type { HsNode } from "~/lib/headscale-types";
 import { portsText, visitorsOf, visitorsText } from "~/lib/policy/describe";
-import { reachFrom, targetName, type Target } from "~/lib/policy/evaluate";
+import {
+  reachFrom,
+  rulesTo,
+  targetName,
+  type Target,
+} from "~/lib/policy/evaluate";
 import { layoutMap, type MapNode, type Spot } from "~/lib/policy/layout";
 import { cn } from "~/lib/utils";
 import { colorOf } from "../app/avatar";
@@ -30,6 +35,7 @@ import { Line } from "../app/skeletons";
 import { useCan } from "../app/viewer";
 import { NodeIcon } from "../nodes/node-icon";
 import { useNetworkQuery, usePolicy, type Network } from "./use-policy";
+import { Why } from "./why";
 
 /** Slightly curved line, so that connections do not cover each other. */
 function curve(a: Spot, b: Spot): string {
@@ -136,6 +142,11 @@ function MapView({ net }: { net: Network }) {
   const targets = useMemo(
     () => (selected ? reachFrom(policy, net, selected.id) : []),
     [policy, net, selected],
+  );
+
+  const visitors = useMemo(
+    () => (selected ? visitorsOf(policy, net, selected.id, i18n) : []),
+    [policy, net, selected, i18n],
   );
 
   const reached = new Set(
@@ -282,10 +293,10 @@ function MapView({ net }: { net: Network }) {
             key={selected.id}
             name={selected.name}
             targets={targets}
-            visitors={visitorsText(
-              visitorsOf(policy, net, selected.id, i18n),
-              i18n,
-            )}
+            visitors={visitorsText(visitors, i18n)}
+            visitedBy={
+              visitors.length ? rulesTo(policy, net, selected.id) : null
+            }
             blocked={net.nodes
               .filter((n) => n.id !== selected.id && !reached.has(n.id))
               .map((n) => n.name)}
@@ -310,6 +321,8 @@ const dotFor = (slot: number) =>
   slot < 24 ? slot * 0.8 : Math.min(44, Math.max(24, slot * 0.5));
 /** Not enough room for names. */
 const isCrowded = (slot: number) => slot < 56;
+/** A second line of a name would cover the device below. */
+const isTight = (slot: number) => slot < 93;
 
 function Devices({
   spots,
@@ -460,9 +473,11 @@ function Face({
         <span
           className={cn(
             "bg-background/80 rounded px-1 text-xs font-medium",
-            crowded
-              ? "relative z-10 whitespace-nowrap"
-              : "line-clamp-2 w-max max-w-[calc(100%+1.5rem)] leading-tight wrap-anywhere",
+            !isTight(slot)
+              ? "line-clamp-2 w-max max-w-[calc(100%+1.5rem)] leading-tight wrap-anywhere"
+              : active
+                ? "relative z-10 whitespace-nowrap"
+                : "max-w-[calc(100%+2px)] truncate px-px text-[0.6875rem]",
           )}
         >
           {node.name}
@@ -513,6 +528,7 @@ function Reach({
   name,
   targets,
   visitors,
+  visitedBy,
   blocked,
   onSelect,
   children,
@@ -520,6 +536,8 @@ function Reach({
   name: string;
   targets: Target[];
   visitors: string;
+  /** The rules that let the visitors in. null: there are none. */
+  visitedBy: Set<string> | null;
   blocked: string[];
   onSelect: (id: string) => void;
   children: React.ReactNode;
@@ -563,9 +581,13 @@ function Reach({
                   </span>
                 </>
               );
-              const style = "flex w-full items-center gap-3 py-2.5 text-left";
+              const style =
+                "flex min-w-0 flex-1 items-center gap-3 py-2.5 text-left";
               return (
-                <li key={targetName(target) + target.kind}>
+                <li
+                  key={targetName(target) + target.kind}
+                  className="flex items-center gap-2"
+                >
                   {target.kind === "node" ? (
                     <button
                       type="button"
@@ -577,6 +599,14 @@ function Reach({
                   ) : (
                     <div className={style}>{content}</div>
                   )}
+                  <Why
+                    question={t("map.whyReach", {
+                      from: name,
+                      to: targetName(target),
+                    })}
+                    rules={target.rules}
+                    className="-mr-3"
+                  />
                 </li>
               );
             }}
@@ -592,7 +622,16 @@ function Reach({
         )}
       </section>
       <section>
-        <h2 className="font-semibold">{t("map.visitors")}</h2>
+        <div className="flex items-center gap-2">
+          <h2 className="min-w-0 flex-1 font-semibold">{t("map.visitors")}</h2>
+          {visitedBy && (
+            <Why
+              question={t("map.whyVisitors", { name })}
+              rules={visitedBy}
+              className="-my-1.5 -mr-3"
+            />
+          )}
+        </div>
         <p className="text-muted-foreground">{visitors}</p>
       </section>
       {children}

@@ -2,13 +2,18 @@ import {
   applyEdits,
   findNodeAtLocation,
   format,
+  getNodeValue,
   modify,
   parse,
   parseTree,
   printParseErrorCode,
+  stripComments,
   type JSONPath,
+  type Node,
   type ParseError,
 } from "jsonc-parser";
+
+import { endingsOf, setEnding } from "./endings";
 
 /** Access rules in HuJSON (JSON with comments and trailing commas). */
 export type AclRule = {
@@ -139,9 +144,14 @@ export type Rule = {
   via: string[];
   /** false: contains details that can only be edited in the text view. */
   simple: boolean;
+  /** When the rule ends on its own. */
+  until?: string;
 };
 
-export function listRules(policy: Policy): Rule[] {
+export function listRules(
+  policy: Policy,
+  endings?: Map<string, string>,
+): Rule[] {
   const acls = Array.isArray(policy.acls) ? policy.acls : [];
   const grants = Array.isArray(policy.grants) ? policy.grants : [];
   return [
@@ -154,6 +164,7 @@ export function listRules(policy: Policy): Rule[] {
       proto: rule?.proto,
       via: [],
       simple: true,
+      until: endings?.get(`acls/${index}`),
     })),
     ...grants.map((rule, index): Rule => {
       const ip = strings(rule?.ip).map(splitIp);
@@ -173,6 +184,7 @@ export function listRules(policy: Policy): Rule[] {
         proto: protos.size === 1 ? ip[0]!.proto : undefined,
         via: strings(rule?.via),
         simple: protos.size === 1 && !rule.app && !rule.srcPosture,
+        until: endings?.get(`grants/${index}`),
       };
     }),
   ];
@@ -187,35 +199,47 @@ export const formatPolicy = (text: string) =>
 
 const orEmpty = (text: string) => (text.trim() ? text : "{}\n");
 
+function nodeAt(text: string, path: JSONPath): Node | undefined {
+  const tree = parseTree(text, [], { allowTrailingComma: true });
+  return tree && findNodeAtLocation(tree, path);
+}
+
 export function setAt(text: string, path: JSONPath, value: unknown): string {
   const source = orEmpty(text);
   return applyEdits(source, modify(source, path, value, FORMAT));
 }
 
-/**
- * By hand instead of with `modify`: that garbles the text when the last entry
- * of a single-line list or a single one with a trailing comma is removed.
- */
-export function removeAt(text: string, path: JSONPath): string {
-  const tree = parseTree(text, [], { allowTrailingComma: true });
-  const value = tree && findNodeAtLocation(tree, path);
-  if (!value) return text;
-  const item = value.parent?.type === "property" ? value.parent : value;
-  const siblings = item.parent?.children ?? [];
-  const index = siblings.indexOf(item);
-  const next = siblings[index + 1];
-  if (next) return text.slice(0, item.offset) + text.slice(next.offset);
-  const end = item.offset + item.length;
-  const previous = siblings[index - 1];
-  // A comment after it belongs to the removed entry, and a trailing comma
-  // has nothing left to separate without an entry before it.
-  const tail = previous
-    ? /^[ \t]*,?[ \t]*\/\/[^\n]*/.exec(text.slice(end))
-    : /^\s*,/.exec(text.slice(end));
-  return (
-    text.slice(0, previous ? previous.offset + previous.length : item.offset) +
-    text.slice(end + (tail?.[0].length ?? 0))
-  );
+/** Puts a new rule in the place of one. Comments inside it stay. */
+export function replaceAt(
+  text: string,
+  path: JSONPath,
+  value: Record<string, unknown>,
+): string {
+  const node = nodeAt(text, path);
+  if (!node) return setAt(text, path, value);
+  const source = text.slice(node.offset, node.offset + node.length);
+  if (stripComments(source) === source) return setAt(text, path, value);
+  const before = getNodeValue(node) as Record<string, unknown>;
+  let next = text;
+  for (const key of Object.keys(before))
+    if (!(key in value)) next = removeAt(next, [...path, key]);
+  for (const [key, part] of Object.entries(value))
+    if (JSON.stringify(part) !== JSON.stringify(before[key]))
+      next = setAt(next, [...path, key], part);
+  return next;
+}
+
+/** Takes out the rules whose time is up, and says which ones. */
+export function removeEnded(text: string, now: number) {
+  const ended = [...endingsOf(text)]
+    .filter(([, until]) => Date.parse(until) <= now)
+    .map(([id]) => id);
+  // From the end, so that the others keep their places until then.
+  const next = [...ended].reverse().reduce((rest, id) => {
+    const [kind, index] = id.split("/");
+    return removeAt(rest, [kind!, Number(index)]);
+  }, text);
+  return { text: next, ended };
 }
 
 export function insertAt(text: string, path: JSONPath, value: unknown): string {
@@ -248,23 +272,23 @@ function splitGap(gap: string, isLast: boolean) {
   };
 }
 
-/** Moves an entry of a list. Comments stay with the entry they belong to. */
-export function moveAt(
-  text: string,
-  path: JSONPath,
-  from: number,
-  to: number,
-): string {
-  const tree = parseTree(text, [], { allowTrailingComma: true });
-  const list = tree && findNodeAtLocation(tree, path);
-  const items = list?.type === "array" ? (list.children ?? []) : [];
-  if (!list || from === to || !items[from] || !items[to]) return text;
+/** Notes of this interface (marks.ts) at the start are about the whole list. */
+const NOTES =
+  /^(?:\s*(?:\/\/[^\S\n]*headscale-ui:[^\n]*|\/\*\s*headscale-ui:[^]*?\*\/))+/;
 
+type Entry = { space: string; lead: string; value: string; tail: string };
+
+/** The entries of a list or an object, each with the comments that are its own. */
+function takeApart(text: string, list: Node) {
+  const items = list.children ?? [];
   const start = list.offset + 1;
   const end = list.offset + list.length - 1;
-  const opening = splitGap(text.slice(start, items[0]!.offset), false);
-  let rest = opening.rest;
-  const entries = items.map((item, i) => {
+  const first = text.slice(start, items[0]!.offset);
+  const notes = NOTES.exec(first)?.[0] ?? "";
+  const opening = splitGap(first.slice(notes.length), false);
+  let { rest } = opening;
+  let comma = false;
+  const entries = items.map((item, i): Entry => {
     const itemEnd = item.offset + item.length;
     const isLast = i === items.length - 1;
     const gap = splitGap(
@@ -274,30 +298,96 @@ export function moveAt(
     // The space belongs to the place, not to the entry.
     const lead = rest.trimStart();
     const space = rest.slice(0, rest.length - lead.length);
-    rest = gap.rest;
-    const value = lead + text.slice(item.offset, itemEnd);
-    return { space, value, tail: gap.tail, comma: gap.comma };
+    ({ rest, comma } = gap);
+    return {
+      space,
+      lead,
+      value: text.slice(item.offset, itemEnd),
+      tail: gap.tail,
+    };
   });
-  const closing = rest;
+  return {
+    before: text.slice(0, start),
+    /** Notes, and a comment on the line where the list begins. */
+    opening: notes + opening.tail,
+    entries,
+    /** Whether there is a comma after the last entry, too. */
+    comma,
+    closing: rest,
+    after: text.slice(end),
+  };
+}
 
-  const order = [...entries];
-  order.splice(to, 0, ...order.splice(from, 1));
+function putTogether(
+  {
+    before,
+    opening,
+    entries: places,
+    comma,
+    closing,
+    after,
+  }: ReturnType<typeof takeApart>,
+  entries: Entry[],
+): string {
   // A line comment must not swallow what follows it at its new place.
-  const after = (tail: string | undefined, space: string) =>
-    tail?.includes("//") && !space.includes("\n") ? `\n${space}` : space;
+  const apart = (tail: string, space: string) =>
+    tail.includes("//") && !space.includes("\n") ? `\n${space}` : space;
+  const tails = [opening, ...entries.map(({ tail }) => tail)];
   return [
-    text.slice(0, start),
-    opening.tail,
-    ...order.map(
-      ({ value, tail }, i) =>
-        after(order[i - 1]?.tail, entries[i]!.space) +
+    before,
+    opening,
+    ...entries.map(
+      ({ lead, value, tail }, i) =>
+        apart(tails[i]!, places[i]!.space) +
+        lead +
         value +
-        (entries[i]!.comma ? "," : "") +
+        (comma || i < entries.length - 1 ? "," : "") +
         tail,
     ),
-    after(order.at(-1)!.tail, closing),
-    text.slice(end),
+    apart(tails.at(-1)!, closing),
+    after,
   ].join("");
+}
+
+/** Moves an entry of a list. Comments stay with the entry they belong to. */
+export function moveAt(
+  text: string,
+  path: JSONPath,
+  from: number,
+  to: number,
+): string {
+  const list = nodeAt(text, path);
+  const items = list?.type === "array" ? (list.children ?? []) : [];
+  if (!list || from === to || !items[from] || !items[to]) return text;
+  const parts = takeApart(text, list);
+  const order = [...parts.entries];
+  order.splice(to, 0, ...order.splice(from, 1));
+  return putTogether(parts, order);
+}
+
+/**
+ * By hand instead of with `modify`: that garbles the text when the last entry
+ * of a single-line list or a single one with a trailing comma is removed. The
+ * comments of the entry go with it, those of its neighbors stay.
+ */
+export function removeAt(text: string, path: JSONPath): string {
+  const value = nodeAt(text, path);
+  const item = value?.parent?.type === "property" ? value.parent : value;
+  const list = item?.parent;
+  if (!list) return text;
+  const parts = takeApart(text, list);
+  const index = list.children!.indexOf(item);
+  const rest = parts.entries.filter((_, i) => i !== index);
+  // A paragraph of its own is not about this one entry, but a headline.
+  const headline = /^[^]*\n[^\S\n]*\n/.exec(parts.entries[index]!.lead)?.[0];
+  if (headline) {
+    const next = rest[index];
+    const indent = /[^\S\n]*$/.exec(parts.entries[index]!.space)![0];
+    if (next) rest[index] = { ...next, lead: headline + indent + next.lead };
+    else parts.closing = `\n${indent}${headline.trimEnd()}${parts.closing}`;
+  }
+  if (!rest.length && !headline && !parts.closing.trim()) parts.closing = "";
+  return putTogether(parts, rest);
 }
 
 export type RuleInput = {
@@ -306,6 +396,8 @@ export type RuleInput = {
   /** undefined: all protocols */
   proto?: string;
   via?: string[];
+  /** When the rule ends on its own. undefined: never. */
+  until?: string;
 };
 
 const without = <T extends object>(value: T | undefined, key: keyof T) => {
@@ -347,13 +439,15 @@ export function updateRule(
           .map((p) => (input.proto ? `${input.proto}:${p.trim()}` : p.trim())),
         ...(via ? { via } : {}),
       };
+      const place = ["grants", index + offset];
       next =
         offset === 0 && replaces
-          ? setAt(next, ["grants", index], {
+          ? replaceAt(next, place, {
               ...without(grants[index], "via"),
               ...grant,
             })
-          : insertAt(next, ["grants", index + offset], grant);
+          : insertAt(next, place, grant);
+      next = setEnding(next, place, input.until);
     });
     return next;
   }
@@ -365,9 +459,14 @@ export function updateRule(
     src: input.src,
     dst: input.dst.map(joinDst),
   };
-  if (id) return setAt(text, ["acls", Number(indexText)], rule);
-  if (!Array.isArray(policy.acls)) return setAt(text, ["acls"], [rule]);
-  return insertAt(text, ["acls", policy.acls.length], rule);
+  const count = Array.isArray(policy.acls) ? policy.acls.length : null;
+  const place = ["acls", id ? Number(indexText) : (count ?? 0)];
+  const next = id
+    ? replaceAt(text, place, rule)
+    : count === null
+      ? setAt(text, ["acls"], [rule])
+      : insertAt(text, place, rule);
+  return setEnding(next, place, input.until);
 }
 
 /** Replaces "mira@" wherever it is a whole entry or comes before ports. */
@@ -392,6 +491,8 @@ export function defineTags(text: string, tags: string[]): string {
 export type Use =
   | { kind: "rule"; id: string }
   | { kind: "ssh"; index: number }
+  /** A ban, see bans.ts. */
+  | { kind: "ban"; index: number }
   /** Automatic approval of a network. */
   | { kind: "route"; key: string }
   /** Automatic approval of exit nodes. */
@@ -401,7 +502,11 @@ export type Use =
   | { kind: "text"; key: string };
 
 /** Where the entry occurs outside its own definition. */
-export function usesOf(policy: Policy, name: string): Use[] {
+export function usesOf(
+  policy: Policy,
+  name: string,
+  bans: { src: string[]; dst: string[] }[] = [],
+): Use[] {
   const mentions = (value: unknown) => {
     const text = JSON.stringify(value) ?? "";
     return text.includes(`"${name}"`) || text.includes(`"${name}:`);
@@ -438,6 +543,7 @@ export function usesOf(policy: Policy, name: string): Use[] {
     keys(section).filter((key) => key !== name);
   return [
     ...uses,
+    ...keys(bans).map((i): Use => ({ kind: "ban", index: Number(i) })),
     ...others(groups).map((key): Use => ({ kind: "group", key })),
     ...others(tagOwners).map((key): Use => ({ kind: "tag", key })),
   ];

@@ -1,9 +1,12 @@
 import "server-only";
 
+import type { Locale } from "~/i18n/config";
 import type { Generation } from "~/lib/headscale-types";
+import type { NewsKind, Reported } from "~/lib/news";
 import type { Role } from "~/lib/roles";
 import { env } from "~/env";
 import { db } from "~/server/db";
+import type { Channels } from "~/server/notify/send";
 import { decrypt, encrypt } from "~/server/secrets";
 
 /** Values that the interface remembers itself. */
@@ -44,6 +47,29 @@ export type Settings = {
   gravatar: boolean;
   /** Saved, but Headscale is still running with the old state. */
   "config.restartPending": boolean;
+  backup: {
+    nightly: boolean;
+    /** When it last worked, or when it was turned on. */
+    last: string;
+    failure?: { at: string; text: string };
+  };
+  notifications: {
+    /** Of whoever saved it last: there is no browser that could say. */
+    locale: Locale;
+    /** Address of this interface, for links. */
+    origin: string;
+    channels: Channels;
+    kinds: NewsKind[];
+  };
+  "notifications.state": Reported & {
+    /** Since when Headscale does not answer. */
+    downSince?: string;
+    /** Latest versions, as of the last time anyone asked. */
+    latest?: { at: string; headscale: string | null; ui: string | null };
+    /** Why the last message did not arrive, and when to try again. */
+    failure?: { at: string; text: string; retryAt: string; tries: number };
+    lastSent?: string;
+  };
 };
 
 export async function getSetting<K extends keyof Settings>(

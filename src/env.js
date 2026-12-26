@@ -52,6 +52,7 @@ export const env = createEnv({
     PROXY_AUTH_NAME_HEADER: z.string().optional(),
     PROXY_AUTH_PICTURE_HEADER: z.string().optional(),
     PROXY_AUTH_ROLE_HEADER: z.string().optional(),
+    PROXY_AUTH_GROUPS_HEADER: z.string().optional(),
 
     /** Sign-in with a signed JWT in a header. */
     JWT_AUTH_HEADER: z.string().optional(),
@@ -65,6 +66,7 @@ export const env = createEnv({
       )
       .optional(),
     JWT_AUTH_ROLE_CLAIM: z.string().optional(),
+    JWT_AUTH_GROUPS_CLAIM: z.string().optional(),
 
     /** Role for accounts newly created by proxy or JWT. */
     AUTH_DEFAULT_ROLE: role.default("member"),
@@ -117,11 +119,13 @@ export const env = createEnv({
     PROXY_AUTH_NAME_HEADER: process.env.PROXY_AUTH_NAME_HEADER,
     PROXY_AUTH_PICTURE_HEADER: process.env.PROXY_AUTH_PICTURE_HEADER,
     PROXY_AUTH_ROLE_HEADER: process.env.PROXY_AUTH_ROLE_HEADER,
+    PROXY_AUTH_GROUPS_HEADER: process.env.PROXY_AUTH_GROUPS_HEADER,
     JWT_AUTH_HEADER: process.env.JWT_AUTH_HEADER,
     JWT_AUTH_ISSUER: process.env.JWT_AUTH_ISSUER,
     JWT_AUTH_AUDIENCE: process.env.JWT_AUTH_AUDIENCE,
     JWT_AUTH_JWKS_URL: process.env.JWT_AUTH_JWKS_URL,
     JWT_AUTH_ROLE_CLAIM: process.env.JWT_AUTH_ROLE_CLAIM,
+    JWT_AUTH_GROUPS_CLAIM: process.env.JWT_AUTH_GROUPS_CLAIM,
     AUTH_DEFAULT_ROLE: process.env.AUTH_DEFAULT_ROLE,
     AUTH_LOGOUT_URL: process.env.AUTH_LOGOUT_URL,
     HEADSCALE_API_KEY: secret("HEADSCALE_API_KEY"),

@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 import type { MessageKey } from "~/i18n";
+import { getI18n } from "~/i18n/server";
 import { env } from "~/env";
 import {
   adminProcedure,
@@ -13,7 +14,8 @@ import { audit } from "~/server/audit";
 import { limited, recordFailure } from "~/server/auth/limit";
 import { hashPassword } from "~/server/auth/password";
 import { externalIdentity } from "~/server/auth/external";
-import { createSession, isSetUp } from "~/server/auth/session";
+import { createSession, isSetUp, type Viewer } from "~/server/auth/session";
+import { addresses, begin, canBegin } from "~/server/config/first";
 import { configAccess } from "~/server/config/service";
 import { controller, createApiKeyLocally } from "~/server/control";
 import {
@@ -92,11 +94,8 @@ export const setupRouter = createTRPCRouter({
 
   /** What the interface finds out on its own. */
   probe: adminProcedure.query(async () => {
-    const candidates = env.HEADSCALE_URL
-      ? [env.HEADSCALE_URL]
-      : ["http://headscale:8080", "http://127.0.0.1:8080"];
     let found: { url: string; version: string } | null = null;
-    for (const url of candidates) {
+    for (const url of addresses()) {
       try {
         found = { url, version: await fetchVersion(url) };
         break;
@@ -108,31 +107,58 @@ export const setupRouter = createTRPCRouter({
     return {
       found,
       connected: (await getConnection()) !== null,
-      fixedUrl: env.HEADSCALE_URL !== undefined,
+      fixedUrl: env.HEADSCALE_URL ?? null,
       canCreateKey: control.run !== null,
       control: control.kind,
       config: await configAccess(),
+      canBegin: await canBegin(),
     };
   }),
 
+  /** Sets up a Headscale that has no config.yaml yet. */
+  begin: adminProcedure
+    .input(
+      z.object({
+        serverUrl: httpUrl.transform((url) => url.replace(/\/+$/, "")),
+        baseDomain: z.string().trim().toLowerCase(),
+      }),
+    )
+    .mutation(async ({ input, ctx }) => {
+      const { url, waiting } = await begin(input, ctx.viewer.username);
+      if (waiting !== null) return { connected: false, waiting };
+      // If the key does not work out, someone has to enter one.
+      const connected = await connectTo(url, undefined, ctx.viewer).then(
+        () => true,
+        () => false,
+      );
+      return { connected, waiting };
+    }),
+
   connect: adminProcedure
     .input(z.object({ url: httpUrl, apiKey: z.string().trim().optional() }))
-    .mutation(async ({ input, ctx }) => {
-      const version = await fetchVersion(input.url);
-      const apiKey =
-        input.apiKey ?? (await createApiKeyLocally(generationOf(version)));
-      if (!apiKey)
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: ctx.i18n.t("errors.noAutoKey"),
-        });
-      const client = await connect(input.url, apiKey);
-      // Only a real request shows whether the key is valid.
-      await client.users();
-      await setSetting("headscale.url", input.url);
-      await setSetting("headscale.apiKey", apiKey);
-      forgetConnection();
-      await audit(ctx.viewer.username, "headscale.connect", input.url);
-      return { version };
-    }),
+    .mutation(({ input, ctx }) =>
+      connectTo(input.url, input.apiKey, ctx.viewer),
+    ),
 });
+
+/** Without a key, one is created with the help of the headscale program. */
+async function connectTo(
+  url: string,
+  given: string | undefined,
+  { username }: Viewer,
+) {
+  const version = await fetchVersion(url);
+  const apiKey = given ?? (await createApiKeyLocally(generationOf(version)));
+  if (!apiKey)
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: (await getI18n()).t("errors.noAutoKey"),
+    });
+  const client = await connect(url, apiKey);
+  // Only a real request shows whether the key is valid.
+  await client.users();
+  await setSetting("headscale.url", url);
+  await setSetting("headscale.apiKey", apiKey);
+  forgetConnection();
+  await audit(username, "headscale.connect", url);
+}

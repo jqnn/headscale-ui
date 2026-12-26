@@ -164,6 +164,13 @@ describe("references", () => {
       { kind: "tag", key: "tag:y" },
     ]);
     expect(usesOf(policy, "group:ab")).toEqual([]);
+    const bans = [
+      { src: ["group:b"], dst: ["*"] },
+      { src: ["group:ab"], dst: ["tag:x"] },
+    ];
+    expect(usesOf(policy, "group:ab", bans)).toEqual([
+      { kind: "ban", index: 1 },
+    ]);
   });
 
   it("finds uses in sections of an unexpected shape", () => {

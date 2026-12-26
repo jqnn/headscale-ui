@@ -467,6 +467,83 @@ export function reachTo(
   return reached;
 }
 
+/** The rules that let anyone reach `nodeId`. */
+export function rulesTo(
+  policy: Policy,
+  net: Network,
+  nodeId: string,
+): Set<string> {
+  const { index, kindOf } = reachability(policy, net);
+  const found = new Set<string>();
+  const at = index.position.get(nodeId);
+  if (at === undefined) return found;
+  const owner = index.nodes[at]!.owner?.id;
+  /** Whether the devices these rules apply to include one of the owner. */
+  const asking = new Map<Allow[], boolean>();
+  index.nodes.forEach((from, i) => {
+    if (i === at) return;
+    const { allows } = kindOf(i);
+    const own = owner !== undefined && from.owner?.id === owner;
+    asking.set(allows, own || !!asking.get(allows));
+  });
+  for (const [allows, own] of asking)
+    for (const { rule, self, nodes } of allows)
+      if (rule && !found.has(rule) && (self ? own : nodes.includes(at)))
+        found.add(rule);
+  return found;
+}
+
+/** Everything that these entries cover: devices and shared networks. */
+export function covered(policy: Policy, net: Network, selectors: string[]) {
+  const index = indexOf(net);
+  const { nodes, routes } = merge(selectors.map(resolver(policy, index)));
+  return { nodes: nodes.map((at) => index.nodes[at]!), routes };
+}
+
+export type Way = { from: HsNode; to: string; rule: string };
+
+/**
+ * Any one way in which something in `src` reaches something in `dst`. The
+ * devices of one person do not count as different from each other.
+ */
+export function findWay(
+  policy: Policy,
+  net: Network,
+  src: string[],
+  dst: string[],
+): Way | null {
+  const { index, kindOf } = reachability(policy, net);
+  const to = covered(policy, net, dst);
+  const targets = new Set(to.nodes.map((n) => index.position.get(n.id)!));
+  const networks = new Set(to.routes);
+  // The answer is the same for devices with the same rules and owner.
+  const seen = new Map<Kind, Set<string | undefined>>();
+  for (const from of covered(policy, net, src).nodes) {
+    const kind = kindOf(index.position.get(from.id)!);
+    const owner = from.owner?.id;
+    const known = seen.get(kind) ?? new Set();
+    if (owner !== undefined && known.has(owner)) continue;
+    seen.set(kind, known.add(owner));
+    for (const { nodes, routes, self, rule } of kind.allows) {
+      if (self) continue;
+      const at = nodes.find((n) => {
+        const node = index.nodes[n]!;
+        return (
+          targets.has(n) &&
+          node !== from &&
+          (owner === undefined || node.owner?.id !== owner)
+        );
+      });
+      if (at !== undefined) return { from, to: index.nodes[at]!.name, rule };
+      const route = routes.find(
+        (r) => networks.has(r) && !from.enabledRoutes.includes(r),
+      );
+      if (route) return { from, to: route, rule };
+    }
+  }
+  return null;
+}
+
 export const targetName = (t: Target) =>
   t.kind === "node" ? t.node.name : t.kind === "subnet" ? t.route : "Internet";
 

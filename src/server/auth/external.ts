@@ -85,12 +85,16 @@ export function fromProxy(headers: Headers): Identity | null {
     name: read(env.PROXY_AUTH_NAME_HEADER),
     picture: webAddress(read(env.PROXY_AUTH_PICTURE_HEADER)),
     ...(env.PROXY_AUTH_ROLE_HEADER
-      ? {
-          role: roleFrom(read(env.PROXY_AUTH_ROLE_HEADER)?.split(/[,;|]/)),
-        }
+      ? { role: roleFrom(list(read(env.PROXY_AUTH_ROLE_HEADER))) }
+      : {}),
+    ...(env.PROXY_AUTH_GROUPS_HEADER
+      ? { groups: namesIn(list(read(env.PROXY_AUTH_GROUPS_HEADER))) }
       : {}),
   };
 }
+
+/** Several values in one header. */
+const list = (value: string | null) => value?.split(/[,;|]/);
 
 // --- Signed JWT --------------------------------------------------------------
 
@@ -130,7 +134,12 @@ async function fromJwt(headers: Headers): Promise<Identity | null> {
       requiredClaims: ["exp", "sub"],
       clockTolerance: 30,
     });
-    return fromClaims(payload, env.JWT_AUTH_ISSUER!, env.JWT_AUTH_ROLE_CLAIM);
+    return fromClaims(
+      payload,
+      env.JWT_AUTH_ISSUER!,
+      env.JWT_AUTH_ROLE_CLAIM,
+      env.JWT_AUTH_GROUPS_CLAIM,
+    );
   } catch (error) {
     log.warn("auth", "rejected token", { reason: (error as Error).message });
     return null;
@@ -141,6 +150,12 @@ async function fromJwt(headers: Headers): Promise<Identity | null> {
 
 const text = (value: unknown) =>
   typeof value === "string" && value.trim() ? value.trim() : null;
+
+/** Names of groups, or null if there is nothing that could be some. */
+const namesIn = (value: unknown): string[] | null =>
+  Array.isArray(value) || text(value)
+    ? [value].flat().flatMap((name) => text(name) ?? [])
+    : null;
 
 export function webAddress(value: unknown): string | null {
   const url = text(value);
@@ -168,6 +183,7 @@ export function fromClaims(
   claims: JWTPayload | Record<string, unknown>,
   issuer: string,
   roleClaim: string | undefined,
+  groupsClaim = "groups",
 ): Identity | null {
   const id = text(claims.sub);
   if (!id) return null;
@@ -184,5 +200,6 @@ export function fromClaims(
     name: text(claims.name),
     picture: webAddress(claims.picture),
     ...(roleClaim ? { role: roleFrom(claim(claims, roleClaim)) } : {}),
+    groups: namesIn(claim(claims, groupsClaim)),
   };
 }

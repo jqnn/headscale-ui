@@ -16,16 +16,20 @@ import {
 } from "~/components/ui/dialog";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
-import { auditText, summaryText } from "~/lib/audit-text";
+import { useParam } from "~/hooks/use-param";
+import { summaryText } from "~/lib/audit-text";
 
 import { api, type RouterOutputs } from "~/trpc/react";
 import { Confirm } from "../app/confirm";
 import { Loaded } from "../app/loaded";
 import { Empty, Page, PageHeader } from "../app/page";
 import { RowsSkeleton } from "../app/skeletons";
+import { useCan } from "../app/viewer";
 import { Diff } from "../config/diff";
 import { useDraft } from "../config/draft";
 import { RestartProgress } from "../config/restart-progress";
+import { PolicyHistory } from "../policy/policy-history";
+import { AuditList } from "./audit-list";
 import { BACK } from "./section-page";
 
 type Revision = RouterOutputs["config"]["history"][number];
@@ -38,19 +42,31 @@ const OUTCOME = {
 
 export function HistoryPage() {
   const { t } = useI18n();
+  const can = useCan();
+  const [view, setView] = useParam("view");
+  // Whoever may only change rules sees nothing but their history.
+  const tab = can("audit") ? (view ?? "config") : "rules";
   return (
     <Page>
       <PageHeader back={BACK} title={t("nav.history")} />
-      <Tabs defaultValue="config">
-        <TabsList className="mb-4">
-          <TabsTrigger value="config">{t("history.versions")}</TabsTrigger>
-          <TabsTrigger value="audit">{t("history.actions")}</TabsTrigger>
-        </TabsList>
+      <Tabs value={tab} onValueChange={setView}>
+        {can("audit") && (
+          <div className="-mx-4 mb-4 overflow-x-auto px-4">
+            <TabsList>
+              <TabsTrigger value="config">{t("history.versions")}</TabsTrigger>
+              <TabsTrigger value="rules">{t("history.rules")}</TabsTrigger>
+              <TabsTrigger value="audit">{t("history.actions")}</TabsTrigger>
+            </TabsList>
+          </div>
+        )}
         <TabsContent value="config">
           <Revisions />
         </TabsContent>
+        <TabsContent value="rules">
+          <PolicyHistory />
+        </TabsContent>
         <TabsContent value="audit">
-          <Audit />
+          <AuditList />
         </TabsContent>
       </Tabs>
     </Page>
@@ -206,39 +222,5 @@ function RevisionDialog({
         </Confirm>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function Audit() {
-  const i18n = useI18n();
-  const { t, dateTime } = i18n;
-  const query = api.config.audit.useQuery();
-  return (
-    <Loaded
-      query={query}
-      loading={t("history.loading")}
-      failed={t("failure.history")}
-      skeleton={<RowsSkeleton action={null} className="py-2.5" />}
-    >
-      {(events) =>
-        events.length === 0 ? (
-          <Empty title={t("history.noActions")}>
-            {t("history.noActionsText")}
-          </Empty>
-        ) : (
-          <ul className="divide-y border-y">
-            {events.map((e) => (
-              <li key={e.id} className="flex flex-wrap gap-x-6 py-2.5">
-                <span className="min-w-0 flex-1 basis-72 wrap-anywhere">
-                  <span className="font-medium">{e.actor}</span>{" "}
-                  {auditText(e, i18n)}
-                </span>
-                <span className="text-muted-foreground">{dateTime(e.at)}</span>
-              </li>
-            ))}
-          </ul>
-        )
-      }
-    </Loaded>
   );
 }

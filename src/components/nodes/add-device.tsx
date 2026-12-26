@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  Check,
-  ChevronDown,
-  Laptop,
-  Loader2,
-  Server,
-  Smartphone,
-} from "lucide-react";
+import { ChevronDown, Laptop, Server, Smartphone } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useI18n } from "~/i18n";
@@ -45,9 +38,15 @@ import { CodeLine } from "../app/copy-button";
 import { Failure } from "../app/failure";
 import { FormError, FormRow, TextField } from "../app/form-dialog";
 import { Notice } from "../app/page";
-import { useCan } from "../app/viewer";
+import { useCan, useViewer } from "../app/viewer";
 import { TagPicker } from "../policy/tag-picker";
 import { useTags } from "../policy/use-policy";
+import {
+  CheckMark,
+  ComputerSteps,
+  PhoneSteps,
+  WaitingForDevice,
+} from "./join-steps";
 
 type Kind = "phone" | "computer" | "server";
 const NOBODY = "-";
@@ -79,7 +78,11 @@ export function AddDevice({
   const [kind, setKind] = useState<Kind>("computer");
   const [step, setStep] = useState<"form" | "command" | "manual">("form");
   const [owner, setOwner] = useState<string>();
-  const [newPerson, setNewPerson] = useState("");
+  // Right after the setup, it is most likely the own device.
+  const { username } = useViewer();
+  const [newPerson, setNewPerson] = useState(
+    USER_NAME.test(username) ? username : "",
+  );
   const [tags, setTags] = useState<string[]>([]);
   const [options, setOptions] = useState(EMPTY);
   const [routesText, setRoutesText] = useState("");
@@ -408,8 +411,6 @@ function CommandStep({
   showOs: boolean;
 }) {
   const { t } = useI18n();
-  const forwarding =
-    options.os === "linux" && (options.exitNode || options.routes.length > 0);
   return (
     <div className="space-y-5">
       {showOs && (
@@ -425,53 +426,12 @@ function CommandStep({
           ]}
         />
       )}
-      <ol className="space-y-4">
-        <li className="space-y-2">
-          <p className="font-medium">{t("addDevice.install")}</p>
-          {options.os === "linux" ? (
-            <CodeLine
-              label={t("addDevice.copyInstall")}
-              text="curl -fsSL https://tailscale.com/install.sh | sh"
-            />
-          ) : (
-            <p className="text-muted-foreground">
-              {t.rich("addDevice.download", {
-                os: options.os,
-                link: (c) => (
-                  <a
-                    className="text-foreground underline underline-offset-3"
-                    href="https://tailscale.com/download"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {c}
-                  </a>
-                ),
-              })}
-            </p>
-          )}
-        </li>
-        {forwarding && (
-          <li className="space-y-2">
-            <p className="font-medium">{t("addDevice.forwarding")}</p>
-            <CodeLine
-              label={t("addDevice.copyForwarding")}
-              text={
-                "printf 'net.ipv4.ip_forward = 1\\nnet.ipv6.conf.all.forwarding = 1\\n' | sudo tee /etc/sysctl.d/99-tailscale.conf && sudo sysctl -p /etc/sysctl.d/99-tailscale.conf"
-              }
-            />
-          </li>
-        )}
-        <li className="space-y-2">
-          <p className="font-medium">
-            {t("addDevice.connect", { step: forwarding ? 3 : 2 })}
-          </p>
-          <CodeLine
-            label={t("addDevice.copyConnect")}
-            text={joinCommand(options, url, authKey)}
-          />
-        </li>
-      </ol>
+      <ComputerSteps options={options}>
+        <CodeLine
+          label={t("addDevice.copyConnect")}
+          text={joinCommand(options, url, authKey)}
+        />
+      </ComputerSteps>
     </div>
   );
 }
@@ -528,9 +488,6 @@ function useArrival(existing: HsNode[], options: JoinOptions | null) {
   return { node, query };
 }
 
-/** After this time something has probably gone wrong on the device. */
-const LONG = 45_000;
-
 function Waiting({
   existing,
   options,
@@ -546,11 +503,6 @@ function Waiting({
 }) {
   const { t } = useI18n();
   const { node, query } = useArrival(existing, options);
-  const [long, setLong] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setLong(true), LONG);
-    return () => clearTimeout(timer);
-  }, []);
   if (node) return <Arrived node={node} onClose={onClose} onShow={onShow} />;
   if (query.error)
     return (
@@ -560,19 +512,7 @@ function Waiting({
         onRetry={query.refetch}
       />
     );
-  return (
-    <div role="status" className="text-muted-foreground border-t pt-4">
-      <p className="flex items-center gap-2.5">
-        <Loader2 className="size-4 shrink-0 animate-spin" />
-        {t("addDevice.waitingFor")}
-      </p>
-      {long && (
-        <p className="mt-1 pl-6.5 text-sm wrap-anywhere">
-          {t("addDevice.waitingLong", { url })}
-        </p>
-      )}
-    </div>
-  );
+  return <WaitingForDevice url={url} />;
 }
 
 function Arrived({
@@ -588,9 +528,7 @@ function Arrived({
   return (
     <div role="status" className="space-y-4 border-t pt-4">
       <p className="flex items-center gap-2.5 font-medium wrap-anywhere">
-        <span className="bg-success text-background grid size-6 shrink-0 place-items-center rounded-full">
-          <Check className="size-4" />
-        </span>
+        <CheckMark />
         {t("addDevice.arrived", { name: node.name })}
       </p>
       {!node.approved && <p>{t("device.pendingText")}</p>}
@@ -623,6 +561,7 @@ function Manual({
 }) {
   const { t } = useI18n();
   const [request, setRequest] = useState("");
+  const [os, setOs] = useState<"ios" | "android">("ios");
   const people = api.users.list.useQuery(undefined, { enabled: !!onPerson });
   const users = people.data;
   const utils = api.useUtils();
@@ -644,24 +583,19 @@ function Manual({
       }}
     >
       {phone && (
-        <ol className="space-y-4">
-          <li>
-            <p className="font-medium">{t("addDevice.appInstall")}</p>
-          </li>
-          <li className="space-y-2">
-            <p className="font-medium">{t("addDevice.appServer")}</p>
-            <p className="text-muted-foreground text-sm">
-              {t("addDevice.appServerText")}
-            </p>
-            <CodeLine text={url} label={t("common.copyAddress")} />
-          </li>
-          <li>
-            <p className="font-medium">{t("addDevice.appSignIn")}</p>
-            <p className="text-muted-foreground text-sm">
-              {t("addDevice.appSignInText")}
-            </p>
-          </li>
-        </ol>
+        <>
+          <ChoiceCards
+            label={t("addDevice.phoneKind")}
+            value={os}
+            onChange={setOs}
+            className="sm:grid-cols-2"
+            choices={[
+              { value: "ios", title: "iPhone" },
+              { value: "android", title: "Android" },
+            ]}
+          />
+          <PhoneSteps os={os} url={url} />
+        </>
       )}
       {register.error && <FormError error={register.error} />}
       <TextField

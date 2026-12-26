@@ -5,19 +5,10 @@ import { type NextRequest } from "next/server";
 import { env } from "~/env";
 import { isKnown } from "~/lib/etag";
 import { errorId } from "~/server/api/error-id";
+import { isForeign } from "~/server/api/foreign";
 import { appRouter } from "~/server/api/root";
 import { createTRPCContext } from "~/server/api/trpc";
 import { log } from "~/server/log";
-
-/** Other sites must not trigger anything on behalf of the signed-in browser. */
-function isForeign(req: NextRequest): boolean {
-  const site = req.headers.get("sec-fetch-site");
-  if (site) return site !== "same-origin" && site !== "none";
-  const origin = req.headers.get("origin");
-  if (!origin) return false;
-  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
-  return new URL(origin).host !== host;
-}
 
 /** Leaves out the content if the browser already has it, see trpc/fetch.ts. */
 async function onlyIfChanged(req: NextRequest, response: Response) {

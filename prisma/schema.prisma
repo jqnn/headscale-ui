@@ -29,6 +29,16 @@ model Account {
     /// against someone else having the number after a change of server.
     personId      String?   @unique
     personCreated DateTime?
+    /// Groups that the identity provider named at the last sign-in, as JSON.
+    groups        String?
+    /// Encrypted secret of the second factor. It only counts once `totpSince`
+    /// says that a code from the app was entered correctly.
+    totpSecret    String?
+    totpSince     DateTime?
+    /// Time step of the last accepted code, so that none works twice.
+    totpStep      Int?
+    /// Encrypted list of the unused recovery codes, as JSON.
+    recoveryCodes String?
     createdAt     DateTime  @default(now())
     lastLoginAt   DateTime?
     sessions      Session[]
@@ -80,4 +90,67 @@ model AuditEvent {
     detail String?
 
     @@index([at])
+}
+
+/// Every change of the access rules, with the state before and after it.
+model PolicyRevision {
+    id        String   @id @default(cuid())
+    createdAt DateTime @default(now())
+    /// Empty if the rules were changed outside of this interface.
+    actor     String?
+    /// What changed, as JSON. See src/lib/policy/changes.ts.
+    summary   String
+    /// Encrypted like the states of config.yaml.
+    before    String
+    after     String
+
+    @@index([createdAt])
+}
+
+/// Devices that someone locked out on purpose. Headscale only knows "not
+/// approved", and that is also what a new device is.
+model BlockedDevice {
+    machineKey String   @id
+    name       String
+    actor      String
+    createdAt  DateTime @default(now())
+}
+
+/// A link with which someone without an account adds their own devices.
+model Invite {
+    id            String      @id @default(cuid())
+    /// SHA-256 of the token in the link.
+    tokenHash     String      @unique
+    /// The person in Headscale that the devices will belong to.
+    personId      String
+    personCreated DateTime
+    personName    String
+    /// How many devices may join with it.
+    devices       Int
+    actor         String
+    createdAt     DateTime    @default(now())
+    expiresAt     DateTime
+    uses          InviteUse[]
+}
+
+/// One device that joins, or has joined, through an invitation.
+model InviteUse {
+    id        String    @id @default(cuid())
+    inviteId  String
+    invite    Invite    @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+    /// Chosen by the browser: reloading the page shows the same command again.
+    /// Once the device is in, the ID takes its place, and the browser may ask
+    /// for another one.
+    slot      String
+    /// The join key made for this device. Empty if it signed in through the app.
+    keyId     String?
+    /// Encrypted, and removed once the device is in.
+    secret    String?
+    createdAt DateTime  @default(now())
+    expiresAt DateTime
+    joinedAt  DateTime?
+    /// Its name when it joined, if that is known.
+    device    String?
+
+    @@unique([inviteId, slot])
 }

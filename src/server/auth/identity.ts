@@ -2,6 +2,7 @@ import "server-only";
 
 import { Prisma, type Account } from "../../../generated/prisma/client";
 
+import { ITSELF } from "~/lib/audit-text";
 import { isRole, type Role } from "~/lib/roles";
 import { audit } from "~/server/audit";
 import { db } from "~/server/db";
@@ -16,6 +17,8 @@ export type Identity = {
   picture: string | null;
   /** undefined: roles do not come from there. null: none of them is usable. */
   role?: Role | null;
+  /** The same for groups. null: the provider did not name any. */
+  groups?: string[] | null;
 };
 
 type Options = {
@@ -51,6 +54,7 @@ export async function accountFor(
         displayName: identity.name,
         picture: identity.picture,
         role: identity.role ?? role,
+        groups: groupsOf(identity, null),
         subject,
         automatic: true,
       },
@@ -103,6 +107,7 @@ async function refresh(
     email,
     displayName: identity.name ?? account.displayName,
     picture: identity.picture ?? account.picture,
+    groups: groupsOf(identity, account.groups),
   };
   const changed = Object.entries(next).some(
     ([key, value]) => account[key as keyof Account] !== value,
@@ -112,6 +117,17 @@ async function refresh(
     : account;
 }
 
+/**
+ * What to remember about someone's groups. Some providers leave them out when
+ * there are none, so silence only counts if there were some before.
+ */
+const groupsOf = ({ groups }: Identity, known: string | null) =>
+  groups
+    ? JSON.stringify([...new Set(groups)].sort())
+    : groups === null && known !== null
+      ? "[]"
+      : known;
+
 const freeEmail = async (email: string | null) =>
   email && !(await db.account.findUnique({ where: { email } })) ? email : null;
 
@@ -119,7 +135,10 @@ async function freeUsername(wanted: string): Promise<string> {
   const base = wanted.trim().slice(0, 36) || "user";
   for (let n = 1; ; n++) {
     const username = n === 1 ? base : `${base}-${n}`;
-    if (!(await db.account.findUnique({ where: { username } })))
+    if (
+      username !== ITSELF &&
+      !(await db.account.findUnique({ where: { username } }))
+    )
       return username;
   }
 }

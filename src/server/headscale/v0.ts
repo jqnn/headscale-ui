@@ -5,8 +5,10 @@ import type {
   HsAuthKey,
   HsNode,
   HsOAuthClient,
+  HsSshRequest,
   HsUserRef,
 } from "~/lib/headscale-types";
+import { withoutTests } from "~/lib/policy/bans";
 import type { HeadscaleClient } from "./client";
 import { getI18n } from "~/i18n/server";
 import { HeadscaleError, once, time, type Http } from "./http";
@@ -46,6 +48,18 @@ type V0Node = {
   approved: boolean;
 };
 
+/** From the API that Tailscale's own tools use as well. */
+type V2Device = {
+  blocksIncomingConnections: boolean;
+  /** Despite its name the ID of the join key. */
+  oauthClientId?: string;
+  clientConnectivity: {
+    endpoints: string[];
+    mappingVariesByDestIP: boolean;
+    clientSupports: Record<"udp" | "ipv6" | "upnp" | "pmp" | "pcp", boolean>;
+  };
+};
+
 const ref = (user: V0User | null): HsUserRef | null =>
   user && {
     id: user.id,
@@ -53,6 +67,26 @@ const ref = (user: V0User | null): HsUserRef | null =>
     name: user.name || user.loginName,
     displayName: user.displayName,
   };
+
+/** Lists what is wrong with the rules, in the words of older versions. */
+function withMistakes(error: unknown): unknown {
+  if (!(error instanceof HeadscaleError) || error.code !== "policy_invalid")
+    return error;
+  const { policyErrors = [], failedTests = [] } = (error.details ?? {}) as {
+    policyErrors?: { message: string }[];
+    failedTests?: { src: string; dst: string; want: string }[];
+  };
+  const mistakes = [
+    ...policyErrors.map(({ message }) => message),
+    ...failedTests.map(
+      ({ src, dst, want }) =>
+        `${src} -> ${dst}: expected ${want === "deny" ? "DENIED" : "ALLOWED"}`,
+    ),
+  ];
+  return mistakes.length
+    ? new HeadscaleError(mistakes.join("\n"), error.status, error.code)
+    : error;
+}
 
 /** Headscale from 0.30 on. */
 export function v0Client(http: Http, version: string): HeadscaleClient {
@@ -76,6 +110,15 @@ export function v0Client(http: Http, version: string): HeadscaleClient {
   }
   const send = <T = unknown>(method: string, path: string, body?: unknown) =>
     http<T>(base + path, { method, body });
+  const putPolicy = async (policy: string, query?: { dryRun: string }) => {
+    await http(base + "/policy", {
+      method: "PUT",
+      query,
+      body: { policy },
+    }).catch((error: unknown) => {
+      throw withMistakes(error);
+    });
+  };
 
   return {
     generation: "0.30",
@@ -166,8 +209,25 @@ export function v0Client(http: Http, version: string): HeadscaleClient {
         }
       return node.name;
     },
-    async approveNode(id) {
-      await send("PUT", `/nodes/${id}/approval`, { approved: true });
+    async setApproval(id, approved) {
+      await send("PUT", `/nodes/${id}/approval`, { approved });
+    },
+    async connection(id) {
+      const d = await http<V2Device>(`/api/v2/device/${id}`, {
+        query: { fields: "all" },
+      });
+      const { endpoints, mappingVariesByDestIP, clientSupports } =
+        d.clientConnectivity;
+      const { udp, ipv6, upnp, pmp, pcp } = clientSupports;
+      return {
+        udp,
+        hardNat: mappingVariesByDestIP,
+        portMapping: upnp || pmp || pcp,
+        ipv6,
+        shieldsUp: d.blocksIncomingConnections,
+        endpoints,
+        keyId: d.oauthClientId ?? null,
+      };
     },
     async updateNodeClient(id) {
       try {
@@ -198,6 +258,19 @@ export function v0Client(http: Http, version: string): HeadscaleClient {
           error.code,
         );
       }
+    },
+
+    async sshRequest(authId) {
+      const request = await http<HsSshRequest & { kind: string }>(
+        `${base}/auth-requests/${encodeURIComponent(authId)}`,
+      );
+      if (request.kind === "registration")
+        throw new HeadscaleError((await getI18n()).t("errors.notSsh"), 409);
+      return { source: request.source, destination: request.destination };
+    },
+    async answerSsh(authId, allow) {
+      const path = `/auth-requests/${encodeURIComponent(authId)}`;
+      await send("POST", `${path}/${allow ? "approve" : "reject"}`);
     },
 
     async users() {
@@ -243,14 +316,19 @@ export function v0Client(http: Http, version: string): HeadscaleClient {
         }));
     },
     async createAuthKey({ tags, userId, ...input }) {
-      const { key } = await send<{ key: string }>("POST", "/auth-keys", {
-        ...input,
-        ...(tags?.length ? { tags } : { userId }),
-      });
-      return key;
+      const { id, key } = await send<{ id: string; key: string }>(
+        "POST",
+        "/auth-keys",
+        { ...input, ...(tags?.length ? { tags } : { userId }) },
+      );
+      return { id, key };
     },
     async revokeAuthKey(id) {
-      await send("DELETE", `/auth-keys/${id}`);
+      await send("DELETE", `/auth-keys/${id}`).catch((error: unknown) => {
+        // Gone already, which older versions do not mind either.
+        if (!(error instanceof HeadscaleError) || error.status !== 404)
+          throw error;
+      });
     },
 
     async apiKeys() {
@@ -305,17 +383,13 @@ export function v0Client(http: Http, version: string): HeadscaleClient {
         updated: string | null;
         mode: "database" | "file";
       }>(base + "/policy");
-      return { text: p.policy, updated: time(p.updated), mode: p.mode };
+      return {
+        text: withoutTests(p.policy),
+        updated: time(p.updated),
+        mode: p.mode,
+      };
     },
-    async checkPolicy(text) {
-      await http(base + "/policy", {
-        method: "PUT",
-        query: { dryRun: "true" },
-        body: { policy: text },
-      });
-    },
-    async setPolicy(text) {
-      await send("PUT", "/policy", { policy: text });
-    },
+    checkPolicy: (text) => putPolicy(text, { dryRun: "true" }),
+    setPolicy: (text) => putPolicy(text),
   };
 }

@@ -8,27 +8,12 @@ import { HeadscaleError, http } from "./http";
 import { forgetAnswers, share } from "./share";
 import { v0Client } from "./v0";
 import { v1Client } from "./v1";
+import { fetchVersion, forgetVersion } from "./version";
 
 export { generationOf } from "~/lib/headscale-types";
 export { HeadscaleError } from "./http";
+export { fetchVersion } from "./version";
 export type { HeadscaleClient } from "./client";
-
-let asked: { url: string; at: number; version: Promise<string> } | undefined;
-
-/** Requests that arrive at the same time share one answer. */
-export function fetchVersion(url: string): Promise<string> {
-  if (asked?.url === url && Date.now() - asked.at < 1000) return asked.version;
-  const version = http(url)<{ version: string }>("/version", {
-    timeoutMs: 4000,
-  }).then((answer) => answer.version);
-  const request = { url, at: Date.now(), version };
-  asked = request;
-  // An error only applies to those already waiting.
-  version.catch(() => {
-    if (asked === request) asked = undefined;
-  });
-  return version;
-}
 
 async function open(url: string, apiKey: string) {
   const version = await fetchVersion(url);
@@ -68,7 +53,7 @@ export async function headscale({
 }
 
 export function forgetConnection() {
-  asked = undefined;
+  forgetVersion();
   cached = undefined;
   forgetAnswers();
 }

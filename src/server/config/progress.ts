@@ -1,6 +1,8 @@
 import "server-only";
 
-type Step = "check" | "restart" | "wait";
+import { oneByOne } from "~/lib/one-by-one";
+
+type Step = "check" | "save" | "restart" | "wait";
 type State = { step: Step; since: number; limitMs: number; undo: boolean };
 
 let state: State | null = null;
@@ -16,6 +18,14 @@ export function working(step: Step, { limitMs = 0, undo = false } = {}) {
 export function finished() {
   state = null;
 }
+
+const turn = oneByOne();
+/**
+ * Never two changes to Headscale at the same time: both would write the same
+ * files.
+ */
+export const exclusive = <T>(work: () => Promise<T>) =>
+  turn(() => work().finally(finished));
 
 export function progress() {
   if (!state) return null;

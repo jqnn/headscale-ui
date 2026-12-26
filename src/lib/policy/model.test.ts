@@ -190,7 +190,9 @@ describe("changes to the text", () => {
 
   it("leave valid text behind when removing", () => {
     const list = '{"acls": [\n  {"a": 1}, // eins\n  {"b": 2}, // zwei\n],}';
-    expect(removeAt(list, ["acls", 1])).toBe('{"acls": [\n  {"a": 1}\n],}');
+    expect(removeAt(list, ["acls", 1])).toBe(
+      '{"acls": [\n  {"a": 1}, // eins\n],}',
+    );
     expect(removeAt(list, ["acls", 0])).toBe(
       '{"acls": [\n  {"b": 2}, // zwei\n],}',
     );
@@ -208,6 +210,79 @@ describe("changes to the text", () => {
     expect(removeAt(names, ["groups", "group:x", 2])).toBe(
       '{\n  "groups": { "group:x": ["a@", "b@"] },\n}',
     );
+  });
+});
+
+describe("removeAt", () => {
+  const list = `{
+  "acls": [
+    // === People ===
+
+    // one
+    {"a": 1}, // eins
+    // two
+    {"b": 2}, // zwei
+    // end
+  ],
+}`;
+  it("takes only the comments of the entry itself along", () => {
+    expect(removeAt(list, ["acls", 0])).toBe(`{
+  "acls": [
+    // === People ===
+
+    // two
+    {"b": 2}, // zwei
+    // end
+  ],
+}`);
+    expect(removeAt(list, ["acls", 1])).toBe(`{
+  "acls": [
+    // === People ===
+
+    // one
+    {"a": 1}, // eins
+    // end
+  ],
+}`);
+    expect(removeAt(removeAt(list, ["acls", 1]), ["acls", 0])).toBe(`{
+  "acls": [
+    // === People ===
+    // end
+  ],
+}`);
+  });
+
+  it("does the same in an object", () => {
+    const groups = `{
+  "groups": {
+    // the children
+    "group:a": ["a@"], // both
+    // the guests
+    "group:b": ["b@"],
+  },
+}`;
+    expect(removeAt(groups, ["groups", "group:a"])).toBe(`{
+  "groups": {
+    // the guests
+    "group:b": ["b@"],
+  },
+}`);
+  });
+
+  it("leaves the others alone, whatever is between them", () => {
+    const gaps = ["", " ", "\n  ", "\r\n", "\n\n", " // x\n", " /* y,\n z */ "];
+    let seed = 7;
+    const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const gap = () => gaps[random(gaps.length)]! + gaps[random(gaps.length)]!;
+    for (let round = 0; round < 3000; round++) {
+      const values = Array.from({ length: 1 + random(4) }, (_, i) => i);
+      const body = values.map((v) => `${gap()}${v}${gap()}`).join(",");
+      const source = `{"a": [${body}${random(2) ? `,${gap()}` : ""}]}`;
+      const index = random(values.length);
+      expect(parsePolicy(removeAt(source, ["a", index]))).toEqual({
+        policy: { a: values.filter((v) => v !== index) },
+      });
+    }
   });
 });
 

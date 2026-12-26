@@ -21,12 +21,17 @@ const HOUR = 60 * 60_000;
 const digest = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 
+/** The address from the environment, if it is set there. */
+export function fixedAppUrl(): string | null {
+  const url = env.APP_URL?.replace(/\/+$/, "");
+  if (!url) return null;
+  return url.endsWith(basePath) ? url : url + basePath;
+}
+
 /** Public address of the interface, including the base path. */
 export async function appUrl(): Promise<string> {
-  if (env.APP_URL) {
-    const url = env.APP_URL.replace(/\/+$/, "");
-    return url.endsWith(basePath) ? url : url + basePath;
-  }
+  const fixed = fixedAppUrl();
+  if (fixed) return fixed;
   const h = await headers();
   // If there is no proxy in front, Next sets the header itself.
   const proto = h.get("x-forwarded-proto")?.split(",")[0] ?? "http";

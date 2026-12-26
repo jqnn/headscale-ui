@@ -14,9 +14,10 @@ import {
 } from "~/components/ui/dialog";
 import type { HsNode } from "~/lib/headscale-types";
 import { tagName } from "~/lib/nodes";
-import { listRules, type Use } from "~/lib/policy/model";
+import { listRules, type Rule, type Use } from "~/lib/policy/model";
 import { Incomplete } from "../app/loaded";
 import { NodeIcon } from "../nodes/node-icon";
+import { BanSentence } from "./bans";
 import { Sentence } from "./rules";
 import { SshSentence } from "./ssh";
 import { useNetworkQuery, usePolicy } from "./use-policy";
@@ -45,37 +46,38 @@ export function InUse({
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const { policy } = usePolicy();
+  const { policy, endings, bans } = usePolicy();
   const network = useNetworkQuery();
   const nodes = worn?.nodes ?? [];
   const known = uses.length > 0 || nodes.length > 0;
-  const rules = new Map(listRules(policy).map((rule) => [rule.id, rule]));
+  const rules = new Map(
+    listRules(policy, endings).map((rule) => [rule.id, rule]),
+  );
   const ssh = Array.isArray(policy.ssh) ? policy.ssh : [];
 
   const row = (use: Use) => {
     switch (use.kind) {
       case "rule": {
         const rule = rules.get(use.id);
-        if (!rule) return null;
-        return (
-          <RowLink
-            href={
-              rule.simple
-                ? `/access?view=rules&rule=${rule.id}`
-                : "/access?view=text"
-            }
-          >
-            <Sentence rule={rule} />
-          </RowLink>
-        );
+        return rule && <RuleLink rule={rule} />;
       }
       case "ssh": {
         const rule = ssh[use.index];
         if (!rule) return null;
         return (
           <RowLink href={`/access?view=ssh&rule=${use.index}`}>
-            <SshSentence rule={rule} />
+            <SshSentence rule={rule} until={endings.get(`ssh/${use.index}`)} />
           </RowLink>
+        );
+      }
+      case "ban": {
+        const ban = bans[use.index];
+        return (
+          ban && (
+            <RowLink href={`/access?view=rules&ban=${use.index}`}>
+              <BanSentence ban={ban} />
+            </RowLink>
+          )
         );
       }
       case "text":
@@ -189,6 +191,19 @@ const Arrow = () => (
     className="text-muted-foreground ml-auto size-4 shrink-0"
   />
 );
+
+/** A rule that leads to where it can be changed. */
+export function RuleLink({ rule }: { rule: Rule }) {
+  return (
+    <RowLink
+      href={
+        rule.simple ? `/access?view=rules&rule=${rule.id}` : "/access?view=text"
+      }
+    >
+      <Sentence rule={rule} />
+    </RowLink>
+  );
+}
 
 function RowLink({
   href,

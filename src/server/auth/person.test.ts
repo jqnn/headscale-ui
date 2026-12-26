@@ -1,10 +1,11 @@
 import { describe, expect, it, mock } from "bun:test";
 
 import type { HsUser } from "~/lib/headscale-types";
+import { mockHeadscale } from "~/test/headscale";
 
 void mock.module("~/env", () => ({ env: {} }));
 void mock.module("~/server/db", () => ({ db: {} }));
-void mock.module("~/server/headscale", () => ({ headscale: () => null }));
+void mockHeadscale({});
 
 const { linkedPerson, matchPerson } = await import("./person");
 

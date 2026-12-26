@@ -22,6 +22,7 @@ import { FormError } from "../app/form-dialog";
 import { Notice } from "../app/page";
 import { Diff } from "./diff";
 import { useDraft } from "./draft";
+import { FailureDialog } from "./failure-dialog";
 import { RestartProgress } from "./restart-progress";
 
 type Edit =
@@ -150,35 +151,24 @@ export function useApply(options: {
           </DialogContent>
         </Dialog>
 
-        <Dialog
-          open={failure !== null}
-          onOpenChange={(open) => !open && setFailure(null)}
-        >
-          <DialogContent className="sm:max-w-xl">
-            <DialogHeader>
-              <DialogTitle>
-                {failure?.outcome === "rolled_back"
+        <FailureDialog
+          failure={
+            failure && {
+              title:
+                failure.outcome === "rolled_back"
                   ? t("config.rolledBack")
-                  : t("config.down")}
-              </DialogTitle>
-              <DialogDescription>
-                {failure?.outcome === "rolled_back"
+                  : t("config.down"),
+              text:
+                failure.outcome === "rolled_back"
                   ? t("config.rolledBackText")
-                  : failure?.outcome === "failed" && failure.kept
+                  : failure.kept
                     ? t("config.keptText")
-                    : t("config.failedText")}
-              </DialogDescription>
-            </DialogHeader>
-            <pre className="bg-muted max-h-64 overflow-auto rounded-xl p-4 font-mono text-[0.8125rem] whitespace-pre-wrap">
-              {failure?.reason}
-            </pre>
-            <DialogFooter>
-              <Button onClick={() => setFailure(null)}>
-                {t("config.understood")}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+                    : t("config.failedText"),
+              reason: failure.reason,
+            }
+          }
+          onClose={() => setFailure(null)}
+        />
       </>
     ),
   };

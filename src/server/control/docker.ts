@@ -1,10 +1,19 @@
 import "server-only";
 
-import { request as http, type RequestOptions } from "node:http";
+import {
+  request as http,
+  type IncomingMessage,
+  type RequestOptions,
+} from "node:http";
 import { request as https } from "node:https";
+import { basename, dirname } from "node:path";
+import { pipeline } from "node:stream/promises";
+import { pack, type Pack } from "tar-stream";
 
 import { getI18n } from "~/i18n/server";
 import { Explained } from "~/server/explained";
+import { addFile, entriesOf, hashOf, saveEntry } from "~/server/tar";
+import type { Files } from "./files";
 
 /** A path, unix://, tcp://, http:// or https:// */
 export function dockerAddress(address: string): RequestOptions {
@@ -28,59 +37,63 @@ export type Target = { name: string } | { label: string };
 export function docker(address: string, target: Target) {
   const { path: prefix = "", ...options } = dockerAddress(address);
   const request = options.protocol === "https:" ? https : http;
-  const call = async (
+  type Body = { type: string; content: Pack | string };
+  /** The answer as soon as it begins. */
+  const send = async (
     method: string,
     path: string,
-    body?: unknown,
+    body?: Body,
     timeoutMs = 60_000,
   ) => {
     const { t } = await getI18n();
-    return new Promise<{ status: number; body: Buffer }>((resolve, reject) => {
-      const payload = body === undefined ? undefined : JSON.stringify(body);
+    return new Promise<IncomingMessage>((resolve, reject) => {
       const req = request(
         {
           ...options,
           method,
           path: prefix + path,
-          headers: payload
-            ? {
-                "Content-Type": "application/json",
-                "Content-Length": Buffer.byteLength(payload),
-              }
-            : {},
+          headers: body && {
+            "Content-Type": body.type,
+            ...(typeof body.content === "string" && {
+              "Content-Length": Buffer.byteLength(body.content),
+            }),
+          },
           timeout: timeoutMs,
         },
-        (res) => {
-          const chunks: Buffer[] = [];
-          res.on("data", (c: Buffer) => chunks.push(c));
-          res.on("end", () =>
-            resolve({
-              status: res.statusCode ?? 0,
-              body: Buffer.concat(chunks),
-            }),
-          );
-          res.on("error", reject);
-        },
+        resolve,
       );
       req.on("timeout", () =>
-        req.destroy(new Error(t("errors.dockerTimeout"))),
+        req.destroy(new Explained(t("errors.dockerTimeout"))),
       );
       req.on("error", (error: NodeJS.ErrnoException) =>
         reject(
-          new Error(
-            error.code === "EACCES"
-              ? t("errors.dockerAccess", { socketPath: address })
-              : ["ENOENT", "ECONNREFUSED", "ENOTFOUND"].includes(
-                    error.code ?? "",
-                  )
-                ? t("errors.dockerSocket", { socketPath: address })
-                : error.message,
-          ),
+          error.code === "EACCES"
+            ? new Explained(t("errors.dockerAccess", { socketPath: address }))
+            : ["ENOENT", "ECONNREFUSED", "ENOTFOUND"].includes(error.code ?? "")
+              ? new Explained(t("errors.dockerSocket", { socketPath: address }))
+              : error,
         ),
       );
-      req.end(payload);
+      if (body && typeof body.content !== "string")
+        pipeline(body.content, req).catch(reject);
+      else req.end(body?.content);
     });
   };
+  const collect = async (res: IncomingMessage) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of res) chunks.push(chunk as Buffer);
+    return { status: res.statusCode ?? 0, body: Buffer.concat(chunks) };
+  };
+  const call = async (method: string, path: string, body?: unknown) =>
+    collect(
+      await send(
+        method,
+        path,
+        body === undefined
+          ? undefined
+          : { type: "application/json", content: JSON.stringify(body) },
+      ),
+    );
 
   const ok = async (r: { status: number; body: Buffer }) => {
     if (r.status < 400) return r.body;
@@ -98,7 +111,7 @@ export function docker(address: string, target: Target) {
         : // A socket proxy blocks whatever nobody has allowed.
           r.status === 403
           ? (await getI18n()).t("errors.dockerForbidden", { address })
-          : `Docker: ${message}`,
+          : `Docker: ${message || r.status}`,
     );
   };
 
@@ -119,9 +132,88 @@ export function docker(address: string, target: Target) {
     return found[0]!.Id;
   };
 
+  const archive = async (path: string) =>
+    `/containers/${await find()}/archive?path=${encodeURIComponent(path)}`;
+
+  /** Follows a link to the file itself. null: there is no such file. */
+  const locate = async (path: string) => {
+    const res = await send("HEAD", await archive(path));
+    const answer = await collect(res);
+    if (answer.status === 404) {
+      // The answer is the same if there is no such container.
+      await ok(await call("GET", `/containers/${await find()}/json`));
+      return null;
+    }
+    await ok(answer);
+    const { size, linkTarget } = JSON.parse(
+      Buffer.from(
+        String(res.headers["x-docker-container-path-stat"]),
+        "base64",
+      ).toString(),
+    ) as { size: number; linkTarget: string };
+    return { path: linkTarget || path, size };
+  };
+
+  const files: Files = {
+    size: async (path) => (await locate(path))?.size ?? null,
+
+    async read(path, to) {
+      const found = await locate(path);
+      if (!found) return null;
+      const res = await send("GET", await archive(found.path));
+      if (res.statusCode !== 200) await ok(await collect(res));
+      for await (const entry of entriesOf(res)) {
+        const { type, mode = 0o600, uid = 0, gid = 0 } = entry.header;
+        if (type !== "file") break;
+        await saveEntry(entry, to);
+        return { mode: mode & 0o7777, uid, gid };
+      }
+      throw new Explained(`${path} is not a file.`);
+    },
+
+    async write(path, from, owner) {
+      const { t } = await getI18n();
+      const target = (await locate(path))?.path ?? path;
+      const folder = dirname(target);
+      if (!(await locate(folder)))
+        throw new Explained(t("errors.folderMissing", { path: folder }));
+      const content = pack();
+      const [res] = await Promise.all([
+        send("PUT", await archive(folder), {
+          type: "application/x-tar",
+          content,
+        }),
+        addFile(content, { name: basename(target), ...owner }, from).then(() =>
+          content.finalize(),
+        ),
+      ]);
+      await ok(await collect(res));
+      // If the file is mounted on its own, Docker reports success although
+      // nothing has arrived.
+      const copy = `${from}.written`;
+      await files.read(target, copy);
+      if ((await hashOf(copy)) !== (await hashOf(from)))
+        throw new Explained(t("errors.dockerNotWritten", { path }));
+    },
+  };
+
   return {
-    async restart() {
-      await ok(await call("POST", `/containers/${await find()}/restart?t=10`));
+    files,
+    /** `work` takes place while the container is stopped. */
+    async restart(work?: () => Promise<void>) {
+      const container = `/containers/${await find()}`;
+      if (!work) {
+        await ok(await call("POST", `${container}/restart?t=10`));
+        return;
+      }
+      await ok(await call("POST", `${container}/stop?t=10`));
+      try {
+        await work();
+      } finally {
+        // It also starts what is not running, and unlike "start" a socket proxy
+        // that allows stopping always allows this as well.
+        await ok(await call("POST", `${container}/restart?t=10`));
+      }
     },
     async exec(cmd: string[]): Promise<{ code: number; output: string }> {
       const created = await ok(

@@ -45,7 +45,29 @@ export type HsNode = {
   updateAvailable: boolean;
   ephemeral: boolean | null;
   approved: boolean;
+  /** Locked out by someone here, since when. Headscale does not know this. */
+  blocked?: string;
 };
+
+/** How well a device can be reached directly, from what it reports itself. */
+export type HsConnection = {
+  udp: boolean;
+  /** Its router uses a different port for every destination. */
+  hardNat: boolean;
+  /** Its router opens ports on request (UPnP, NAT-PMP or PCP). */
+  portMapping: boolean;
+  ipv6: boolean;
+  /** Set on the device itself: it does not accept any connections. */
+  shieldsUp: boolean;
+  /** Where others try to reach it directly. */
+  endpoints: string[];
+  /** The join key it came with, if any. */
+  keyId: string | null;
+};
+
+type Named = { id: string; name: string };
+/** The devices an SSH sign-in goes from and to. */
+export type HsSshRequest = { source: Named | null; destination: Named | null };
 
 export type HsUser = HsUserRef & {
   email: string;

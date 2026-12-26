@@ -20,14 +20,63 @@ export function LoginForm({
   const router = useRouter();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [asked, setAsked] = useState(false);
   const login = api.auth.login.useMutation({
     meta: { quiet: true },
-    onSuccess: () => {
+    onSuccess: ({ needsCode }) => {
+      if (needsCode) return setAsked(true);
       router.push("/");
       router.refresh();
     },
   });
+  const busy = login.isPending || login.data?.needsCode === false;
   const problem = login.error ?? (error ? { message: error } : null);
+
+  if (asked)
+    return (
+      <form
+        className="space-y-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          login.mutate({ username, password, code });
+        }}
+      >
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {t("factor.title")}
+        </h1>
+        {login.error && <FormError error={login.error} />}
+        <TextField
+          id="code"
+          label={t("factor.code")}
+          help={t("factor.codeHelp")}
+          autoComplete="one-time-code"
+          autoCapitalize="none"
+          spellCheck={false}
+          autoFocus
+          required
+          value={code}
+          onValue={setCode}
+        />
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" size="lg" className="flex-1" busy={busy}>
+            {t("login.title")}
+          </Button>
+          <Button
+            type="button"
+            size="lg"
+            variant="outline"
+            onClick={() => {
+              setAsked(false);
+              setCode("");
+              login.reset();
+            }}
+          >
+            {t("common.back")}
+          </Button>
+        </div>
+      </form>
+    );
 
   return (
     <div className="space-y-5">
@@ -76,7 +125,7 @@ export function LoginForm({
           size="lg"
           variant={sso ? "outline" : "default"}
           className="w-full"
-          busy={login.isPending || login.isSuccess}
+          busy={busy}
         >
           {t("login.title")}
         </Button>
