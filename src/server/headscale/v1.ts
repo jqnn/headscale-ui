@@ -7,6 +7,7 @@ import {
   type HsNode,
   type HsUserRef,
 } from "~/lib/headscale-types";
+import { withoutTests } from "~/lib/policy/bans";
 import type { HeadscaleClient } from "./client";
 import { getI18n } from "~/i18n/server";
 import { HeadscaleError, isPast, once, time, type Http } from "./http";
@@ -180,11 +181,23 @@ export function v1Client(http: Http, version: string): HeadscaleClient {
           }));
       return node.givenName || node.name;
     },
-    async approveNode() {
+    async setApproval() {
       throw await unsupported();
+    },
+    async connection() {
+      return null;
     },
     async updateNodeClient() {
       throw await unsupported();
+    },
+
+    async sshRequest() {
+      if (!since29) throw await unsupported();
+      return { source: null, destination: null };
+    },
+    async answerSsh(authId, allow) {
+      if (!since29) throw await unsupported();
+      await post(`/auth/${allow ? "approve" : "reject"}`, { authId });
     },
 
     async users() {
@@ -257,7 +270,7 @@ export function v1Client(http: Http, version: string): HeadscaleClient {
           },
         },
       );
-      return preAuthKey.key;
+      return { id: preAuthKey.id, key: preAuthKey.key };
     },
     async revokeAuthKey(id) {
       if (since28) {
@@ -321,7 +334,11 @@ export function v1Client(http: Http, version: string): HeadscaleClient {
         const p = await http<{ policy: string; updatedAt: string | null }>(
           base + "/policy",
         );
-        return { text: p.policy, updated: time(p.updatedAt), mode: "unknown" };
+        return {
+          text: withoutTests(p.policy),
+          updated: time(p.updatedAt),
+          mode: "unknown",
+        };
       } catch (error) {
         // 0.29 responds with 500 if there are no rules: file mode without a
         // path, or a database that is still empty.

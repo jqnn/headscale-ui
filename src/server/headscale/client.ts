@@ -4,10 +4,12 @@ import type {
   Generation,
   HsApiKey,
   HsAuthKey,
+  HsConnection,
   HsHealth,
   HsNode,
   HsOAuthClient,
   HsPolicy,
+  HsSshRequest,
   HsUser,
   NewAuthKey,
 } from "~/lib/headscale-types";
@@ -32,9 +34,16 @@ export interface HeadscaleClient {
     /** Whether a new device is also approved with it (from 0.30 on). */
     approve: boolean,
   ): Promise<string>;
-  approveNode(id: string): Promise<void>;
+  /** Lets the device into the network or keeps it out (from 0.30 on). */
+  setApproval(id: string, approved: boolean): Promise<void>;
+  /** null: Headscale does not pass it on (up to 0.29). */
+  connection(id: string): Promise<HsConnection | null>;
   /** false: the device does not accept remote updates. */
   updateNodeClient(id: string): Promise<boolean>;
+
+  /** An SSH sign-in that waits for confirmation. `null`: not known (0.29). */
+  sshRequest(authId: string): Promise<HsSshRequest>;
+  answerSsh(authId: string, allow: boolean): Promise<void>;
 
   users(): Promise<HsUser[]>;
   createUser(input: {
@@ -46,7 +55,7 @@ export interface HeadscaleClient {
   deleteUser(id: string): Promise<void>;
 
   authKeys(): Promise<HsAuthKey[]>;
-  createAuthKey(input: NewAuthKey): Promise<string>;
+  createAuthKey(input: NewAuthKey): Promise<{ id: string; key: string }>;
   revokeAuthKey(id: string): Promise<void>;
 
   apiKeys(): Promise<HsApiKey[]>;
@@ -62,7 +71,10 @@ export interface HeadscaleClient {
   deleteOAuthClient(id: string): Promise<void>;
 
   policy(): Promise<HsPolicy>;
-  /** Throws with Headscale's reason if the rules are invalid. */
+  /**
+   * Both throw with Headscale's reason if the rules are invalid. Neither of
+   * them adds the tests that `policy()` leaves out.
+   */
   checkPolicy(text: string): Promise<void>;
   setPolicy(text: string): Promise<void>;
 }

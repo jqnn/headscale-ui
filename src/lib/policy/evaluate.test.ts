@@ -5,6 +5,7 @@ import {
   compareReach,
   reachFrom,
   reachTo,
+  rulesTo,
   targetName,
   type Network,
 } from "./evaluate";
@@ -211,6 +212,32 @@ describe("reachFrom", () => {
     expect(reachFrom(parsePolicy(p).policy, net, "1")[0]?.rules).toEqual([
       "acls/1",
     ]);
+  });
+
+  it("names the rules that let others in, as seen from both sides", () => {
+    const { policy } = parsePolicy(
+      `{"acls":[
+        {"src":["theo@"],"dst":["tag:server:22"]},
+        {"src":["*"],"dst":["autogroup:self:*"]},
+        {"src":["tag:router"],"dst":["*:*"]},
+        {"src":["mira@"],"dst":["pc-theo:22"]}
+      ],"grants":[{"src":["mira@"],"dst":["100.64.0.4"],"ip":["443"]}],
+      "hosts":{"pc-theo":"100.64.0.3"}}`,
+    );
+    const names = (id: string) => [...rulesTo(policy, net, id)].sort();
+    expect(names("4")).toEqual(["acls/0", "grants/0"]);
+    // Only the own second device may use "self", and Theo has just one.
+    expect(names("1")).toEqual(["acls/1"]);
+    expect(names("3")).toEqual(["acls/3"]);
+    expect(names("missing")).toEqual([]);
+    for (const { id } of net.nodes) {
+      const seen = net.nodes.flatMap((from) =>
+        reachFrom(policy, net, from.id).flatMap((t) =>
+          t.kind === "node" && t.node.id === id ? t.rules : [],
+        ),
+      );
+      expect(names(id)).toEqual([...new Set(seen)].sort());
+    }
   });
 });
 

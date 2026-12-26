@@ -73,29 +73,38 @@ export function layoutMap(
     }),
   );
 
-  // The space for the group's name is added after packing.
-  const inner = root.r + TITLE;
+  const packed = root.children ?? [];
+  const span = (axis: "x" | "y") => {
+    // The space for the group's name is added after packing.
+    const from = Math.min(...packed.map((g) => g[axis] - g.r)) - TITLE;
+    const to = Math.max(...packed.map((g) => g[axis] + g.r)) + TITLE;
+    return { axis, size: to - from, middle: (from + to) / 2 };
+  };
+  // The groups rarely fill the circle around all of them. The longer side of
+  // what they do fill goes across, on a phone down.
+  const [x, y] = [span("x"), span("y")];
+  const turned = narrow ? x.size > y.size : x.size < y.size;
+  const across = turned ? y : x;
+  const down = turned ? x : y;
   const room = narrow ? width : width - margin;
-  const scale = Math.min(1.15, room / (2 * inner));
-  const drawn = 2 * inner * scale;
-  const height = Math.max(minHeight, drawn + (narrow ? margin : 0));
-  const cx = room / 2;
-  const cy = (height - (narrow ? margin : 0)) / 2;
-  const place = (x: number, y: number): Spot => ({
-    x: cx + (x - root.x) * scale,
-    y: cy + (y - root.y) * scale,
+  const scale = Math.min(1.15, room / across.size, (1.5 * room) / down.size);
+  const below = narrow ? margin : 0;
+  const height = Math.max(minHeight, down.size * scale + below);
+  const place = (at: Spot): Spot => ({
+    x: room / 2 + (at[across.axis] - across.middle) * scale,
+    y: (height - below) / 2 + (at[down.axis] - down.middle) * scale,
   });
 
-  const groups = (root.children ?? []).map((g) => ({
-    ...place(g.x, g.y),
+  const groups = packed.map((g) => ({
+    ...place(g),
     id: g.data.id,
     title: g.data.title ?? "",
     kind: g.data.kind ?? ("tag" as const),
     r: (g.r + 6) * scale,
   }));
-  const spots = (root.children ?? []).flatMap((g) =>
+  const spots = packed.flatMap((g) =>
     (g.children ?? []).map((leaf) => ({
-      ...place(leaf.x, leaf.y),
+      ...place(leaf),
       node: leaf.data.node!,
       group: g.data.title ?? "",
       kind: g.data.kind ?? ("tag" as const),

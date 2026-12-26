@@ -4,11 +4,11 @@ import { Button } from "~/components/ui/button";
 import { PublicFooter } from "./footer";
 import { Outlet } from "./outlet";
 
-/** Centered card for pages outside the navigation. */
+/** Centered card for pages outside the navigation. `data-wide` widens it. */
 export function Frame({ children }: { children: React.ReactNode }) {
   return (
     <main className="bg-sidebar grid min-h-dvh place-items-center px-4 py-10">
-      <div className="w-full max-w-md">
+      <div className="w-full max-w-md has-data-wide:max-w-xl">
         <div className="mb-6 flex items-center gap-3 px-1">
           <Mark className="size-9" />
           <span className="text-xl font-bold tracking-tight">Headscale</span>
@@ -30,7 +30,7 @@ export function Message({
 }: {
   title: string;
   children: React.ReactNode;
-  actions: React.ReactNode;
+  actions?: React.ReactNode;
 }) {
   return (
     <>
@@ -38,7 +38,7 @@ export function Message({
       <div className="text-muted-foreground mt-1.5 max-w-[60ch] space-y-1.5">
         {children}
       </div>
-      <div className="mt-6 flex flex-wrap gap-2">{actions}</div>
+      {actions && <div className="mt-6 flex flex-wrap gap-2">{actions}</div>}
     </>
   );
 }

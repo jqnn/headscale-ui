@@ -1,4 +1,5 @@
 import type { I18n } from "~/i18n";
+import { daysUntil } from "~/lib/format";
 import type { HsNode, HsUserRef } from "~/lib/headscale-types";
 import { isExitRoute, parsePrefix } from "~/lib/ip";
 
@@ -108,7 +109,9 @@ export const STATUSES = [
   "offline",
   "expired",
   "pending",
+  "blocked",
   "update",
+  "unused",
 ] as const;
 export const ROUTE_KINDS = ["exit", "subnet", "waiting"] as const;
 export const SORTS = ["name", "ip", "version", "seen"] as const;
@@ -122,13 +125,22 @@ export type NodeFilter = {
   routes?: string | null;
 };
 
+/** After this many days nobody is likely to miss a device. */
+export const UNUSED_DAYS = 90;
+export const isUnused = (node: HsNode) =>
+  !node.online &&
+  // Whoever was never online may have joined only just now.
+  daysUntil(node.lastSeen ?? node.created) <= -UNUSED_DAYS;
+
 const HAS_STATUS: Record<(typeof STATUSES)[number], (node: HsNode) => boolean> =
   {
     online: (n) => n.online,
     offline: (n) => !n.online,
     expired: (n) => n.expired,
-    pending: (n) => !n.approved,
+    pending: (n) => !n.approved && !n.blocked,
+    blocked: (n) => !!n.blocked,
     update: (n) => n.updateAvailable,
+    unused: isUnused,
   };
 const HAS_ROUTES: Record<
   (typeof ROUTE_KINDS)[number],
@@ -151,7 +163,15 @@ export function filterNodes(nodes: HsNode[], filter: NodeFilter): HsNode[] {
   );
 }
 
-const GOOD = ["offline", "expired", "pending", "update", "waiting"] as const;
+const GOOD = [
+  "offline",
+  "expired",
+  "pending",
+  "blocked",
+  "update",
+  "unused",
+  "waiting",
+] as const;
 
 /**
  * Filters whose empty result is good news, for example that every device is

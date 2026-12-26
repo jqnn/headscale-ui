@@ -2,6 +2,7 @@ import "server-only";
 
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { parseDocument } from "yaml";
 
 /**
  * Headscale runs in the same pod. With shareProcessNamespace its processes are
@@ -18,4 +19,12 @@ export async function findHeadscale(proc = "/proc"): Promise<number | null> {
       return Number(entry);
   }
   return null;
+}
+
+/** Where its commands reach the running Headscale, as config.yaml has it. */
+export function socketIn(config: string): string {
+  const path: unknown = parseDocument(config).get("unix_socket");
+  return typeof path === "string" && path
+    ? path
+    : "/var/run/headscale/headscale.sock";
 }

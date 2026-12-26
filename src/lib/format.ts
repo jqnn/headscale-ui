@@ -15,11 +15,25 @@ function build(locale: string, { justNow, unknown }: Words) {
     dateStyle: "medium",
     timeStyle: "short",
   });
+  const moments = new Intl.DateTimeFormat(locale, {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
   const months = new Intl.DateTimeFormat(locale, {
     month: "long",
     year: "numeric",
   });
   const lists = new Intl.ListFormat(locale, { type: "conjunction" });
+  const amount = (unit: string) =>
+    new Intl.NumberFormat(locale, {
+      style: "unit",
+      unit,
+      maximumFractionDigits: 1,
+    });
+  const [kilobytes, megabytes] = [amount("kilobyte"), amount("megabyte")];
   /** Intl throws for something that is not a date, and the page would go. */
   const safely =
     (format: Intl.DateTimeFormat) =>
@@ -39,7 +53,14 @@ function build(locale: string, { justNow, unknown }: Words) {
     },
     date: safely(dates),
     dateTime: safely(times),
+    /** Short and exact, for a list with many entries of the same day. */
+    moment: safely(moments),
     monthYear: safely(months),
+    /** "48.2 kB" */
+    size: (bytes: number) =>
+      bytes < 1e6
+        ? kilobytes.format(bytes / 1e3)
+        : megabytes.format(bytes / 1e6),
     /** "Mira, Theo and Ruth" */
     listing: (items: string[]) => lists.format(items),
     /** Like `listing`, when the entries should become elements of their own. */

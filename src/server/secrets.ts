@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { env } from "~/env";
 import { Explained } from "./explained";
 
-const keyFile = () => join(env.DATA_DIR, "secret.key");
+export const keyFile = () => join(env.DATA_DIR, "secret.key");
 const codeFile = () => join(env.DATA_DIR, "setup-code");
 
 let cachedKey: Buffer | undefined;

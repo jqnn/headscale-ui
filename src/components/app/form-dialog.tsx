@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
+import { Switch } from "~/components/ui/switch";
 import { useFieldError } from "~/hooks/use-field-error";
 import { explainFailure, markShown, type Problem } from "~/lib/failure";
 import { ErrorId, FieldError, SignInAgain } from "./failure";
@@ -30,6 +31,7 @@ export function FormDialog({
   submit,
   disabled,
   onSubmit,
+  progress,
   children,
   className,
 }: {
@@ -40,6 +42,8 @@ export function FormDialog({
   submit: string;
   disabled?: boolean;
   onSubmit: () => Promise<unknown>;
+  /** How far a longer step has got, while it is running. */
+  progress?: React.ReactNode;
   children?: React.ReactNode;
   className?: string;
 }) {
@@ -83,6 +87,7 @@ export function FormDialog({
           </DialogHeader>
           {error && <FormError error={error} />}
           {children && <div className="space-y-4">{children}</div>}
+          {busy && progress}
           <DialogFooter>
             <Button
               type="button"
@@ -188,5 +193,39 @@ export function TextField({
         onChange={(event) => onValue(event.target.value)}
       />
     </FormRow>
+  );
+}
+
+/** Row with a switch, for things that are either on or off. */
+export function Toggle({
+  id,
+  label,
+  help,
+  checked,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  help?: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-6">
+      <label htmlFor={id}>
+        <span className="font-medium">{label}</span>
+        {help && (
+          <span className="text-muted-foreground block text-sm">{help}</span>
+        )}
+      </label>
+      <Switch
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onChange}
+      />
+    </div>
   );
 }

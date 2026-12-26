@@ -5,9 +5,19 @@ import { useState } from "react";
 
 import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
 import { isCidr, isIp } from "~/lib/ip";
-import { tagName } from "~/lib/nodes";
+import { personName, tagName } from "~/lib/nodes";
+import { matchesUser } from "~/lib/policy/evaluate";
+import { groupName } from "~/lib/policy/groups";
 import { removeAt, setAt, strings, usesOf, type Use } from "~/lib/policy/model";
+import { followSources, withSource, type Known } from "~/lib/policy/sources";
 import { LABEL, problemWith } from "~/lib/validate";
 import { Confirm } from "../app/confirm";
 import { FormDialog, FormRow, TextField } from "../app/form-dialog";
@@ -15,9 +25,19 @@ import { Section } from "../app/page";
 import { InUse } from "./in-use";
 import { useSelectorText } from "./selector";
 import { SelectorList } from "./selector-list";
-import { useNetworkQuery, usePolicy, useTags } from "./use-policy";
+import {
+  useNetworkQuery,
+  usePolicy,
+  useProviderGroups,
+  useTags,
+} from "./use-policy";
 
-type Entry = { key: string; members: string[] };
+type Entry = {
+  key: string;
+  members: string[];
+  /** The group at the identity provider that it follows. */
+  source?: string;
+};
 type Removal = {
   /** What it is called while something still uses it. */
   name?: string;
@@ -29,7 +49,8 @@ type Removal = {
 
 export function Groups({ editable }: { editable: boolean }) {
   const { t, listing } = useI18n();
-  const { policy, text, commit } = usePolicy();
+  const { policy, text, bans, sources, commit } = usePolicy();
+  const people = useProviderGroups();
   const nodes = useNetworkQuery().data?.nodes;
   const { known } = useTags();
   const words = useSelectorText("src");
@@ -47,7 +68,7 @@ export function Groups({ editable }: { editable: boolean }) {
   const autoExit = strings(policy.autoApprovers?.exitNode);
   // Looked up only now: for every entry in every render would be too much.
   const entry = String(removal?.path.at(-1));
-  const uses = removal?.name ? usesOf(policy, entry) : [];
+  const uses = removal?.name ? usesOf(policy, entry, bans) : [];
   const worn =
     removal?.path[0] === "tagOwners"
       ? { tag: entry, nodes: nodes?.filter((n) => n.tags.includes(entry)) }
@@ -58,7 +79,11 @@ export function Groups({ editable }: { editable: boolean }) {
   const edit = (use: Use) => {
     setRemoval(null);
     if (use.kind === "group")
-      setGroup({ key: use.key, members: strings(policy.groups?.[use.key]) });
+      setGroup({
+        key: use.key,
+        members: strings(policy.groups?.[use.key]),
+        source: sources.get(use.key),
+      });
     if (use.kind === "tag")
       setTag({ key: use.key, members: strings(policy.tagOwners?.[use.key]) });
     if (use.kind === "exit") setRoute({ key: "exit", members: autoExit });
@@ -91,24 +116,26 @@ export function Groups({ editable }: { editable: boolean }) {
       >
         <Entries
           editable={editable}
-          entries={groups.map(([key, members]) => ({
-            key,
-            title: key.replace(/^group:/, ""),
-            text: names(strings(members)),
-            edit: () => setGroup({ key, members: strings(members) }),
-            remove: () =>
-              setRemoval({
-                name: t("groups.groupName", {
-                  name: key.replace(/^group:/, ""),
+          entries={groups.map(([key, members]) => {
+            const source = sources.get(key);
+            const list = names(strings(members));
+            return {
+              key,
+              title: groupName(key),
+              text: source
+                ? `${list}. ${t("groups.follows", { name: source })}`
+                : list,
+              edit: () => setGroup({ key, members: strings(members), source }),
+              remove: () =>
+                setRemoval({
+                  name: t("groups.groupName", { name: groupName(key) }),
+                  path: ["groups", key],
+                  title: t("groups.removeAsk", { name: groupName(key) }),
+                  text: t("groups.removeText"),
+                  done: t("groups.removed"),
                 }),
-                path: ["groups", key],
-                title: t("groups.removeAsk", {
-                  name: key.replace(/^group:/, ""),
-                }),
-                text: t("groups.removeText"),
-                done: t("groups.removed"),
-              }),
-          }))}
+            };
+          })}
         />
       </Section>
 
@@ -242,9 +269,16 @@ export function Groups({ editable }: { editable: boolean }) {
           entry={group}
           taken={groups.map(([k]) => k)}
           placeholder={t("groups.groupPlaceholder")}
+          people={people}
           onClose={() => setGroup(null)}
-          onSave={(key, members) =>
-            commit(setAt(text, ["groups", key], members), t("groups.saved"))
+          onSave={(key, members, source) =>
+            commit(
+              followSources(
+                withSource(setAt(text, ["groups", key], members), key, source),
+                people,
+              ),
+              t("groups.saved"),
+            )
           }
         />
       )}
@@ -382,6 +416,8 @@ function Entries({
   );
 }
 
+const NONE = "-";
+
 function MembersDialog({
   title,
   label,
@@ -390,6 +426,7 @@ function MembersDialog({
   taken,
   placeholder,
   optional,
+  people = [],
   onClose,
   onSave,
 }: {
@@ -400,13 +437,27 @@ function MembersDialog({
   taken: string[];
   placeholder: string;
   optional?: boolean;
+  /** Whom the identity provider can decide about. */
+  people?: Known[];
   onClose: () => void;
-  onSave: (key: string, members: string[]) => Promise<void>;
+  onSave: (key: string, members: string[], source?: string) => Promise<void>;
 }) {
   const i18n = useI18n();
-  const { t } = i18n;
+  const { t, listing } = i18n;
   const [name, setName] = useState("");
   const [members, setMembers] = useState(entry.members);
+  const [source, setSource] = useState(entry.source);
+  const offered = [
+    ...new Set([
+      ...people.flatMap((p) => p.groups),
+      ...(entry.source ? [entry.source] : []),
+    ]),
+  ].sort();
+  // With a group at the provider, it decides about everyone it knows.
+  const decided = (member: string) =>
+    !!source && people.some((p) => matchesUser(member, p.user));
+  const own = members.filter((m) => !decided(m));
+  const theirs = people.filter((p) => source && p.groups.includes(source));
   const key = entry.key || `${prefix}${name.trim().toLowerCase()}`;
   const problem = taken.includes(key)
     ? t("groups.nameTaken")
@@ -418,8 +469,8 @@ function MembersDialog({
       onOpenChange={onClose}
       title={title}
       submit={entry.key ? t("common.save") : t("common.create")}
-      disabled={!valid || (!optional && !members.length)}
-      onSubmit={() => onSave(key, members)}
+      disabled={!valid || (!optional && !source && !members.length)}
+      onSubmit={() => onSave(key, members, source)}
     >
       {!entry.key && (
         <TextField
@@ -435,12 +486,49 @@ function MembersDialog({
           onValue={setName}
         />
       )}
-      <FormRow label={label}>
+      {offered.length > 0 && (
+        <FormRow
+          label={t("groups.source")}
+          htmlFor="entry-source"
+          help={source ? t("groups.sourceHelp") : undefined}
+        >
+          <Select
+            value={source ? `=${source}` : NONE}
+            onValueChange={(value) =>
+              setSource(value === NONE ? undefined : value.slice(1))
+            }
+          >
+            <SelectTrigger id="entry-source" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NONE}>{t("groups.sourceNone")}</SelectItem>
+              {offered.map((group) => (
+                <SelectItem key={group} value={`=${group}`}>
+                  {group}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </FormRow>
+      )}
+      <FormRow
+        label={label}
+        help={
+          source
+            ? theirs.length
+              ? t("groups.fromProvider", {
+                  names: listing(theirs.map((p) => personName(p.user))),
+                })
+              : t("groups.nobodyThere")
+            : undefined
+        }
+      >
         <SelectorList
           label={label}
           side={prefix === "group:" ? "user" : "person"}
-          value={members}
-          onChange={setMembers}
+          value={own}
+          onChange={(next) => setMembers([...members.filter(decided), ...next])}
         />
       </FormRow>
     </FormDialog>

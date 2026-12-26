@@ -2,7 +2,6 @@ import { expect, it, mock } from "bun:test";
 
 void mock.module("~/env", () => ({ env: {} }));
 void mock.module("~/server/db", () => ({ db: {} }));
-void mock.module("~/server/settings", () => ({ getSetting: () => null }));
 void mock.module("~/server/auth/session", () => ({ appUrl: () => "" }));
 
 const { admits } = await import("./oidc");

@@ -9,7 +9,8 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      # Place config.yaml here first. listen_addr must be 0.0.0.0:8080.
+      # headscale-ui writes config.yaml here during setup. To use one you already
+      # have, place it here first. Its listen_addr must be 0.0.0.0:8080.
       - ./headscale/config:/etc/headscale
       - ./headscale/data:/var/lib/headscale
 

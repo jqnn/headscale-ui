@@ -23,7 +23,10 @@ const second = (time: Date | string) =>
 const clean = (id: string) => id.replace(/([^:])\/{2,}/g, "$1/");
 
 /** The linked person, if they still exist. */
-export const linkedPerson = (account: Link, users: HsUser[]) =>
+export const linkedPerson = (
+  account: Pick<Link, "personId" | "personCreated">,
+  users: HsUser[],
+) =>
   users.find(
     (u) =>
       u.id === account.personId &&

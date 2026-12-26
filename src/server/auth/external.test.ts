@@ -36,6 +36,7 @@ describe("fromProxy", () => {
   process.env.HSUI_PEER_HEADER = "x-peer-test";
   afterEach(() => {
     delete env.PROXY_AUTH_ROLE_HEADER;
+    delete env.PROXY_AUTH_GROUPS_HEADER;
   });
   const ask = (headers: Record<string, string>, peer = "10.0.0.9") =>
     fromProxy(new Headers({ "x-peer-test": peer, ...headers }));
@@ -65,6 +66,13 @@ describe("fromProxy", () => {
     expect(ask({ "Remote-User": " " })).toBeNull();
     expect(ask({})).toBeNull();
     expect(fromProxy(new Headers({ "Remote-User": "mira" }))).toBeNull();
+  });
+  it("only takes groups if a header is configured for them", () => {
+    const headers = { "Remote-User": "mira", "Remote-Groups": "leute, admin" };
+    expect(ask(headers)).not.toHaveProperty("groups");
+    env.PROXY_AUTH_GROUPS_HEADER = "Remote-Groups";
+    expect(ask(headers)?.groups).toEqual(["leute", "admin"]);
+    expect(ask({ "Remote-User": "mira" })?.groups).toBeNull();
   });
   it("only takes a role if a header is configured for it", () => {
     const headers = { "Remote-User": "mira", "Remote-Groups": "leute,admin" };
@@ -103,8 +111,23 @@ describe("claims of a provider", () => {
       name: "Mira",
       picture: "https://x.test/m.png",
       role: "viewer",
+      groups: ["viewer"],
     });
     expect(fromClaims({ email: "a@b.test" }, "x", undefined)).toBeNull();
+  });
+  it("reads groups in every usual form", () => {
+    const groups = (claims: object, name?: string) =>
+      fromClaims({ sub: "42", ...claims }, "x", undefined, name)?.groups;
+    expect(groups({ groups: ["family", " ", 7, "/admins"] })).toEqual([
+      "family",
+      "/admins",
+    ]);
+    expect(groups({ groups: "family" })).toEqual(["family"]);
+    expect(groups({ groups: [] })).toEqual([]);
+    expect(groups({ custom: { teams: ["a"] } }, "custom.teams")).toEqual(["a"]);
+    // The provider says nothing about groups.
+    expect(groups({})).toBeNull();
+    expect(groups({ groups: { a: 1 } })).toBeNull();
   });
   it("trusts no address the provider has not verified", () => {
     expect(

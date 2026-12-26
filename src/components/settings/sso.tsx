@@ -17,7 +17,7 @@ import { ROLES } from "~/lib/roles";
 import { isWebAddress, problemWith } from "~/lib/validate";
 import { api, type RouterOutputs } from "~/trpc/react";
 import { CodeLine } from "../app/copy-button";
-import { FormDialog, FormRow, TextField } from "../app/form-dialog";
+import { FormDialog, FormRow, TextField, Toggle } from "../app/form-dialog";
 import { Loaded } from "../app/loaded";
 import { Section } from "../app/page";
 import { Line } from "../app/skeletons";
@@ -298,38 +298,5 @@ function SsoDialog({
         </CollapsibleContent>
       </Collapsible>
     </FormDialog>
-  );
-}
-
-function Toggle({
-  id,
-  label,
-  help,
-  checked,
-  disabled,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  help?: string;
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  return (
-    <div className="flex items-start justify-between gap-6">
-      <label htmlFor={id}>
-        <span className="font-medium">{label}</span>
-        {help && (
-          <span className="text-muted-foreground block text-sm">{help}</span>
-        )}
-      </label>
-      <Switch
-        id={id}
-        checked={checked}
-        disabled={disabled}
-        onCheckedChange={onChange}
-      />
-    </div>
   );
 }

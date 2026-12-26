@@ -38,7 +38,15 @@ import { useNetwork, useNetworkQuery, usePolicy, useTags } from "./use-policy";
  * Where the selection is used. Headscale does not allow everything everywhere.
  */
 export type Side =
-  "src" | "dst" | "ssh-src" | "ssh-dst" | "user" | "person" | "approver";
+  | "src"
+  | "dst"
+  | "ban-src"
+  | "ban-dst"
+  | "ssh-src"
+  | "ssh-dst"
+  | "user"
+  | "person"
+  | "approver";
 
 /** Icon that shows whether a person, group, tag or address is meant. */
 export function SelectorIcon({ selector }: { selector: string }) {
@@ -129,6 +137,8 @@ export function SelectorPicker({
       "autogroup:internet",
       "*",
     ],
+    "ban-src": ["autogroup:member", "autogroup:tagged"],
+    "ban-dst": ["autogroup:member", "autogroup:tagged"],
     "ssh-src": ["autogroup:member", "autogroup:tagged"],
     // Only 0.29 accepts autogroup:member; 0.30 does not start with it.
     "ssh-dst": ["autogroup:self", "autogroup:tagged"],
@@ -140,7 +150,7 @@ export function SelectorPicker({
     ? []
     : Object.keys(policy.groups ?? {});
   const tags = side === "user" ? [] : known;
-  const addresses = side === "src" || side === "dst";
+  const addresses = ["src", "dst", "ban-src", "ban-dst"].includes(side);
   const hosts = addresses ? Object.entries(policy.hosts ?? {}) : [];
 
   return (

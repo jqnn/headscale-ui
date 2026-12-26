@@ -115,7 +115,7 @@ export default {
     ssoDenied:
       "Headscale does not let you into the network, so you cannot sign in here either. Ask an admin.",
     dockerForbidden:
-      "The Docker proxy {address} refuses this call. It must at least allow restarting containers.",
+      "The Docker proxy {address} refuses this. The README lists what it has to allow under “Docker Compose”.",
     dockerLabel:
       "{n, plural, =0 {No container has} other {# containers have}} the label {label}. It must be exactly one.",
     noProcess:
@@ -128,6 +128,56 @@ export default {
     range: "Enter a range, for example 192.168.178.0/24.",
     headscaleSays: "Headscale reports an error: {message}",
     nameTaken: "This name is already taken.",
+    notSsh:
+      "This is the link of a new device. Paste it under “Devices, Add device”.",
+    sshGone:
+      "This sign-in is no longer waiting. Sign in via SSH again and use the new link.",
+    topic: "Only letters, digits, - and _, at most 64 characters.",
+    mailTo: "Enter at least one e-mail address.",
+    banBroken:
+      "This is banned: {ban}. But {from} would reach {to}, because of the rule “{rule}”.",
+    banOpen:
+      "Without rules everyone may access everything, including what is banned.",
+    badFactor: "The code is wrong or has already been used.",
+    backupNoConfig:
+      "Without config.yaml, there is no telling where Headscale keeps its data.",
+    backupGone: "This backup no longer exists.",
+    backupUnreadable:
+      "This is not a backup from this interface, or the file is damaged. {reason}",
+    backupKnown: "This backup is already here.",
+    backupPostgres:
+      "This backup contains no database, because Headscale used PostgreSQL back then. It can only be restored by hand.",
+    backupVersion:
+      "This backup comes from Headscale {version}. Install that version again first, then you can restore it.",
+    backupFailed: "The backup did not work. {reason}",
+    databaseBusy:
+      "Headscale keeps writing to its database right now. Try again in a moment.",
+    databaseHidden: "The database {path} is out of sight from here.",
+    databaseDamaged: "The database of Headscale is damaged. {reason}",
+    fileMissing: "Headscale needs {path}, but the file is not there.",
+    fileForbidden:
+      "The interface is not allowed to open {path}. Give its user the necessary permissions.",
+    folderMissing: "There is no folder {path} in the Headscale container.",
+    dockerNotWritten:
+      "Docker did not change {path}. This happens when the file is mounted on its own. Mount the whole folder instead.",
+    upgradeSaved:
+      "Headscale {version} converts the database on its first start. Everything is backed up first, so that you can go back to the old version.",
+    ipOutside: "The address has to be in {range}.",
+    ipReserved: "This address is reserved. Choose another one.",
+    ipTaken: "{name} already has this address.",
+    ipImpossible:
+      "This only works if Headscale runs in Docker and uses SQLite.",
+    ipUndone:
+      "That did not work. Headscale is running with the old address again.",
+    ipIgnored: "Headscale did not accept the new address.",
+    ipConflict:
+      "The devices have changed in the meantime. Reload the page and try again.",
+    configBroken:
+      "With the current config.yaml, Headscale would no longer start: {reason}",
+    configThere:
+      "There already is a config.yaml at this path. Reload the page.",
+    firstStart:
+      "Headscale did not start with this. Change your answers and try again. {reason}",
   },
   common: {
     cancel: "Cancel",
@@ -173,6 +223,8 @@ export default {
     clearSearch: "Clear search",
     notSet: "Not set",
     unknown: "unknown",
+    yes: "Yes",
+    no: "No",
   },
   setup: {
     title: "Set up",
@@ -200,6 +252,19 @@ export default {
     restartMissing:
       "Restarts are not set up. After changes, you restart Headscale yourself.",
     connect: "Connect",
+    beginTitle: "Set up Headscale",
+    beginText:
+      "Headscale does not have a config.yaml yet. Two entries are enough, the interface writes the rest.",
+    serverUrl: "Public address",
+    serverUrlHelp:
+      "Your devices connect to it, so it has to work wherever they are. A reverse proxy in front takes care of HTTPS, or later Headscale itself.",
+    baseDomain: "Names of devices end with",
+    baseDomainHelp: "A device is then called {name}, for example.",
+    begin: "Set up Headscale",
+    elsewhere: "You already have Headscale? <button>Connect it</button>",
+    startNow: "Restart Headscale now.",
+    written:
+      "The config.yaml has been written, but Headscale does not answer yet. As soon as it does, you can continue here.",
   },
   config: {
     changes: "{n, plural, one {# change} other {# changes}}",
@@ -267,6 +332,7 @@ export default {
       restart: "Headscale is restarting.",
       wait: "Waiting for Headscale, {left, plural, one {# second} other {# seconds}} at most.",
       undo: "Headscale does not run with this, the previous state is coming back.",
+      save: "The current state is being backed up.",
     },
   },
   device: {
@@ -333,6 +399,18 @@ export default {
     nodeKey: "Node key",
     machineKey: "Machine key",
     technical: "Technical details",
+    newAddress: "Change IP",
+    newAddressOf: "Change the IP address of {name}",
+    newAddressText:
+      "Headscale cannot do this itself. That is why it is stopped for a moment and the address is changed directly in its database. Everything is backed up first.",
+    newAddressEffects:
+      "Open connections to the device break off. Access rules and custom DNS names move along. Whoever has entered the old address anywhere else has to change it there.",
+    newAddressRange: "Any free address in {range}",
+    newAddressDone: "{name} now has the address {address}",
+    newAddressRules:
+      "The access rules still contain the old address. Change it there yourself.",
+    newAddressNames:
+      "The custom DNS names still contain the old address. Change it there yourself.",
   },
   devices: {
     headline:
@@ -373,6 +451,8 @@ export default {
       expired: "Signed out",
       pending: "Waiting for approval",
       update: "Update available",
+      blocked: "Blocked",
+      unused: "Offline for 90 days",
     },
     routeKinds: {
       exit: "Exit node",
@@ -387,7 +467,11 @@ export default {
       pending: "No device is waiting for approval",
       update: "All devices are up to date",
       waiting: "No routes are waiting for approval",
+      blocked: "No device is blocked",
+      unused: "All devices were online in the last 90 days",
     },
+    unused:
+      "{n, plural, one {# device has} other {# devices have}} not been online for over 90 days. <link>View and clean up</link>",
   },
   groups: {
     ownersToo: "It may also be assigned by: {names}.",
@@ -447,6 +531,14 @@ export default {
     network: "Network",
     networkHelp: "Also applies to smaller networks within this range.",
     onDevicesOf: "On devices of",
+    source: "Group at the identity provider",
+    sourceNone: "None",
+    sourceHelp:
+      "Anyone who has signed in here through it belongs if it says so there. You add everyone else yourself.",
+    fromProvider: "Also from there: {names}.",
+    nobodyThere: "Nobody from there yet.",
+    follows: "Follows “{name}” at the identity provider.",
+    decidedThere: "from the identity provider",
   },
   rules: {
     taggedPrefix: "devices tagged",
@@ -726,6 +818,7 @@ export default {
     restartAsk: "Restart Headscale?",
     restartText:
       "This takes a few seconds. Connected devices keep reaching each other.",
+    log: "Log",
   },
   login: {
     title: "Sign in",
@@ -785,6 +878,9 @@ export default {
       accounts: "Accounts, password, API connection",
       history: "Log, restore, audit",
       relays: "DERP, STUN",
+      log: "Errors, warnings, messages",
+      notifications: "Phone, e-mail, ntfy, webhook, push, alert",
+      backup: "Back up and restore database, keys and rules",
     },
     keys: "Keys",
     deviceSettings: "Device behavior",
@@ -796,6 +892,9 @@ export default {
     accounts: "Access to this UI",
     history: "History",
     dnsShort: "DNS",
+    log: "Headscale log",
+    notifications: "Notifications",
+    backup: "Backup",
   },
   palette: {
     more: "More devices match. Keep typing to find them.",
@@ -890,7 +989,7 @@ export default {
     install: "1. Install Tailscale",
     copyInstall: "Copy install command",
     download:
-      "Download it from <link>tailscale.com/download</link> and then open {os, select, windows {PowerShell as administrator} other {the terminal}}.",
+      'Download it from <link>tailscale.com/download</link>. {os, select, windows {Then open the Start menu, type "PowerShell" and choose "Run as administrator".} macos {Open it once. Then press ⌘ and the space bar, type "Terminal" and press Enter.} other {Then open the terminal.}}',
     forwarding: "2. Enable forwarding",
     copyForwarding: "Copy forwarding command",
     connect: "{step, number}. Connect",
@@ -898,12 +997,14 @@ export default {
     waitingFor: "Waiting for the device. It will appear here on its own.",
     arrived: "{name} is in the network.",
     showDevice: "View device",
-    appInstall: "1. Get Tailscale from the App Store or Play Store",
+    appInstall:
+      "1. Get Tailscale from the <link>{os, select, ios {App Store} other {Play Store}}</link>",
     appServer: "2. Enter your own server",
     appServerText:
-      "Tap the account icon at the top right. On the iPhone, continue with “Log in” and choose “Use custom coordination server” in the menu at the top right. On Android, open “Accounts” and choose “Use an alternate server” in the menu.",
-    appSignIn: "3. Sign in",
-    appSignInText: "A page with a command then opens. Copy it here.",
+      '{os, select, ios {Open the app, tap the account icon at the top right and then "Log in". In the menu at the top right, choose "Use custom coordination server".} other {Open the app, tap the menu at the top right and then "Accounts". Under the three dots, choose "Use an alternate server".}} This address goes in there:',
+    appSignIn: "3. Copy the command",
+    appSignInText:
+      "A page with a command then opens. Copy it and paste it here.",
     appCommand: "Command from the page",
     request: "Link or command shown by the device",
     appSsoHelp:
@@ -914,6 +1015,7 @@ export default {
       "Nothing has arrived yet. Check on the device whether the command finished without an error and whether it can reach {url}.",
     noUrl:
       "The public address of Headscale is not known right now. Without it there is no complete command.",
+    phoneKind: "Which phone?",
   },
   attention: {
     wantsIn: "<name></name> wants to join the network",
@@ -1012,6 +1114,14 @@ export default {
     via: "via {names}",
     blocked: "Blocked: {names}{more, plural, =0 {} other { and # more}}",
     visitors: "Who has access to it?",
+    why: "Why?",
+    whyReach: "Why can {from} reach {to}?",
+    whyVisitors: "Why can {name} be reached?",
+    whyRules:
+      "{n, plural, one {This rule allows} other {These rules allow}} it:",
+    whyOpen:
+      "There are no rules yet. Until then, every device may access everything.",
+    whyLimit: "Restrict access",
   },
   selector: {
     searchIp: "Search or enter an IP",
@@ -1092,6 +1202,31 @@ export default {
     loading: "Loading history",
     noActions: "No actions yet",
     noActionsText: "From now on, this lists who changed what.",
+    rules: "Access rules",
+    rulesEmptyText:
+      "As soon as someone changes a rule, the previous version is kept here so you can bring it back.",
+    outside: "Changed elsewhere, noticed on {when}",
+    restoreRules:
+      "The rules go back to how they were before this change. Later changes are undone, too, but stay in this history.",
+    restoredRules: "Earlier version restored.",
+    sameRules: "The rules currently look like this.",
+    search: "Search actions",
+    searchPlaceholder: "Name, device or action",
+    area: "Area",
+    areas: {
+      all: "All areas",
+      devices: "Devices",
+      people: "People",
+      access: "Access",
+      settings: "Settings",
+      keys: "Keys",
+      accounts: "Sign-in and accounts",
+    },
+    export: "Export",
+    csv: "Spreadsheet (CSV)",
+    json: "For programs (JSON)",
+    more: "Load more",
+    noMatch: "No action matches",
   },
   oidc: {
     text: "Everyone signs in with the account they already have and adds their devices themselves.",
@@ -1128,6 +1263,10 @@ export default {
     oidcText: "Everyone signs in with an account they already have",
     relaysText: "Detours for devices that cannot reach each other directly",
     oidcOnPlain: "On",
+    logText: "What Headscale has reported lately",
+    notificationsText:
+      "On your phone or by e-mail when something is waiting or down",
+    backupText: "Database, keys and rules in one file",
   },
   optionGroups: {
     certificates: "Certificates",
@@ -1656,6 +1795,10 @@ export default {
       EndOfFileExpected: "There is still text after the end",
       NotAnObject: "The rules have to start with '{'",
     },
+    testDenied:
+      "Headscale refuses this: {src} would reach {dst}, although that is banned.",
+    testAllowed:
+      "Headscale refuses this: {src} would no longer reach {dst}, but a test in your rules requires it.",
   },
   outdatedRules: {
     sshMember:
@@ -1749,6 +1892,34 @@ export default {
     },
     accountJoin: "signed in for the first time through {how}",
     accountOwner: "made {target} the owner",
+    policySaved: "changed the access rules: {change}",
+    itself: "This interface",
+    nodeBlock: "blocked {target}",
+    nodeUnblock: "let {target} back in",
+    sshApprove:
+      "allowed an SSH sign-in{known, select, true {: {source} to {destination}} other {}}",
+    sshReject:
+      "rejected an SSH sign-in{known, select, true {: {source} to {destination}} other {}}",
+    notifications: "changed the notifications",
+    factorOn: "turned on the second factor",
+    factorOff: "turned off the second factor",
+    factorReset: "reset the second factor of {target}",
+    inviteCreate:
+      "invited {target}, for {n, plural, one {# device} other {# devices}}",
+    inviteRevoke: "revoked the invitation for {target}",
+    inviteJoin:
+      "connected {known, select, true {{target}} other {a device}}, invited by {detail}",
+    backupCreate: "backed up everything",
+    backupDelete: "removed the backup from {date}",
+    backupDownload: "downloaded the backup from {date}",
+    backupUpload: "uploaded a backup from {date}",
+    backupRestore: "restored the backup from {date}",
+    backupRestoreFailed:
+      "tried to restore the backup from {date}, but Headscale did not start with it",
+    backupNightly:
+      "turned {on, select, true {on} other {off}} the nightly backup",
+    nodeAddress: "gave {target} another IP address: {detail}",
+    configCreate: "set up Headscale at {target}",
   },
   start: {
     title: "My devices",
@@ -1825,8 +1996,382 @@ export default {
     status: "The state of Headscale is unknown",
     search: "Not everything could be loaded, some results are missing.",
     setup: "Searching for Headscale did not work",
+    invites: "The invitations could not be loaded",
   },
   network: {
     loading: "Loading devices and people",
+  },
+  policyChange: {
+    rules: {
+      added: "{n, plural, one {# rule} other {# rules}} added",
+      removed: "{n, plural, one {# rule} other {# rules}} removed",
+      changed: "{n, plural, one {# rule} other {# rules}} changed",
+    },
+    ssh: {
+      added: "{n, plural, one {# SSH rule} other {# SSH rules}} added",
+      removed: "{n, plural, one {# SSH rule} other {# SSH rules}} removed",
+      changed: "{n, plural, one {# SSH rule} other {# SSH rules}} changed",
+    },
+    groups: "{n, plural, one {group} other {groups}} {names} changed",
+    tags: "{n, plural, one {tag} other {tags}} {names} changed",
+    hosts:
+      "{n, plural, one {named address} other {named addresses}} {names} changed",
+    autoApprovers: "automatic approvals changed",
+    section: "{name} changed",
+    layout: "only order or comments changed",
+    why: "{why}: {text}",
+    restored: "restored an earlier version",
+    expired: "temporary access ended",
+    synced: "groups taken from the identity provider",
+    bans: {
+      added: "{n, plural, one {# ban} other {# bans}} added",
+      removed: "{n, plural, one {# ban} other {# bans}} removed",
+      changed: "{n, plural, one {# ban} other {# bans}} changed",
+    },
+    moved: "new IP address of a device",
+  },
+  log: {
+    text: "The latest lines, without the constant requests from devices and this interface. New ones appear at the bottom by themselves.",
+    copy: "Copy log",
+    download: "Download",
+    loading: "Loading log",
+    failed: "The log could not be loaded",
+    search: "Search the log",
+    show: "Show",
+    all: "All messages",
+    problems: "Errors and warnings only",
+    noProblems: "No errors and no warnings",
+    empty: "Nothing here right now",
+    unknown: "The log cannot be read from here",
+    unknownText:
+      "With HEADSCALE_CONTROL=docker it works by itself. If Headscale is restarted with a command, set HEADSCALE_LOG_COMMAND.",
+  },
+  block: {
+    block: "Block",
+    unblock: "Unblock",
+    blocked: "Blocked",
+    since: "Kept out of the network since {date}.",
+    ask: "Block {name}?",
+    text: "The device is out of the network right away, for example because it was lost. Its name, address and settings stay, and one click lets it back in.",
+    textOwn:
+      "The device is out of the network right away, for example because it was lost. Only an admin can let it back in.",
+    key: "Also revoke the key it joined with",
+    keyText:
+      "It is still valid and would let the device back in. Other devices stay in the network.",
+  },
+  connection: {
+    title: "Connection",
+    good: "Direct connections are possible.",
+    unknown: "The device is still checking how it can be reached.",
+    udp: "The network this device is in blocks UDP. Everything therefore goes through relays, which is slower.",
+    udpFix:
+      "Allow outgoing UDP in the firewall of that network. After that the devices connect directly on their own.",
+    nat: "The router uses a different port for every other device. Many connections therefore go through relays, which is slower.",
+    natFix:
+      "Turn on UPnP or NAT-PMP in the router. If that is not possible, forward UDP port 41641 to this device.",
+    shields:
+      "The device does not accept connections from others. It is set that way on the device itself.",
+    shieldsFix:
+      "Run this command on the device so that others can reach it again.",
+    fix: "How to fix it",
+    endpoints: "Reachable directly at",
+    ipv6: "IPv6 to the internet",
+    mapping: "Router opens ports on request",
+  },
+  bulk: {
+    label: "Edit several devices",
+    chosen: "{n, number} selected",
+    all: "{n, plural, one {Select device} other {Select all {n, number}}}",
+    names: "{names}{more, plural, =0 {} other { and # more}}",
+    step: "Device {at, number} of {n, number}: {name}",
+    partly:
+      "{done, number} of {n, number} devices are done. It did not work for {names}: {reason}",
+    approveAsk: "Approve {n, plural, one {# device} other {# devices}}?",
+    approved:
+      "{n, plural, one {# device is} other {# devices are}} in the network now.",
+    removeAsk: "Remove {n, plural, one {# device} other {# devices}}?",
+    removeText:
+      "They lose access right away and disappear from the list. To get them back, you have to add them again:",
+    removed: "{n, plural, one {# device was} other {# devices were}} removed.",
+    tagTitle: "Tag for {n, plural, one {# device} other {# devices}}",
+    tagText: "Existing tags stay.",
+    tagWarning:
+      "Existing tags stay. Devices that belong to a person so far no longer belong to anyone afterwards, and rules for that person no longer apply to them. The only way back is to sign them in again.",
+    tagged:
+      "{n, plural, one {# device has} other {# devices have}} the tag now.",
+  },
+  sshCheck: {
+    title: "Confirm a sign-in",
+    text: "If a rule requires confirmation, the terminal shows a link when signing in. Paste it here.",
+    link: "Link from the terminal",
+    check: "Continue",
+    asks: "<source></source> wants to sign in to <destination></destination> via SSH.",
+    unnamed:
+      "This Headscale does not say who wants to sign in where. Only allow it if you know who the link comes from.",
+    reject: "Reject",
+    allowed: "SSH sign-in allowed.",
+    rejected: "SSH sign-in rejected.",
+  },
+  notify: {
+    testText: "This is a test: messages from your Headscale arrive here.",
+    up: "Headscale is responding again",
+    down: "Headscale has stopped responding",
+    trouble: "Headscale has a problem: {reason}",
+    version: "{name} {version} is out (you are running {current})",
+    more: "… and {n, plural, one {one more note} other {# more notes}}",
+    refused: "{host} rejected the message: {reason}",
+    mailLogin: "{host} does not accept the username or password.",
+    mailTls:
+      "{host} does not offer an encrypted connection, so your password will not be sent.",
+    noConnection: "No connection to {host}: {reason}",
+    accessEnded: "Temporary access ended: {src} → {dst}",
+    accessStuck: "Temporary access has expired but cannot be removed: {reason}",
+    sshEnded: "Temporary SSH access ended: {src} → {dst}",
+    groupsStuck:
+      "The groups from the identity provider could not be taken over: {reason}",
+    backupFailed: "The nightly backup did not work. {reason}",
+  },
+  notifications: {
+    text: "You get a message when something is waiting, expiring or down.",
+    loading: "Loading notifications",
+    failed: "The notifications could not be loaded",
+    where: "Where to?",
+    about: "About what?",
+    setUp: "Set up",
+    stop: "Turn off",
+    save: "Test and save",
+    saved: "A test message is on its way.",
+    testHint: "Saving sends a test message.",
+    lastFailed: "The last message did not arrive everywhere ({when}).",
+    notYet: "No message sent yet.",
+    lastSent: "Last message {when}.",
+    keepSecret: "Leave empty to keep it.",
+    ntfy: {
+      title: "On your phone",
+      text: "With the free app ntfy for Android and iPhone",
+      install:
+        "Install the app “ntfy” from the App Store, Google Play or F-Droid.",
+      subscribe: "Tap + in the app and subscribe to this topic:",
+      own: "Your own ntfy server",
+      topic: "Topic",
+      server: "Address of the server",
+      token: "Access token",
+      tokenHelp: "Only needed if the server requires signing in.",
+      public:
+        "Messages go through {host}. Anyone who knows the topic can read them, which is why it is a random name.",
+      copy: "Copy topic",
+      other: "Turn on “Use another server” there and enter {server}.",
+    },
+    email: {
+      title: "By e-mail",
+      text: "Through your provider’s mail server",
+      to: "To",
+      toHelp: "Separate several addresses with commas.",
+      host: "Mail server",
+      port: "Port",
+      user: "Username",
+      password: "Password",
+      from: "Sender",
+    },
+    webhook: {
+      title: "To another program",
+      text: "By webhook, for example to Gotify, Home Assistant or n8n",
+      url: "Address",
+      help: "It receives a POST with JSON: title, message and url.",
+    },
+    kinds: {
+      approve: {
+        name: "Something is waiting for approval",
+        text: "New devices, shared networks and exit nodes",
+      },
+      expiry: {
+        name: "A sign-in expires",
+        text: "Of devices within 14 days, of this interface’s API key within 21 days",
+      },
+      down: {
+        name: "Headscale has a problem",
+        text: "It has not responded for 3 minutes, reports a warning, or a backup failed",
+      },
+      version: {
+        name: "A new version is out",
+        text: "Of Headscale and this interface. This looks at GitHub once a day.",
+      },
+      access: {
+        name: "Temporary access has ended",
+        text: "The rule has been removed",
+      },
+    },
+    stopAsk: "No more messages this way?",
+    stopText: "If you change your mind, simply set it up again.",
+  },
+  until: {
+    ask: "For how long?",
+    forever: "Permanently",
+    oneHour: "1 hour",
+    eightHours: "8 hours",
+    thirtyDays: "30 days",
+    custom: "Until a certain time",
+    when: "Time",
+    past: "This time has already passed.",
+    help: "After that, this interface removes the rule on its own.",
+    ends: "Ends {when} ({at})",
+    over: "Time is up, will be removed shortly",
+  },
+  bans: {
+    title: "Bans",
+    text: "Rules only ever allow something. A ban says what must never be allowed: changes that go against it are refused.",
+    add: "Add a ban",
+    change: "Change ban",
+    confirm: "Ban",
+    what: "What",
+    whatAsk: "Must never access what?",
+    sentence: "<src></src> must never access <dst></dst>",
+    added: "Ban saved.",
+    changed: "Ban changed.",
+    removed: "Ban removed.",
+    remove: "Remove ban",
+    broken: "Not kept right now: {from} reaches {to}.",
+    allowed: "This is allowed right now: {from} reaches {to}",
+    fixFirst: "Change the rule that allows it first.",
+    open: "There are no rules yet, so everything is allowed.",
+    toRule: "Go to rule",
+  },
+  factor: {
+    title: "Second factor",
+    off: "Then your password alone is no longer enough: to sign in you also need a code from an app on your phone.",
+    on: "Turned on {date}. {n, plural, =0 {You have no recovery codes left. Turn it off and on again to get new ones.} one {You have # recovery code left.} other {You have # recovery codes left.}}",
+    setUp: "Set up",
+    turnOff: "Turn off",
+    scan: "Scan the code with an authenticator app, for example Aegis, 2FAS or the one in your password manager.",
+    qr: "QR code for the authenticator app",
+    byHand: "Or enter this key in the app:",
+    code: "Code from the app",
+    codeHelp: "If you cannot get to the app, use one of your recovery codes.",
+    codes: "Your recovery codes",
+    codesText:
+      "The second factor is on. If you lose your phone, these codes still get you in, each of them once. Keep them safe, because they are only shown now.",
+    copy: "Copy all",
+    turnOffAsk: "Turn off the second factor?",
+    turnOffText: "Then your password is enough to sign in again.",
+    turnedOff: "Second factor turned off.",
+    has: "with second factor",
+    reset: "Reset second factor",
+    resetAsk: "Reset the second factor of {name}?",
+    resetText:
+      "Then the password is enough until the account sets up a new one. Only do this if you are sure who is asking.",
+    setUpTitle: "Set up the second factor",
+  },
+  invite: {
+    title: "Invitations",
+    invite: "Invite",
+    text: "The link leads through the setup step by step, on phones too. No account is needed for that.",
+    who: "For whom?",
+    newPerson: "New person",
+    devices: "For how many devices?",
+    create: "Create link",
+    for: "Invitation for {name}",
+    send: "Send this link to {name}. It is only shown now.",
+    link: "Link",
+    qr: "QR code with the link",
+    valid:
+      "It is valid until {date} for {n, plural, one {# device} other {# devices}}. Whoever has it gets into the network as {name}.",
+    local:
+      "The link leads to {host}. This address cannot be reached from outside.",
+    sso: "Phones sign in through your identity provider. Without an account there, the link only works on computers.",
+    state:
+      "{joined, number} of {n, plural, one {# device} other {# devices}} connected{named, select, true { ({names})} other {}}, valid until {date}",
+    revokeAsk: "Revoke the invitation for {name}?",
+    revokeText:
+      "The link then no longer works. Devices that are already connected stay in the network.",
+  },
+  join: {
+    page: "Invitation",
+    title: "Hello {name}",
+    text: "This invitation brings your device into the private network of {host}.",
+    loading: "Loading the invitation",
+    failed: "The invitation could not be loaded",
+    guide: "Which device is this?",
+    ios: "iPhone or iPad",
+    android: "Android",
+    windows: "Windows",
+    macos: "Mac",
+    linux: "Linux",
+    show: "Show command",
+    gone: "The command is no longer valid. Have a new one shown.",
+    paste:
+      "Paste this command and press Enter. It is valid for an hour and only once.",
+    connect: "Connect",
+    sso: "If the sign-in of a provider appears instead, sign in there. Then you are already done.",
+    other: "Connect another device",
+    otherText: "Open the link from the invitation on the other device.",
+    copyLink: "Copy link",
+    done: "Done",
+    doneText: "{device} is in the network. You can close this page.",
+    doneUnnamed: "Your device is in the network. You can close this page.",
+    another: "Connect another device",
+    invalid: "This invitation is no longer valid",
+    invalidText:
+      "The link has expired, was revoked or is incomplete. Ask for a new one.",
+    full: "All places are taken",
+    fullText:
+      "This invitation was valid for {n, plural, one {# device} other {# devices}}. Ask for a new one.",
+    scan: "With a phone you can scan the code.",
+    left: "{n, plural, one {# place is left.} other {# places are left.}}",
+  },
+  backup: {
+    text: "Everything Headscale needs in one file: database, keys, config.yaml and access rules. Plus the accounts and settings of this interface.",
+    now: "Back up now",
+    done: "Everything is backed up",
+    loading: "Loading backups",
+    failed: "The backups cannot be loaded right now.",
+    impossible: "Headscale cannot be backed up from here",
+    impossibleHelp:
+      "Give this interface access to Docker, or mount the data folder of Headscale here under the same path, too.",
+    postgres:
+      "Headscale uses PostgreSQL. That database is not part of the backup. Back it up separately with pg_dump.",
+    nightly: "Back up every night",
+    nightlyHelp:
+      "At 3 a.m. by the clock of the server. The last seven nights are kept.",
+    lastFailed: "The nightly backup failed {when}",
+    list: "Existing backups",
+    empty: "No backup yet",
+    emptyText:
+      "Back up before every update of Headscale. A new version converts the database, and without a backup there is no way back.",
+    safe: "Every backup contains all keys and passwords. Download one from time to time and keep it in a safe place. If the server fails, the backups on it are gone, too.",
+    safeAdmin:
+      "Every backup contains all keys and passwords. That is why only the owner can download them.",
+    missing: "Not included: {files}",
+    download: "Download",
+    restore: "Restore",
+    actions: "Actions for the backup from {date}",
+    upload: "Upload a file",
+    uploadText: "Do you have a backup from another server?",
+    uploaded: "The backup is here now",
+    noRestart:
+      "To restore a backup, this interface must be able to restart Headscale. Set HEADSCALE_CONTROL for that.",
+    restoreAsk: "Restore the backup from {date}?",
+    restoreText:
+      "Devices, people, keys, rules and config.yaml will be as they were back then. Whatever was added since will be gone. Whatever you removed since will be back.",
+    restoreSaved:
+      "The current state is backed up first. Headscale is unavailable for a moment, connections between devices keep working.",
+    restored: "Restored, Headscale is running again",
+    restoredNoKey:
+      "Headscale is running again but does not know the API key of this interface. Enter a new one under “Access”.",
+    rolledBack:
+      "Headscale does not start with this backup. The previous state is running again.",
+    failedText:
+      "Neither the backup nor the previous state gets Headscale running.",
+    otherTitle: "This backup does not fit Headscale {installed}",
+    otherText:
+      "It comes from Headscale {version}, and every version converts the database in its own way. Install {version} again first and then come back here. It is normal that Headscale does not start until then.",
+    deleteAsk: "Remove the backup from {date}?",
+    deleteText: "The file is deleted from the server.",
+    reasons: {
+      manual: "By {by}",
+      nightly: "Nightly",
+      upgrade: "Before converting to a new version",
+      restore: "Before restoring a backup",
+      address: "Before a new IP address",
+    },
   },
 } satisfies Translation;

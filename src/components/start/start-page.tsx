@@ -1,6 +1,13 @@
 "use client";
 
-import { LogOut, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  Ban,
+  LogOut,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
 
 import { useI18n } from "~/i18n";
@@ -21,10 +28,12 @@ import { Empty, Page, PageHeader } from "../app/page";
 import { RowsSkeleton } from "../app/skeletons";
 import { useCan, useViewer } from "../app/viewer";
 import { AddDevice } from "../nodes/add-device";
+import { BlockDialog, useBlocking } from "../nodes/block";
 import { RenameDialog } from "../nodes/detail";
 import { NodeIcon, OnlineDot } from "../nodes/node-icon";
 import { JoinKeys } from "../settings/join-keys";
 import { OwnPassword } from "../settings/own-password";
+import { SecondFactor } from "../settings/second-factor";
 
 /** Own devices and keys. For members this is the whole interface. */
 export function StartPage() {
@@ -97,7 +106,12 @@ export function StartPage() {
           )
         }
       </Loaded>
-      {!can("read") && viewer.via === "session" && <OwnPassword />}
+      {!can("read") && viewer.via === "session" && (
+        <div className="mt-8">
+          <OwnPassword />
+          <SecondFactor />
+        </div>
+      )}
       {adding && own && nodes && (
         <AddDevice
           self={own}
@@ -116,9 +130,10 @@ function OwnDevices({ nodes }: { nodes: HsNode[] }) {
   const refresh = { onSuccess: () => utils.nodes.list.invalidate() };
   const setExpiry = api.nodes.setExpiry.useMutation(refresh);
   const remove = api.nodes.delete.useMutation(refresh);
+  const blocking = useBlocking();
   const domain = api.status.get.useQuery().data?.baseDomain;
   const [action, setAction] = useState<{
-    kind: "rename" | "logout" | "delete";
+    kind: "rename" | "logout" | "block" | "delete";
     node: HsNode;
   } | null>(null);
   const node = action?.node;
@@ -141,7 +156,9 @@ function OwnDevices({ nodes }: { nodes: HsNode[] }) {
                   {n.name}
                 </span>
                 {!n.approved && (
-                  <Badge variant="secondary">{t("device.pending")}</Badge>
+                  <Badge variant="secondary">
+                    {n.blocked ? t("block.blocked") : t("device.pending")}
+                  </Badge>
                 )}
                 {n.expired && (
                   <Badge variant="secondary">{t("devices.signedOut")}</Badge>
@@ -186,12 +203,20 @@ function OwnDevices({ nodes }: { nodes: HsNode[] }) {
                   <Pencil />
                   {t("common.rename")}
                 </DropdownMenuItem>
-                {!n.expired && (
+                {!n.expired && !n.blocked && (
                   <DropdownMenuItem
                     onSelect={() => setAction({ kind: "logout", node: n })}
                   >
                     <LogOut />
                     {t("app.signOut")}
+                  </DropdownMenuItem>
+                )}
+                {blocking && !n.blocked && (
+                  <DropdownMenuItem
+                    onSelect={() => setAction({ kind: "block", node: n })}
+                  >
+                    <Ban />
+                    {t("block.block")}
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuItem
@@ -212,6 +237,9 @@ function OwnDevices({ nodes }: { nodes: HsNode[] }) {
           domain={domain}
           onClose={() => setAction(null)}
         />
+      )}
+      {action?.kind === "block" && (
+        <BlockDialog node={action.node} onClose={() => setAction(null)} />
       )}
       <Confirm
         open={action?.kind === "logout"}

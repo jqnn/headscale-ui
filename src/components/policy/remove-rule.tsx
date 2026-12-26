@@ -2,22 +2,22 @@
 
 import { Trash2 } from "lucide-react";
 
-import { useI18n } from "~/i18n";
 import { Button } from "~/components/ui/button";
-import { removeAt } from "~/lib/policy/model";
 import { usePolicy } from "./use-policy";
 
 /** Can be undone, so there is no question first. */
 export function RemoveRule({
-  path,
+  label,
+  next,
   message,
   onRemoved,
 }: {
-  path: (string | number)[];
+  label: string;
+  /** The text without it. */
+  next: (text: string) => string;
   message: string;
   onRemoved: () => void;
 }) {
-  const { t } = useI18n();
   const { text, commit, saving } = usePolicy();
   return (
     <Button
@@ -26,11 +26,11 @@ export function RemoveRule({
       className="text-destructive hover:text-destructive -ml-3.5"
       busy={saving}
       onClick={() =>
-        commit(removeAt(text, path), message).then(onRemoved, () => undefined)
+        commit(next(text), message).then(onRemoved, () => undefined)
       }
     >
       <Trash2 />
-      {t("rules.remove")}
+      {label}
     </Button>
   );
 }

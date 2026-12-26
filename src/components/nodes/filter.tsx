@@ -86,7 +86,9 @@ function useChoices(nodes: HsNode[]) {
       },
       status: {
         label: t("devices.filterStatus"),
-        options: STATUSES.map((s) => [s, t(`devices.statuses.${s}`)]),
+        options: STATUSES.filter(
+          (s) => s !== "blocked" || nodes.some((n) => n.blocked),
+        ).map((s) => [s, t(`devices.statuses.${s}`)]),
       },
       routes: {
         label: t("devices.filterRoutes"),

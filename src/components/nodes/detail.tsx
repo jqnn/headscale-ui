@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { useI18n } from "~/i18n";
+import { useI18n, type MessageKey } from "~/i18n";
 import { Button } from "~/components/ui/button";
 import {
   Collapsible,
@@ -18,8 +18,9 @@ import {
   PopoverTrigger,
 } from "~/components/ui/popover";
 import { Switch } from "~/components/ui/switch";
+import { obstaclesOf, type Obstacle } from "~/lib/connection";
 import { inDays } from "~/lib/format";
-import type { HsNode } from "~/lib/headscale-types";
+import type { HsConnection, HsNode } from "~/lib/headscale-types";
 import { isExitRoute } from "~/lib/ip";
 import {
   isExitNode,
@@ -40,6 +41,8 @@ import { Line } from "../app/skeletons";
 import { useCan } from "../app/viewer";
 import { TagPicker } from "../policy/tag-picker";
 import { useNetwork, usePolicy, useTags } from "../policy/use-policy";
+import { AddressDialog } from "./address";
+import { BlockDialog, useBlocking } from "./block";
 
 export function NodeDetail({
   node,
@@ -82,8 +85,23 @@ export function NodeDetail({
   });
   const remove = api.nodes.delete.useMutation({ onSuccess: refresh });
   const [dialog, setDialog] = useState<
-    "rename" | "tags" | "logout" | "delete" | null
+    "rename" | "address" | "tags" | "logout" | "block" | "delete" | null
   >(null);
+  const ranges = api.nodes.addressRanges.useQuery(undefined, {
+    enabled: can("admin"),
+    staleTime: 60_000,
+    meta: { quiet: true },
+  }).data;
+  const blocking = useBlocking();
+  const connection = api.nodes.connection.useQuery(
+    { id: node.id },
+    // Offline devices only have old news.
+    {
+      enabled: blocking && node.online && node.approved,
+      refetchInterval: 15_000,
+      meta: { quiet: true },
+    },
+  );
 
   const target = { id: node.id, name: node.name };
   const fqdn = status?.baseDomain ? `${node.name}.${status.baseDomain}` : null;
@@ -143,13 +161,20 @@ export function NodeDetail({
 
       <div className="mt-5">
         {!node.approved && (
-          <Row title={t("device.pending")} text={t("device.pendingText")}>
+          <Row
+            title={node.blocked ? t("block.blocked") : t("device.pending")}
+            text={
+              node.blocked
+                ? t("block.since", { date: date(node.blocked) })
+                : t("device.pendingText")
+            }
+          >
             {can("devices") && (
               <Button
                 busy={approve.isPending}
                 onClick={() => approve.mutate({ node: target })}
               >
-                {t("attention.approve")}
+                {node.blocked ? t("block.unblock") : t("attention.approve")}
               </Button>
             )}
           </Row>
@@ -168,6 +193,15 @@ export function NodeDetail({
                   >
                     {address}
                   </span>
+                  {ranges && address === node.addresses[0] && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setDialog("address")}
+                    >
+                      {t("device.newAddress")}
+                    </Button>
+                  )}
                   <CopyButton
                     text={address}
                     label={t("common.copyItem", { name: address })}
@@ -230,6 +264,18 @@ export function NodeDetail({
               label={t("common.copyCommand")}
             />
           </div>
+        )}
+
+        {connection.isEnabled && !connection.error && (
+          <Fact label={t("connection.title")}>
+            {connection.data ? (
+              <Verdict connection={connection.data} />
+            ) : (
+              <span className="appear-late block">
+                <Line className="w-56" />
+              </span>
+            )}
+          </Fact>
         )}
 
         {routes.map((route) => (
@@ -326,16 +372,21 @@ export function NodeDetail({
         )}
 
         <Access node={node} />
-        <Technical node={node} />
+        <Technical node={node} connection={connection.data} />
 
         {mayManage && (
           <div className="flex flex-wrap gap-2 border-t pt-5">
             <Button variant="outline" onClick={() => setDialog("rename")}>
               {t("common.rename")}
             </Button>
-            {node.tags.length === 0 && !node.expired && (
+            {node.tags.length === 0 && !node.expired && !node.blocked && (
               <Button variant="outline" onClick={() => setDialog("logout")}>
                 {t("app.signOut")}
+              </Button>
+            )}
+            {blocking && !node.blocked && (
+              <Button variant="outline" onClick={() => setDialog("block")}>
+                {t("block.block")}
               </Button>
             )}
             <Button variant="destructive" onClick={() => setDialog("delete")}>
@@ -352,8 +403,18 @@ export function NodeDetail({
           onClose={() => setDialog(null)}
         />
       )}
+      {dialog === "address" && ranges && (
+        <AddressDialog
+          node={node}
+          ranges={ranges}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog === "tags" && (
         <TagsDialog node={node} onClose={() => setDialog(null)} />
+      )}
+      {dialog === "block" && (
+        <BlockDialog node={node} onClose={() => setDialog(null)} />
       )}
       <Confirm
         open={dialog === "logout"}
@@ -381,8 +442,48 @@ export function NodeDetail({
   );
 }
 
+const FIXES: Record<Obstacle, { fix: MessageKey; command?: string }> = {
+  shields: {
+    fix: "connection.shieldsFix",
+    command: "sudo tailscale set --shields-up=false",
+  },
+  udp: { fix: "connection.udpFix" },
+  nat: { fix: "connection.natFix" },
+};
+
+/** What keeps others from reaching the device directly, and what helps. */
+function Verdict({ connection }: { connection: HsConnection }) {
+  const { t, text } = useI18n();
+  const found = obstaclesOf(connection);
+  if (!found) return t("connection.unknown");
+  if (!found.length) return t("connection.good");
+  return (
+    <ul className="space-y-2">
+      {found.map((obstacle) => {
+        const { fix, command } = FIXES[obstacle];
+        return (
+          <li key={obstacle}>
+            {t(`connection.${obstacle}`)}{" "}
+            <HowTo
+              label={t("connection.fix")}
+              text={text(fix)}
+              command={command}
+            />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** Rarely needed, but useful when looking for problems. */
-function Technical({ node }: { node: HsNode }) {
+function Technical({
+  node,
+  connection,
+}: {
+  node: HsNode;
+  connection: HsConnection | null | undefined;
+}) {
   const { t, dateTime } = useI18n();
   const facts: [string, string | null, boolean?][] = [
     [t("device.id"), node.id],
@@ -406,6 +507,19 @@ function Technical({ node }: { node: HsNode }) {
         ? t(`device.methods.${node.registerMethod}`)
         : t("device.methods.unknown"),
     ],
+    ...(connection
+      ? ([
+          [t("connection.endpoints"), connection.endpoints.join(", "), true],
+          [
+            t("connection.ipv6"),
+            connection.ipv6 ? t("common.yes") : t("common.no"),
+          ],
+          [
+            t("connection.mapping"),
+            connection.portMapping ? t("common.yes") : t("common.no"),
+          ],
+        ] satisfies [string, string, boolean?][])
+      : []),
     [t("device.nodeKey"), node.nodeKey, true],
     [t("device.machineKey"), node.machineKey, true],
   ];
@@ -486,16 +600,24 @@ function Row({
   );
 }
 
-function HowTo({ text, command }: { text: string; command: string }) {
+function HowTo({
+  label,
+  text,
+  command,
+}: {
+  label?: string;
+  text: string;
+  command?: string;
+}) {
   const { t } = useI18n();
   return (
     <Popover>
       <PopoverTrigger className="text-foreground rounded underline underline-offset-3">
-        {t("device.howTo")}
+        {label ?? t("device.howTo")}
       </PopoverTrigger>
       <PopoverContent className="w-88 max-w-[calc(100vw-2rem)] space-y-3 p-4">
         <p>{text}</p>
-        <CodeLine text={command} label={t("common.copyCommand")} />
+        {command && <CodeLine text={command} label={t("common.copyCommand")} />}
       </PopoverContent>
     </Popover>
   );

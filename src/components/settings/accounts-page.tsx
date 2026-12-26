@@ -1,6 +1,13 @@
 "use client";
 
-import { Crown, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  Crown,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  SmartphoneNfc,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -36,6 +43,7 @@ import { useCan, useViewer } from "../app/viewer";
 import { OwnPassword } from "./own-password";
 import { RoleSelect } from "./role-select";
 import { BACK } from "./section-page";
+import { SecondFactor } from "./second-factor";
 import { Sso } from "./sso";
 
 type Account = RouterOutputs["auth"]["accounts"][number];
@@ -51,6 +59,7 @@ export function AccountsPage() {
         description={t("accounts.text")}
       />
       <OwnPassword />
+      <SecondFactor />
       {(can("accounts") || can("audit")) && <Accounts />}
       {can("admin") && (
         <>
@@ -72,10 +81,14 @@ function Accounts() {
   const remove = api.auth.deleteAccount.useMutation({
     onSuccess: () => utils.auth.accounts.invalidate(),
   });
+  const reset = api.auth.resetFactor.useMutation({
+    onSuccess: () => utils.auth.accounts.invalidate(),
+  });
   const handOver = api.auth.transferOwnership.useMutation();
   const [editing, setEditing] = useState<Account | "new" | null>(null);
   const [removing, setRemoving] = useState<Account | null>(null);
   const [heir, setHeir] = useState<Account | null>(null);
+  const [locked, setLocked] = useState<Account | null>(null);
   return (
     <Section
       title={t("accounts.accounts")}
@@ -123,6 +136,7 @@ function Accounts() {
                       a.person &&
                         t("accounts.isPerson", { name: personName(a.person) }),
                       a.email,
+                      a.secondFactor && t("factor.has"),
                       a.lastLoginAt
                         ? t("accounts.lastLogin", { when: ago(a.lastLoginAt) })
                         : t("accounts.neverLoggedIn"),
@@ -147,6 +161,12 @@ function Accounts() {
                         <Pencil />
                         {t("common.change")}
                       </DropdownMenuItem>
+                      {a.id !== me.id && a.secondFactor && (
+                        <DropdownMenuItem onSelect={() => setLocked(a)}>
+                          <SmartphoneNfc />
+                          {t("factor.reset")}
+                        </DropdownMenuItem>
+                      )}
                       {a.id !== me.id && can("owner") && (
                         <DropdownMenuItem onSelect={() => setHeir(a)}>
                           <Crown />
@@ -188,6 +208,17 @@ function Accounts() {
         }}
       >
         {t("accounts.removeText")}
+      </Confirm>
+      <Confirm
+        open={locked !== null}
+        onOpenChange={() => setLocked(null)}
+        title={t("factor.resetAsk", { name: locked?.username ?? "" })}
+        confirm={t("factor.reset")}
+        onConfirm={async () => {
+          if (locked) await reset.mutateAsync({ id: locked.id });
+        }}
+      >
+        {t("factor.resetText")}
       </Confirm>
       <Confirm
         open={heir !== null}

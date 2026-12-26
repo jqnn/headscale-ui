@@ -25,6 +25,7 @@ import { protoName, SERVICES } from "~/lib/policy/describe";
 import {
   defineTags,
   hasPorts,
+  removeAt,
   updateRule,
   type Destination,
   type Rule,
@@ -38,6 +39,7 @@ import { RemoveRule } from "./remove-rule";
 import { SelectorIcon, SelectorPicker, useSelectorText } from "./selector";
 import { SelectorList } from "./selector-list";
 import { TagPicker } from "./tag-picker";
+import { isAhead, Until } from "./until";
 import { usePolicy } from "./use-policy";
 
 const PORTS = /^(\*|\d{1,5}(-\d{1,5})?(\s*,\s*\d{1,5}(-\d{1,5})?)*)$/;
@@ -58,6 +60,7 @@ export function RuleEditor({
   );
   const [proto, setProto] = useState(rule?.proto ?? ANY);
   const [via, setVia] = useState(rule?.via ?? []);
+  const [until, setUntil] = useState(rule?.until);
   const filled = dst.filter((d) => d.target);
   const noPorts = proto !== ANY && !hasPorts(proto);
   const badVia = via.length
@@ -67,6 +70,7 @@ export function RuleEditor({
     src.length > 0 &&
     filled.length > 0 &&
     !badVia &&
+    isAhead(until) &&
     filled.every((d) => noPorts || PORTS.test(d.ports.trim()));
   const next = valid
     ? defineTags(
@@ -75,6 +79,7 @@ export function RuleEditor({
           dst: noPorts ? filled.map((d) => ({ ...d, ports: "*" })) : filled,
           proto: proto === ANY ? undefined : proto,
           via,
+          until,
         }),
         via,
       )
@@ -132,6 +137,7 @@ export function RuleEditor({
           {t("rules.addTarget")}
         </Button>
       </div>
+      <Until value={until} onChange={setUntil} />
       <Collapsible defaultOpen={proto !== ANY || via.length > 0}>
         <CollapsibleTrigger className="group flex items-center gap-1.5 rounded-md font-medium">
           {t("addDevice.more")}
@@ -179,7 +185,8 @@ export function RuleEditor({
       {valid && next !== text && <Effect next={next} />}
       {rule && (
         <RemoveRule
-          path={[rule.kind, rule.index]}
+          label={t("rules.remove")}
+          next={(text) => removeAt(text, [rule.kind, rule.index])}
           message={t("rules.removed")}
           onRemoved={onClose}
         />

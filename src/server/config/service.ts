@@ -3,11 +3,11 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { access, chown, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, relative } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { parseDocument } from "yaml";
 
 import type { I18n } from "~/i18n";
-import { finished, working } from "./progress";
+import { exclusive, working } from "./progress";
 import { Explained } from "~/server/explained";
 import { getI18n } from "~/i18n/server";
 import { writeSummary } from "~/lib/audit-text";
@@ -32,6 +32,7 @@ import { patchOf } from "~/lib/diff";
 import { newRecords, parseRecords, type DnsRecord } from "~/lib/config/records";
 import { needsUpgrade, upgrade } from "~/lib/config/upgrade";
 import { audit } from "~/server/audit";
+import { backupAccess, takeBackup } from "~/server/backup/take";
 import { explainPolicyError } from "~/lib/policy/errors";
 import {
   checkConfigFile,
@@ -40,6 +41,7 @@ import {
   explain,
   headscaleConfigPath,
   installedVersions,
+  localPath,
 } from "~/server/control";
 import { db } from "~/server/db";
 import {
@@ -187,6 +189,18 @@ export async function readState() {
   };
 }
 
+/** Address for devices; falls back to the internal one. */
+export function publicUrl(
+  state: Awaited<ReturnType<typeof readState>> | null,
+  internal: string | null = null,
+): string | null {
+  const url = state?.file?.values.server_url?.value;
+  return (
+    env.HEADSCALE_PUBLIC_URL?.replace(/\/+$/, "") ??
+    (typeof url === "string" && url ? url : internal)
+  );
+}
+
 function build(raw: string, generation: Generation, edit: Edit): string {
   const text = modern(raw, generation);
   return edit.kind === "text"
@@ -205,14 +219,24 @@ const summarize = (edit: Edit, upgraded: Generation | undefined) =>
 const reasonOf = (error: unknown, { t }: I18n) =>
   error instanceof ConfigError ? error.explain(t) : (error as Error).message;
 
-function upgradeNotes(
+const canSave = async (before: string, generation: Generation) => {
+  const values = readValues(modern(before, generation), generation);
+  return (await backupAccess(values)).state === "ok" ? values : null;
+};
+
+async function upgradeNotes(
   text: string,
   generation: Generation,
   { t, listing }: I18n,
-): string[] {
+): Promise<string[]> {
   const { ignored, randomPort } = upgrade(text, generation);
   return [
-    t("errors.upgradeDatabase", { version: generation }),
+    t(
+      (await canSave(text, generation))
+        ? "errors.upgradeSaved"
+        : "errors.upgradeDatabase",
+      { version: generation },
+    ),
     ...(randomPort ? [t("errors.upgradeRandomPort")] : []),
     ...(ignored.length
       ? [
@@ -264,7 +288,7 @@ export async function preview(edit: Edit): Promise<Preview> {
     problems,
     risks: [
       ...(outdated(before, generation)
-        ? upgradeNotes(before, generation, i18n)
+        ? await upgradeNotes(before, generation, i18n)
         : []),
       ...new Set(
         changed.flatMap((o) => (o.risk ? i18n.t(`risks.${o.risk}`) : [])),
@@ -307,14 +331,6 @@ export type ApplyResult =
    * `kept`: the new file stays, because the old one certainly does not work.
    */
   | { outcome: "failed"; reason: string; kept?: boolean };
-
-let queue: Promise<unknown> = Promise.resolve();
-/** Never two changes at the same time: both would write the same file. */
-function exclusive<T>(work: () => Promise<T>): Promise<T> {
-  const run = queue.then(work, work).finally(finished);
-  queue = run.catch(() => undefined);
-  return run;
-}
 
 export class ConfigConflict extends Error {
   constructor() {
@@ -361,6 +377,19 @@ export const apply = (
       };
 
     const upgraded = outdated(before, generation);
+    // The new version converts the database, and there is no way back from that.
+    const values = upgraded && (await canSave(before, generation));
+    if (values) {
+      working("save");
+      try {
+        await takeBackup({ reason: "upgrade", by: actor, values });
+      } catch (error) {
+        return {
+          outcome: "invalid",
+          problems: [{ key: null, message: (error as Error).message }],
+        };
+      }
+    }
     return swap(
       before,
       after,
@@ -465,18 +494,19 @@ export async function restartBlocker(): Promise<string | null> {
   if (!connection) return null;
   const text = await readConfig().catch(() => "");
   const generation = await currentGeneration();
+  const { t } = await getI18n();
   if (outdated(text, generation))
-    return (await getI18n()).t("errors.convertFirst", { version: generation });
+    return t("errors.convertFirst", { version: generation });
   try {
     await http(connection.url)("/health", { timeoutMs: 2000 });
-    const verdict = await recordsVerdict(
-      await readConfig(),
-      await currentGeneration(),
-    );
-    return verdict?.message ?? null;
   } catch {
     return null;
   }
+  // Someone may have edited the file by hand since the last start.
+  const verdict = await checkConfigFile(headscaleConfigPath(), generation);
+  if (verdict && !verdict.ok)
+    return t("errors.configBroken", { reason: verdict.message });
+  return (await recordsVerdict(text, generation))?.message ?? null;
 }
 
 /**
@@ -577,6 +607,15 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function restartAndWait({
   lenient = false,
   undo = false,
+  url,
+  work,
+}: {
+  lenient?: boolean;
+  undo?: boolean;
+  /** Where Headscale will answer, if this interface is not connected yet. */
+  url?: string;
+  /** Takes place while Headscale is not running, see `Controller`. */
+  work?: () => Promise<void>;
 } = {}): Promise<string | null> {
   const { t } = await getI18n();
   const control = controller();
@@ -584,13 +623,13 @@ export async function restartAndWait({
   let failure: string | null = null;
   working("restart", { undo });
   try {
-    await control.restart();
+    await control.restart(work);
   } catch (error) {
     failure = (error as Error).message;
     if (!lenient) return failure;
   }
-  const connection = await getConnection();
-  if (!connection) return failure;
+  const address = url ?? (await getConnection())?.url;
+  if (!address) return failure;
 
   working("wait", { limitMs: timeoutMs, undo });
   const deadline = Date.now() + timeoutMs;
@@ -600,13 +639,13 @@ export async function restartAndWait({
   await sleep(1000);
   while (Date.now() < deadline) {
     try {
-      await http(connection.url)("/health", { timeoutMs: 2000 });
+      await http(address)("/health", { timeoutMs: 2000 });
       if (++healthy >= 4) return null;
     } catch (error) {
       // This is how Headscale responds when it speaks HTTPS itself. Waiting
       // does not help.
       if ((error as Error).message.includes("HTTP request to an HTTPS server"))
-        return t("errors.nowHttps", { url: connection.url });
+        return t("errors.nowHttps", { url: address });
       healthy = 0;
     }
     await sleep(500);
@@ -618,20 +657,10 @@ export async function restartAndWait({
   const logs = await control.logs?.().catch(() => "");
   return logs
     ? explain(logs)
-    : t("errors.notBack", { seconds: timeoutMs / 1000, url: connection.url });
+    : t("errors.notBack", { seconds: timeoutMs / 1000, url: address });
 }
 
 // --- Custom DNS names in a file (without restart) --------------------------
-
-/** Translates a path as seen by Headscale into the interface's view. */
-export function localPath(path: string): string {
-  const theirs = dirname(headscaleConfigPath());
-  const absolute = isAbsolute(path) ? path : join(theirs, path);
-  const inside = relative(theirs, absolute);
-  return inside.startsWith("..") || isAbsolute(inside)
-    ? absolute
-    : join(dirname(env.HEADSCALE_CONFIG_PATH), inside);
-}
 
 /** If the file is elsewhere for the interface, the environment has the path. */
 const recordsFile = (path: string) =>

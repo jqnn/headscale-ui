@@ -2,14 +2,16 @@ import "server-only";
 
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
-import { access } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative } from "node:path";
 
 import { getI18n } from "~/i18n/server";
 import { Explained } from "~/server/explained";
 import type { Generation } from "~/lib/headscale-types";
 import { env } from "~/env";
 import { docker } from "./docker";
-import { findHeadscale } from "./kubernetes";
+import { localFiles, preferring, type Files } from "./files";
+import { findHeadscale, socketIn } from "./kubernetes";
 
 export type RunResult = { code: number; output: string };
 
@@ -17,10 +19,15 @@ export type RunResult = { code: number; output: string };
 export interface Controller {
   kind: "docker" | "kubernetes" | "command" | "none";
   canRestart: boolean;
-  restart(): Promise<void>;
+  /** `work` takes place in between, while Headscale is not running. */
+  restart(work?: () => Promise<void>): Promise<void>;
+  /** Whether it really is not running then. Otherwise it is just before. */
+  canStop: boolean;
+  files: Files;
   /** Runs the headscale binary, or null if that is not possible. */
   run: ((args: string[]) => Promise<RunResult>) | null;
-  logs: (() => Promise<string>) | null;
+  /** The last lines of the log, or null if nothing says how to read it. */
+  logs: ((lines?: number) => Promise<string>) | null;
   /** How long the restart may take. */
   patienceMs: number;
 }
@@ -28,12 +35,16 @@ export interface Controller {
 /** Stay below 60 seconds, otherwise a proxy in front gives up. */
 const PATIENCE = 25_000;
 
-const exec = (file: string, args: string[], timeout = 60_000) =>
+const exec = (
+  file: string,
+  args: string[],
+  { timeout = 60_000, env }: { timeout?: number; env?: NodeJS.ProcessEnv } = {},
+) =>
   new Promise<RunResult>((resolve) => {
     execFile(
       file,
       args,
-      { timeout, maxBuffer: 4 * 1024 * 1024 },
+      { timeout, env, maxBuffer: 4 * 1024 * 1024 },
       (error, stdout, stderr) =>
         resolve({
           code: error ? (typeof error.code === "number" ? error.code : 1) : 0,
@@ -57,9 +68,12 @@ export function controller(): Controller {
     return {
       kind: "docker",
       canRestart: true,
-      restart: () => container.restart(),
+      restart: (work) => container.restart(work),
+      canStop: true,
+      // The folder of config.yaml is often read-only in the container.
+      files: preferring(localFiles(besideConfig), container.files),
       run: runLocal ?? ((args) => container.exec(["headscale", ...args])),
-      logs: () => container.logs(),
+      logs: (lines) => container.logs(lines),
       patienceMs: PATIENCE,
     };
   }
@@ -67,7 +81,16 @@ export function controller(): Controller {
     return {
       kind: "kubernetes",
       canRestart: true,
-      restart: async () => {
+      canStop: false,
+      files: preferring(
+        localFiles(localPath),
+        localFiles(async (path) => {
+          const pid = await findHeadscale();
+          return pid === null ? null : `/proc/${pid}/root${absolute(path)}`;
+        }),
+      ),
+      restart: async (work) => {
+        await work?.();
         const pid = await findHeadscale();
         if (pid === null)
           throw new Explained((await getI18n()).t("errors.noProcess"));
@@ -84,7 +107,10 @@ export function controller(): Controller {
     return {
       kind: "command",
       canRestart: true,
-      restart: async () => {
+      canStop: false,
+      files: localFiles(localPath),
+      restart: async (work) => {
+        await work?.();
         const { code, output } = await exec("/bin/sh", ["-c", command]);
         if (code !== 0)
           throw new Explained(
@@ -96,8 +122,11 @@ export function controller(): Controller {
       run: runLocal,
       logs: env.HEADSCALE_LOG_COMMAND
         ? async () =>
-            (await exec("/bin/sh", ["-c", env.HEADSCALE_LOG_COMMAND!], 10_000))
-              .output
+            (
+              await exec("/bin/sh", ["-c", env.HEADSCALE_LOG_COMMAND!], {
+                timeout: 10_000,
+              })
+            ).output
         : null,
       patienceMs: PATIENCE,
     };
@@ -105,6 +134,8 @@ export function controller(): Controller {
   return {
     kind: "none",
     canRestart: false,
+    canStop: false,
+    files: localFiles(localPath),
     restart: async () => {
       throw new Explained((await getI18n()).t("errors.noRestart"));
     },
@@ -118,9 +149,14 @@ export function controller(): Controller {
 async function runFromProcess(args: string[]): Promise<RunResult> {
   const pid = await findHeadscale();
   const file = `/proc/${pid}/exe`;
-  return pid !== null && (await access(file, constants.X_OK).then(yes, no))
-    ? exec(file, args)
-    : { code: 127, output: "" };
+  if (pid === null || !(await access(file, constants.X_OK).then(yes, no)))
+    return { code: 127, output: "" };
+  const config = await readFile(env.HEADSCALE_CONFIG_PATH, "utf8").catch(
+    () => "",
+  );
+  // Otherwise it would look for the running Headscale in this container.
+  const HEADSCALE_UNIX_SOCKET = `/proc/${pid}/root${absolute(socketIn(config))}`;
+  return exec(file, args, { env: { ...process.env, HEADSCALE_UNIX_SOCKET } });
 }
 const yes = () => true;
 const no = () => false;
@@ -128,6 +164,24 @@ const no = () => false;
 /** Path of config.yaml as Headscale sees it. */
 export const headscaleConfigPath = () =>
   env.HEADSCALE_CONFIG_PATH_IN_HEADSCALE ?? env.HEADSCALE_CONFIG_PATH;
+
+/** Relative paths in config.yaml start in its folder. */
+export const absolute = (path: string) =>
+  isAbsolute(path) ? path : join(dirname(headscaleConfigPath()), path);
+
+/**
+ * Where this interface sees a file from the folder of config.yaml. null: the
+ * file is somewhere else.
+ */
+function besideConfig(path: string): string | null {
+  const inside = relative(dirname(headscaleConfigPath()), absolute(path));
+  return inside.startsWith("..") || isAbsolute(inside)
+    ? null
+    : join(dirname(env.HEADSCALE_CONFIG_PATH), inside);
+}
+
+/** Translates a path as seen by Headscale into the interface's view. */
+export const localPath = (path: string) => besideConfig(path) ?? absolute(path);
 
 const ANSI = /\u001b\[[0-9;]*m/g;
 
@@ -152,10 +206,18 @@ export function explain(output: string): string {
       )
       .join("\n");
   }
-  const errors = text
-    .split("\n")
-    .filter((line) => /\b(ERR|FTL|PNC|FATAL|panic|error)\b/i.test(line));
-  return (errors.length ? errors : text.split("\n")).slice(-4).join("\n");
+  const lines = text.split("\n");
+  const errors = lines.filter((line) =>
+    /\b(ERR|FTL|PNC|FATAL|panic|error)\b/i.test(line),
+  );
+  // Every new attempt to start fails in the same way.
+  const last = new Map(
+    (errors.length ? errors : lines).map((line) => [
+      line.replace(/^\d{4}-\d\d-\d\dT\S+ /, ""),
+      line,
+    ]),
+  );
+  return [...last.values()].slice(-4).join("\n");
 }
 
 /**

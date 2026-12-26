@@ -19,6 +19,8 @@ const host = (url: unknown) => {
   }
 };
 
+type Item = [href: string, title: string, text: React.ReactNode];
+
 export function SettingsOverview() {
   const { t, date, listing } = useI18n();
   const draft = useDraft();
@@ -31,10 +33,7 @@ export function SettingsOverview() {
   const expiry = plain(get("node.expiry") ?? "0");
   const problems = draft.state?.file?.problems.length ?? 0;
 
-  const groups: {
-    title: string;
-    items: [href: string, title: string, text: React.ReactNode][];
-  }[] = [
+  const groups: { title: string; items: Item[] }[] = [
     {
       title: t("settings.network"),
       items: [
@@ -94,6 +93,10 @@ export function SettingsOverview() {
             ? t("system.running", { version: status.version.replace(/^v/, "") })
             : t("settings.systemText"),
         ],
+        // Without a way to read the log, the row would lead nowhere.
+        ...(status?.hasLog === false
+          ? []
+          : [["/settings/log", t("nav.log"), t("settings.logText")] as Item]),
         [
           "/settings/file",
           t("nav.file"),
@@ -106,6 +109,7 @@ export function SettingsOverview() {
             t("settings.fileText")
           ),
         ],
+        ["/settings/backup", t("nav.backup"), t("settings.backupText")],
       ],
     },
     {
@@ -117,6 +121,11 @@ export function SettingsOverview() {
           status?.online && status.keyExpiry
             ? t("settings.accountsKey", { date: date(status.keyExpiry) })
             : t("settings.accountsText"),
+        ],
+        [
+          "/settings/notifications",
+          t("nav.notifications"),
+          t("settings.notificationsText"),
         ],
         ["/settings/history", t("nav.history"), t("settings.historyText")],
       ],

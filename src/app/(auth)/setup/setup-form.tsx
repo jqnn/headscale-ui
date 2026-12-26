@@ -7,6 +7,8 @@ import { useState } from "react";
 import { useI18n } from "~/i18n";
 import { FormError, TextField } from "~/components/app/form-dialog";
 import { Loaded } from "~/components/app/loaded";
+import { Notice } from "~/components/app/page";
+import { RestartProgress } from "~/components/config/restart-progress";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
 import { isPassword, isWebAddress, problemWith } from "~/lib/validate";
@@ -114,7 +116,23 @@ function AccountStep({ dataDir }: { dataDir: string }) {
 
 function ConnectStep() {
   const { t } = useI18n();
-  const probe = api.setup.probe.useQuery();
+  const finish = useFinish();
+  const [elsewhere, setElsewhere] = useState(false);
+  const begin = api.setup.begin.useMutation({
+    meta: { quiet: true },
+    onSuccess: ({ connected }) => connected && finish(),
+  });
+  const waiting = begin.data?.connected === false;
+  const probe = api.setup.probe.useQuery(undefined, {
+    // The file exists as soon as it is written, but the form has to stay.
+    enabled: !begin.isPending,
+    refetchInterval: ({ state }) =>
+      waiting && !state.data?.found ? 3000 : false,
+  });
+  const fresh =
+    begin.isPending ||
+    begin.data?.connected ||
+    (!!probe.data?.canBegin && !probe.data.found && !elsewhere);
   return (
     <div className="space-y-5">
       <div>
@@ -122,8 +140,11 @@ function ConnectStep() {
           {t("setup.step", { step: 2 })}
         </p>
         <h1 className="text-2xl font-semibold tracking-tight">
-          {t("setup.connectTitle")}
+          {t(fresh ? "setup.beginTitle" : "setup.connectTitle")}
         </h1>
+        {fresh && (
+          <p className="text-muted-foreground mt-1">{t("setup.beginText")}</p>
+        )}
       </div>
       <Loaded
         query={probe}
@@ -137,26 +158,135 @@ function ConnectStep() {
           </div>
         }
       >
-        {(found) => <ConnectForm probe={found} />}
+        {(probe) =>
+          fresh ? (
+            <BeginForm
+              probe={probe}
+              begin={begin}
+              onElsewhere={() => setElsewhere(true)}
+            />
+          ) : (
+            <div className="space-y-5">
+              {waiting && !probe.found && (
+                <Notice tone="warning">
+                  <p>{t("setup.written")}</p>
+                  <p className="text-sm">{begin.data?.waiting}</p>
+                </Notice>
+              )}
+              <ConnectForm key={probe.found?.url} probe={probe} />
+            </div>
+          )
+        }
       </Loaded>
     </div>
   );
 }
 
-function ConnectForm({ probe }: { probe: RouterOutputs["setup"]["probe"] }) {
+/** Leads into the interface, which knows about the connection from now on. */
+function useFinish() {
+  const router = useRouter();
+  return () => {
+    router.push("/");
+    router.refresh();
+  };
+}
+
+type Probe = RouterOutputs["setup"]["probe"];
+
+/** Headscale has no config.yaml yet, so this interface writes the first one. */
+function BeginForm({
+  probe,
+  begin,
+  onElsewhere,
+}: {
+  probe: Probe;
+  begin: ReturnType<typeof api.setup.begin.useMutation>;
+  onElsewhere: () => void;
+}) {
   const i18n = useI18n();
   const { t } = i18n;
-  const router = useRouter();
-  const [url, setUrl] = useState(probe.found?.url ?? "");
+  const [serverUrl, setServerUrl] = useState("");
+  const [baseDomain, setBaseDomain] = useState("tailnet.internal");
+  const problem = problemWith(
+    serverUrl.trim(),
+    isWebAddress,
+    "errors.httpUrl",
+    i18n,
+  );
+  return (
+    <form
+      className="space-y-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        begin.mutate({ serverUrl, baseDomain });
+      }}
+    >
+      {begin.error && <FormError error={begin.error} />}
+      <TextField
+        id="serverUrl"
+        label={t("setup.serverUrl")}
+        help={t("setup.serverUrlHelp")}
+        problem={problem}
+        type="url"
+        required
+        autoFocus
+        placeholder="https://headscale.example.com"
+        value={serverUrl}
+        onValue={setServerUrl}
+      />
+      <TextField
+        id="baseDomain"
+        label={t("setup.baseDomain")}
+        help={t("setup.baseDomainHelp", {
+          name: `laptop.${baseDomain.trim() || "tailnet.internal"}`,
+        })}
+        required
+        autoCapitalize="none"
+        spellCheck={false}
+        value={baseDomain}
+        onValue={setBaseDomain}
+      />
+      {probe.control === "none" && (
+        <ul className="border-t pt-4">
+          <Finding ok={false}>{t("setup.restartMissing")}</Finding>
+        </ul>
+      )}
+      {begin.isPending && <RestartProgress />}
+      <Button
+        size="lg"
+        className="w-full"
+        busy={begin.isPending || begin.isSuccess}
+        disabled={!!problem}
+      >
+        {t("setup.begin")}
+      </Button>
+      <p className="text-muted-foreground text-sm">
+        {t.rich("setup.elsewhere", {
+          button: (c) => (
+            <button
+              type="button"
+              className="text-foreground underline underline-offset-4"
+              onClick={onElsewhere}
+            >
+              {c}
+            </button>
+          ),
+        })}
+      </p>
+    </form>
+  );
+}
+
+function ConnectForm({ probe }: { probe: Probe }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const [url, setUrl] = useState(probe.found?.url ?? probe.fixedUrl ?? "");
   const [apiKey, setApiKey] = useState("");
   const [manual, setManual] = useState(!probe.canCreateKey);
   const problem = problemWith(url.trim(), isWebAddress, "errors.httpUrl", i18n);
   const connect = api.setup.connect.useMutation({
     meta: { quiet: true },
-    onSuccess: () => {
-      router.push("/");
-      router.refresh();
-    },
+    onSuccess: useFinish(),
   });
 
   return (
@@ -187,7 +317,7 @@ function ConnectForm({ probe }: { probe: RouterOutputs["setup"]["probe"] }) {
         problem={problem}
         type="url"
         required
-        readOnly={probe.fixedUrl}
+        readOnly={probe.fixedUrl !== null}
         placeholder="http://headscale:8080"
         value={url}
         onValue={setUrl}

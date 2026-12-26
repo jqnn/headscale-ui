@@ -7,6 +7,8 @@ export const USER_NAME = /^[a-zA-Z][a-zA-Z0-9._@-]*$/;
 export const LABEL = /^[a-z][a-z0-9-]*$/;
 /** Rough on purpose, the server has the last word. */
 export const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** What the ntfy server allows as the name of a topic. */
+export const NTFY_TOPIC = /^[-_A-Za-z0-9]{1,64}$/;
 export const PASSWORD_LENGTH = 10;
 
 /** `key` as text if the value is wrong. Empty fields are not wrong yet. */

@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import type { MessageKey } from "~/i18n";
 import { getI18n } from "~/i18n/server";
+import { isArea, type Area } from "~/lib/audit-text";
 import { OPTION } from "~/lib/config/catalog";
 import { roleCan, sectionCapability, type Role } from "~/lib/roles";
 import {
@@ -10,7 +11,7 @@ import {
   createTRPCRouter,
   procedureFor,
 } from "~/server/api/trpc";
-import { audit } from "~/server/audit";
+import { audit, auditEvents, type AuditEntry } from "~/server/audit";
 import { checkProvider } from "~/server/auth/oidc";
 import { forbidden } from "~/server/auth/person";
 import {
@@ -42,6 +43,9 @@ const records = z.array(
     value: z.string().trim(),
   }),
 );
+
+/** Actions that the history shows at once. */
+const PAGE = 100;
 
 /** Who may change any part of config.yaml. */
 const editors = procedureFor("admin", "network", "features");
@@ -156,7 +160,22 @@ export const configRouter = createTRPCRouter({
       restoreRevision(input.id, ctx.viewer.username),
     ),
 
-  audit: procedureFor("audit").query(({ ctx }) =>
-    ctx.db.auditEvent.findMany({ orderBy: { at: "desc" }, take: 200 }),
-  ),
+  audit: procedureFor("audit")
+    .input(
+      z.object({
+        search: z.string().max(200).optional(),
+        area: z.custom<Area>(isArea).optional(),
+        /** Last event of the previous page. */
+        cursor: z.string().optional(),
+      }),
+    )
+    .query(async ({ input: { cursor, ...filter }, ctx }) => {
+      const events: AuditEntry[] = [];
+      // One more than is shown tells whether there is a next page.
+      for await (const event of auditEvents(filter, ctx.i18n, cursor))
+        if (events.push(event) > PAGE) break;
+      const more = events.length > PAGE;
+      if (more) events.pop();
+      return { events, next: more ? events.at(-1)!.id : null };
+    }),
 });

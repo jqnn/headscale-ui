@@ -9,7 +9,7 @@ void mock.module("~/env", () => ({ env: {} }));
 
 const { apiKeyIn, explain, versionInLog } = await import(".");
 const { demux, docker, dockerAddress } = await import("./docker");
-const { findHeadscale } = await import("./kubernetes");
+const { findHeadscale, socketIn } = await import("./kubernetes");
 
 const frame = (channel: number, text: string) => {
   const head = Buffer.alloc(8);
@@ -167,6 +167,15 @@ describe("findHeadscale", () => {
   });
 });
 
+describe("socketIn", () => {
+  it("knows the default if config.yaml says nothing about it", () => {
+    const usual = "/var/run/headscale/headscale.sock";
+    expect(socketIn("")).toBe(usual);
+    expect(socketIn("server_url: http://x\nunix_socket:\n")).toBe(usual);
+    expect(socketIn("unix_socket: /run/hs.sock # here\n")).toBe("/run/hs.sock");
+  });
+});
+
 describe("apiKeyIn", () => {
   it("reads both notations", () => {
     expect(apiKeyIn('"hskey-api-abc_DEF-123"\n')).toBe("hskey-api-abc_DEF-123");
@@ -192,6 +201,12 @@ describe("explain", () => {
       ),
     ).toBe("dns.base_domain fehlt");
   });
+  it("says only once what every new attempt to start says", () => {
+    const attempt = (second: number) =>
+      `2026-12-26T05:00:0${second}Z FTL database version v0.30.0 is newer`;
+    expect(explain([1, 2, 4, 8].map(attempt).join("\n"))).toBe(attempt(8));
+  });
+
   it("falls back to error lines", () => {
     expect(explain("INF alles gut\nFTL port belegt\nINF ende")).toBe(
       "FTL port belegt",

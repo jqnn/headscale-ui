@@ -1,7 +1,10 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import type { PrismaClient } from "../../../../generated/prisma/client";
+import type {
+  Account,
+  PrismaClient,
+} from "../../../../generated/prisma/client";
 import type { I18n, MessageKey } from "~/i18n";
 import { env } from "~/env";
 import type { HsUser } from "~/lib/headscale-types";
@@ -14,6 +17,14 @@ import {
   publicProcedure,
 } from "~/server/api/trpc";
 import { audit } from "~/server/audit";
+import {
+  acceptCode,
+  confirmFactor,
+  factorUri,
+  NO_FACTOR,
+  recoveryCodesOf,
+  startFactor,
+} from "~/server/auth/factor";
 import { clearFailures, limited, recordFailure } from "~/server/auth/limit";
 import { roleOf } from "~/server/auth/identity";
 import {
@@ -29,6 +40,7 @@ import {
   createSession,
   endOtherSessions,
   endSession,
+  type Viewer,
 } from "~/server/auth/session";
 import { headscale } from "~/server/headscale";
 import { log } from "~/server/log";
@@ -78,12 +90,60 @@ async function personFor(
   return person;
 }
 
+const own = ({ db, viewer }: { db: PrismaClient; viewer: Viewer }) =>
+  db.account.findUniqueOrThrow({ where: { id: viewer.id } });
+
+/** So that a stolen session alone cannot take over the account. */
+async function requirePassword(
+  { id, passwordHash }: Account,
+  password: string,
+  { t }: I18n,
+) {
+  const key = `password:${id}`;
+  if (limited(key))
+    throw new TRPCError({
+      code: "TOO_MANY_REQUESTS",
+      message: t("errors.tooManyTries"),
+    });
+  if (!(await verifyPassword(password, passwordHash))) {
+    recordFailure(key);
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: t("errors.badCurrentPassword"),
+    });
+  }
+  clearFailures(key);
+}
+
+/** Whoever gets here knows the password, so there are few tries. */
+async function requireCode(account: Account, code: string, { t }: I18n) {
+  const key = `code:${account.id}`;
+  if (limited(key, 5))
+    throw new TRPCError({
+      code: "TOO_MANY_REQUESTS",
+      message: t("errors.tooManyTries"),
+    });
+  if (!(await acceptCode(account, code))) {
+    recordFailure(key);
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: t("errors.badFactor"),
+    });
+  }
+  clearFailures(key);
+}
+
 export const authRouter = createTRPCRouter({
   me: protectedProcedure.query(({ ctx }) => ctx.viewer),
 
   login: publicProcedure
     .input(
-      z.object({ username: z.string().trim(), password: z.string().max(200) }),
+      z.object({
+        username: z.string().trim(),
+        password: z.string().max(200),
+        /** From the app or a recovery code, once it was asked for. */
+        code: z.string().max(40).optional(),
+      }),
     )
     .mutation(async ({ input, ctx }) => {
       const key = `login:${input.username.toLowerCase()}`;
@@ -100,14 +160,20 @@ export const authRouter = createTRPCRouter({
         !account
       ) {
         recordFailure(key);
+        // Not UNAUTHORIZED: in the browser that means the session is over.
         throw new TRPCError({
-          code: "UNAUTHORIZED",
+          code: "BAD_REQUEST",
           message: ctx.i18n.t("errors.badLogin"),
         });
       }
       clearFailures(key);
+      if (account.totpSince) {
+        if (!input.code) return { needsCode: true };
+        await requireCode(account, input.code, ctx.i18n);
+      }
       await createSession(account.id);
       await audit(account.username, "login");
+      return { needsCode: false };
     }),
 
   /** Returns the address on which signing out continues. */
@@ -127,23 +193,83 @@ export const authRouter = createTRPCRouter({
   changePassword: protectedProcedure
     .input(z.object({ current: z.string().max(200), next: password }))
     .mutation(async ({ input, ctx }) => {
-      const account = await ctx.db.account.findUniqueOrThrow({
-        where: { id: ctx.viewer.id },
-      });
-      if (
-        account.passwordHash &&
-        !(await verifyPassword(input.current, account.passwordHash))
-      )
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: ctx.i18n.t("errors.badCurrentPassword"),
-        });
+      const account = await own(ctx);
+      if (account.passwordHash)
+        await requirePassword(account, input.current, ctx.i18n);
       await ctx.db.account.update({
         where: { id: account.id },
         data: { passwordHash: await hashPassword(input.next) },
       });
       await endOtherSessions(account.id);
       await audit(account.username, "account.password", account.username);
+    }),
+
+  // --- Second factor --------------------------------------------------------
+  factor: protectedProcedure.query(async ({ ctx }) => {
+    const account = await own(ctx);
+    return {
+      since: account.totpSince,
+      recoveryCodes: recoveryCodesOf(account).length,
+    };
+  }),
+
+  /** Returns what the app needs. Nothing is turned on yet. */
+  startFactor: protectedProcedure.mutation(async ({ ctx }) => {
+    const account = await own(ctx);
+    // Otherwise a stolen session would be enough to get rid of it.
+    if (account.totpSince) throw await forbidden();
+    const secret = await startFactor(account);
+    const { host } = new URL(await appUrl());
+    return { secret, uri: factorUri(secret, account.username, host) };
+  }),
+
+  confirmFactor: protectedProcedure
+    .input(
+      z.object({ code: z.string().max(40), password: z.string().max(200) }),
+    )
+    .mutation(async ({ input, ctx }) => {
+      const account = await own(ctx);
+      await requirePassword(account, input.password, ctx.i18n);
+      const recoveryCodes = await confirmFactor(
+        account,
+        input.code.replace(/\s/g, ""),
+      );
+      if (!recoveryCodes)
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: ctx.i18n.t("errors.badFactor"),
+        });
+      await endOtherSessions(account.id);
+      await audit(account.username, "account.factorOn", account.username);
+      return { recoveryCodes };
+    }),
+
+  stopFactor: protectedProcedure
+    .input(z.object({ password: z.string().max(200) }))
+    .mutation(async ({ input, ctx }) => {
+      const account = await own(ctx);
+      await requirePassword(account, input.password, ctx.i18n);
+      await ctx.db.account.update({
+        where: { id: account.id },
+        data: NO_FACTOR,
+      });
+      await audit(account.username, "account.factorOff", account.username);
+    }),
+
+  /** For someone who lost their phone and the recovery codes. */
+  resetFactor: procedureFor("accounts")
+    .input(z.object({ id: z.string() }))
+    .mutation(async ({ input, ctx }) => {
+      const account = await ctx.db.account.findUniqueOrThrow({
+        where: { id: input.id },
+      });
+      if (!assignable(ctx.viewer.role).includes(roleOf(account)))
+        throw await forbidden();
+      await ctx.db.account.update({
+        where: { id: account.id },
+        data: NO_FACTOR,
+      });
+      await audit(ctx.viewer.username, "account.factorReset", account.username);
     }),
 
   // --- Accounts of the interface -------------------------------------------
@@ -167,6 +293,7 @@ export const authRouter = createTRPCRouter({
       email: a.email,
       role: roleOf(a),
       hasPassword: a.passwordHash !== null,
+      secondFactor: a.totpSince !== null,
       lastLoginAt: a.lastLoginAt,
       // Shows in advance whom their account will find next time anyway.
       person: linkedPerson(a, people) ?? unclaimed(matchPerson(a, people)),

@@ -1,7 +1,7 @@
 "use client";
 
-import { Plus, Search } from "lucide-react";
-import { memo, useDeferredValue, useMemo, useState } from "react";
+import { Check, ListChecks, Plus, Search } from "lucide-react";
+import { memo, useCallback, useDeferredValue, useMemo, useState } from "react";
 
 import { useI18n, type I18n } from "~/i18n";
 import { Badge } from "~/components/ui/badge";
@@ -18,6 +18,7 @@ import {
   goodNews,
   groupNodes,
   isExitNode,
+  isUnused,
   personName,
   searchNodes,
   SORTS,
@@ -44,6 +45,7 @@ import {
 } from "./filter";
 import { NodeDetail } from "./detail";
 import { NodeIcon, OnlineDot } from "./node-icon";
+import { SelectionBar, useSelecting } from "./selection";
 
 function headline(nodes: HsNode[], { t }: I18n) {
   const online = nodes.filter((n) => n.online).length;
@@ -96,6 +98,29 @@ export function Devices() {
   );
   const selected = nodes?.find((n) => n.id === selectedId);
   const close = () => select(null);
+  const selecting = useSelecting();
+  /** Marked devices while several are being chosen. */
+  const [chosen, setChosen] = useState<Set<string> | null>(null);
+  const mark = useCallback(
+    (id: string) =>
+      setChosen((before) => {
+        const next = new Set(before);
+        if (!next.delete(id)) next.add(id);
+        return next;
+      }),
+    [],
+  );
+  const choose = () => {
+    close();
+    setChosen(new Set());
+  };
+  const picking = (node: HsNode) =>
+    chosen && { checked: chosen.has(node.id), onCheck: mark };
+  const unused = useMemo(
+    () => (can("devices") ? (nodes ?? []).filter(isUnused).length : 0),
+    [nodes, can],
+  );
+  const unfiltered = !search && !person && !tag && !status && !routes;
   const seen = (node: HsNode) =>
     node.online
       ? null
@@ -159,6 +184,18 @@ export function Devices() {
                   onChange={setFilter}
                 />
                 <SortButton value={sort} onChange={setSorting} />
+                {selecting && (
+                  <Button
+                    variant="outline"
+                    disabled={!nodes}
+                    aria-label={t("common.select")}
+                    aria-pressed={chosen !== null}
+                    onClick={() => (chosen ? setChosen(null) : choose())}
+                  >
+                    <ListChecks />
+                    <span className="max-sm:hidden">{t("common.select")}</span>
+                  </Button>
+                )}
               </div>
               {nodes && (
                 <ActiveFilters
@@ -168,6 +205,14 @@ export function Devices() {
                 />
               )}
             </div>
+          )}
+          {chosen && found.length > 0 && (
+            <SelectionBar
+              shown={found}
+              chosen={chosen}
+              onChange={setChosen}
+              onDone={() => setChosen(null)}
+            />
           )}
           <Loaded
             query={query}
@@ -211,6 +256,7 @@ export function Devices() {
                           active={node.id === selectedId}
                           seen={seen(node)}
                           onSelect={select}
+                          {...picking(node)}
                         />
                       </li>
                     )}
@@ -249,6 +295,7 @@ export function Devices() {
                                   active={node.id === selectedId}
                                   seen={seen(node)}
                                   onSelect={select}
+                                  {...picking(node)}
                                 />
                               </li>
                             )}
@@ -261,6 +308,25 @@ export function Devices() {
               )
             }
           </Loaded>
+          {unused > 0 && unfiltered && !chosen && (
+            <p className="text-muted-foreground mt-8">
+              {t.rich("devices.unused", {
+                n: unused,
+                link: (text) => (
+                  <button
+                    type="button"
+                    className="text-foreground rounded underline underline-offset-3"
+                    onClick={() => {
+                      setFilter({ status: "unused" });
+                      choose();
+                    }}
+                  >
+                    {text}
+                  </button>
+                ),
+              })}
+            </p>
+          )}
         </Page>
       </div>
 
@@ -308,6 +374,8 @@ const NodeRow = memo(function NodeRow({
   active,
   seen,
   onSelect,
+  checked = false,
+  onCheck,
 }: {
   node: HsNode;
   /** Without groups, shows whose device it is and what the list is sorted by. */
@@ -316,18 +384,38 @@ const NodeRow = memo(function NodeRow({
   /** When the device was last online, if it is offline right now. */
   seen: string | null;
   onSelect: (id: string | null) => void;
+  /** Only while several devices are being chosen. */
+  checked?: boolean;
+  onCheck?: (id: string) => void;
 }) {
   const { t } = useI18n();
   return (
     <button
       type="button"
-      onClick={() => onSelect(active ? null : node.id)}
-      aria-pressed={active}
+      {...(onCheck
+        ? { role: "checkbox", "aria-checked": checked }
+        : { "aria-pressed": active })}
+      onClick={() =>
+        onCheck ? onCheck(node.id) : onSelect(active ? null : node.id)
+      }
       className={cn(
         "flex h-11 w-full items-center gap-3.5 rounded-[9px] px-3 text-left",
-        active ? "bg-secondary" : "hover:bg-muted",
+        active || checked ? "bg-secondary" : "hover:bg-muted",
       )}
     >
+      {onCheck && (
+        <span
+          aria-hidden
+          className={cn(
+            "ml-1 grid size-4 shrink-0 place-items-center rounded-[4px] border",
+            checked
+              ? "bg-primary border-primary text-primary-foreground"
+              : "border-control bg-background",
+          )}
+        >
+          {checked && <Check className="size-3.5" />}
+        </span>
+      )}
       <span className="relative ml-1">
         <NodeIcon
           node={node}
@@ -353,9 +441,9 @@ const NodeRow = memo(function NodeRow({
             {t("devices.exitNode")}
           </Badge>
         )}
-        {node.expired && (
+        {(node.blocked ?? node.expired) && (
           <Badge variant="secondary" className="bg-foreground/8">
-            {t("devices.signedOut")}
+            {node.blocked ? t("block.blocked") : t("devices.signedOut")}
           </Badge>
         )}
         {node.updateAvailable && (

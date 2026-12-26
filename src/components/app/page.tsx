@@ -55,7 +55,8 @@ export function PageHeader({
         </Link>
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0">
+        {/* Gives way to the buttons before they move to the next line. */}
+        <div className="min-w-0 flex-1 basis-64">
           <h1 className="text-[1.75rem] leading-tight font-semibold tracking-[-0.02em] wrap-anywhere">
             {title}
           </h1>

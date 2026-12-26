@@ -1,5 +1,7 @@
 "use client";
 
+import { History } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -11,6 +13,7 @@ import { rejectedBy30 } from "~/lib/policy/upgrade";
 import { api } from "~/trpc/react";
 import { Confirm } from "../app/confirm";
 import { Loaded } from "../app/loaded";
+import { mayOpen } from "../app/nav";
 import { Notice, Page, PageHeader } from "../app/page";
 import { Line, RowsSkeleton } from "../app/skeletons";
 import { useCan } from "../app/viewer";
@@ -40,6 +43,16 @@ export function AccessPage() {
       <PageHeader
         title={t("nav.access")}
         description={t("access.description")}
+        actions={
+          mayOpen("/settings/history", can) && (
+            <Button variant="outline" asChild>
+              <Link href="/settings/history?view=rules">
+                <History />
+                {t("nav.history")}
+              </Link>
+            </Button>
+          )
+        }
       />
       {query.data && !writable && (
         <FileNotice canSwitch={can("admin") && query.data.canSwitch} />

@@ -19,7 +19,15 @@ import { useParam } from "~/hooks/use-param";
 import { capital } from "~/lib/format";
 import { atLeast } from "~/lib/headscale-types";
 import { periodMinutes, validPeriod } from "~/lib/policy/period";
-import { insertAt, setAt, strings, type SshRule } from "~/lib/policy/model";
+import { setEnding } from "~/lib/policy/endings";
+import {
+  insertAt,
+  removeAt,
+  replaceAt,
+  setAt,
+  strings,
+  type SshRule,
+} from "~/lib/policy/model";
 import { api } from "~/trpc/react";
 import { CodeLine } from "../app/copy-button";
 import { FormDialog, FormRow } from "../app/form-dialog";
@@ -28,6 +36,8 @@ import { RemoveRule } from "./remove-rule";
 import { RuleList } from "./rule-list";
 import { Names } from "./rules";
 import { SelectorList } from "./selector-list";
+import { SshCheck, useSshCheck } from "./ssh-check";
+import { Ending, isAhead, Until } from "./until";
 import { usePolicy } from "./use-policy";
 
 function usersText(users: string[], { t, listing }: I18n): string {
@@ -37,9 +47,12 @@ function usersText(users: string[], { t, listing }: I18n): string {
 
 export function Ssh({ editable }: { editable: boolean }) {
   const { t } = useI18n();
-  const { policy, text } = usePolicy();
+  const { policy, text, endings } = usePolicy();
   const generation = api.status.get.useQuery().data?.generation;
-  const rules = Array.isArray(policy.ssh) ? policy.ssh : [];
+  const rules = (Array.isArray(policy.ssh) ? policy.ssh : []).map(
+    (rule, i) => ({ rule, until: endings.get(`ssh/${i}`) }),
+  );
+  const waiting = useSshCheck(policy, generation);
   // Links to a single rule open it.
   const [linked, setLinked] = useParam("rule");
   const [editing, setEditing] = useState<number | "new" | null>(() =>
@@ -67,7 +80,7 @@ export function Ssh({ editable }: { editable: boolean }) {
           editable={editable}
           onOpen={(_, index) => setEditing(index)}
         >
-          {(rule) => <SshSentence rule={rule} />}
+          {(row) => <SshSentence {...row} />}
         </RuleList>
       )}
       {rules.length > 1 && (
@@ -85,9 +98,10 @@ export function Ssh({ editable }: { editable: boolean }) {
           label={t("common.copyCommand")}
         />
       </div>
+      {waiting && <SshCheck />}
       {editing !== null && (
         <SshEditor
-          rule={editing === "new" ? null : (rules[editing] ?? null)}
+          {...((editing !== "new" && rules[editing]) || { rule: null })}
           index={editing === "new" ? null : editing}
           count={rules.length}
           onClose={() => {
@@ -100,7 +114,14 @@ export function Ssh({ editable }: { editable: boolean }) {
   );
 }
 
-export function SshSentence({ rule }: { rule: SshRule }) {
+export function SshSentence({
+  rule,
+  until,
+}: {
+  rule: SshRule;
+  /** When the rule ends on its own. */
+  until?: string;
+}) {
   const i18n = useI18n();
   const { t } = i18n;
   const src = strings(rule.src);
@@ -127,6 +148,7 @@ export function SshSentence({ rule }: { rule: SshRule }) {
           {rule.action === "check" &&
             `, ${periodText(rule.checkPeriod ?? "", i18n)}`}
         </span>
+        <Ending until={until} />
       </span>
     </span>
   );
@@ -134,11 +156,13 @@ export function SshSentence({ rule }: { rule: SshRule }) {
 
 function SshEditor({
   rule,
+  until: ending,
   index,
   count,
   onClose,
 }: {
   rule: SshRule | null;
+  until?: string;
   index: number | null;
   count: number;
   onClose: () => void;
@@ -157,6 +181,7 @@ function SshEditor({
   );
   const [confirm, setConfirm] = useState(rule?.action === "check");
   const [period, setPeriod] = useState(rule?.checkPeriod ?? "");
+  const [until, setUntil] = useState(ending);
   // A tagged device belongs to nobody who could sign in through the browser.
   const tagged = src.some((s) => /^(tag:|autogroup:tagged$)/.test(s));
   const check = confirm && !tagged;
@@ -176,10 +201,16 @@ function SshEditor({
       users: all,
       ...(check && period ? { checkPeriod: period } : {}),
     };
-    if (index !== null) return setAt(text, ["ssh", index], value);
-    return count
-      ? insertAt(text, ["ssh", count], value)
-      : setAt(text, ["ssh"], [value]);
+    const place = ["ssh", index ?? count];
+    return setEnding(
+      index !== null
+        ? replaceAt(text, place, value)
+        : count
+          ? insertAt(text, place, value)
+          : setAt(text, ["ssh"], [value]),
+      place,
+      until,
+    );
   };
 
   return (
@@ -193,6 +224,7 @@ function SshEditor({
         !src.length ||
         !dst.length ||
         !all.length ||
+        !isAhead(until) ||
         (check && !validPeriod(period))
       }
       onSubmit={() =>
@@ -242,9 +274,11 @@ function SshEditor({
         onChange={setConfirm}
       />
       {check && <Period value={period} onChange={setPeriod} />}
+      <Until value={until} onChange={setUntil} />
       {index !== null && (
         <RemoveRule
-          path={["ssh", index]}
+          label={t("rules.remove")}
+          next={(text) => removeAt(text, ["ssh", index])}
           message={t("ssh.removed")}
           onRemoved={onClose}
         />

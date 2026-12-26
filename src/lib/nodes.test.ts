@@ -92,6 +92,28 @@ describe("filterNodes", () => {
   it("ignores unknown values from the address bar", () => {
     expect(find({ status: "x", routes: "y" })).toBe("laptop nas tor neu");
   });
+  it("does not count a blocked device as waiting for approval", () => {
+    const list = [
+      node("lost", { approved: false, blocked: "2026-12-01T10:00:00Z" }),
+      node("neu", { approved: false }),
+    ];
+    expect(names(filterNodes(list, { status: "blocked" }))).toBe("lost");
+    expect(names(filterNodes(list, { status: "pending" }))).toBe("neu");
+  });
+  it("finds devices that nobody has seen for 90 days", () => {
+    const ago = (days: number) =>
+      new Date(Date.now() - days * 86_400_000).toISOString();
+    const list = [
+      node("old", { lastSeen: ago(91) }),
+      node("recent", { lastSeen: ago(89) }),
+      node("running", { lastSeen: ago(200), online: true }),
+      node("never-old", { created: ago(120) }),
+      node("never-new", { created: ago(1) }),
+    ];
+    expect(names(filterNodes(list, { status: "unused" }))).toBe(
+      "old never-old",
+    );
+  });
 });
 
 describe("sortNodes", () => {
@@ -127,6 +149,8 @@ describe("goodNews", () => {
     const nodes = [node("pi", { clientVersion: "1.90.0" })];
     expect(goodNews({ status: "offline" }, nodes)).toBe("offline");
     expect(goodNews({ routes: "waiting" }, nodes)).toBe("waiting");
+    expect(goodNews({ status: "blocked" }, nodes)).toBe("blocked");
+    expect(goodNews({ status: "unused" }, nodes)).toBe("unused");
     expect(goodNews({ status: "online" }, nodes)).toBeNull();
     expect(goodNews({ status: "offline", person: "1" }, nodes)).toBeNull();
     expect(goodNews({}, nodes)).toBeNull();
