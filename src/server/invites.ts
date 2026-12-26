@@ -151,6 +151,20 @@ async function withdraw(use: InviteUse, client: HeadscaleClient) {
   await db.inviteUse.delete({ where: { id: use.id } });
 }
 
+/**
+ * Makes room for one more device among the keys nobody has used yet, oldest
+ * first. A key handed out earlier must not let in a device beyond the limit.
+ */
+async function makeRoom(
+  invite: WithUses,
+  client: HeadscaleClient,
+): Promise<void> {
+  const waiting = invite.uses.filter((use) => !use.joinedAt);
+  const tooMany = waiting.length + 1 - free(invite);
+  for (const use of waiting.slice(0, Math.max(0, tooMany)))
+    await withdraw(use, client);
+}
+
 /** A key for one device. The same browser gets the same one while it is valid. */
 export const joinKey = (token: string, slot: string) =>
   turn(async () => {
@@ -162,10 +176,7 @@ export const joinKey = (token: string, slot: string) =>
 
     // Whoever goes on with another device must not have to wait until the key
     // that nobody uses any more has expired.
-    const waiting = now.filter((use) => !use.joinedAt);
-    const tooMany = waiting.length + 1 - free({ ...invite, uses: now });
-    for (const use of waiting.slice(0, Math.max(0, tooMany)))
-      await withdraw(use, client);
+    await makeRoom({ ...invite, uses: now }, client);
 
     const expiresAt = new Date(
       Math.min(Date.now() + HOUR, invite.expiresAt.getTime()),
@@ -209,8 +220,11 @@ export const joinProgress = (token: string, id: string) =>
 export const joinWaiting = (token: string, authId: string) =>
   turn(async () => {
     const { invite, person, client } = await requireInvite(token);
-    await requirePlace({ ...invite, uses: await settle(invite, client) });
+    const now = { ...invite, uses: await settle(invite, client) };
+    await requirePlace(now);
     const device = await client.registerNode(authId, person, true);
+    // Only now: if the phone could not sign in, the keys stay as they were.
+    await makeRoom(now, client);
     await db.inviteUse.create({
       data: {
         inviteId: invite.id,

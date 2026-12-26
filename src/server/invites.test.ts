@@ -135,6 +135,28 @@ describe("An invitation", () => {
     expect(list).toMatchObject({ joined: 1, devices: 1, names: ["phone-x"] });
   });
 
+  it("takes back a key nobody has used when a phone takes the last place", async () => {
+    const token = await invite(1);
+    const laptop = await invites.joinKey(token, "browser-a");
+    await invites.joinWaiting(token, "x");
+    expect(keys).toEqual([]);
+    expect((await invites.joinProgress(token, laptop.id)).state).toBe("gone");
+    const [list] = await invites.listInvites();
+    expect(list).toMatchObject({ joined: 1, devices: 1, names: ["phone-x"] });
+  });
+
+  it("keeps only as many unused keys as there are places after a phone", async () => {
+    const token = await invite(2);
+    const first = await invites.joinKey(token, "browser-a");
+    const second = await invites.joinKey(token, "browser-b");
+    await invites.joinWaiting(token, "x");
+    expect(keys.map((k) => k.id)).toEqual(["2"]);
+    expect((await invites.joinProgress(token, first.id)).state).toBe("gone");
+    expect((await invites.joinProgress(token, second.id)).state).toBe(
+      "waiting",
+    );
+  });
+
   it("is dead once it was revoked, together with keys nobody has used", async () => {
     const token = await invite(3);
     await invites.joinKey(token, "browser-a");
