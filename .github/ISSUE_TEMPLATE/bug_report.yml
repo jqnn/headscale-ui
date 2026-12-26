@@ -26,7 +26,7 @@ body:
     attributes:
       label: headscale-ui version
       description: Shown at the bottom of every page.
-      placeholder: 0.3.0, or nightly-1a2b3c4-20261224-16:00
+      placeholder: 0.4.0, or nightly-1a2b3c4-20261224-16:00
     validations:
       required: true
   - type: input
