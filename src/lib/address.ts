@@ -50,8 +50,19 @@ export function problemWithAddress(
 }
 
 /** Rules name devices by their address, on its own or as the smallest range. */
-export const moveAddress = (text: string, from: string, to: string): string =>
-  (family(from) === "v6"
-    ? [(a: string) => a, (a: string) => `[${a}]`, (a: string) => `${a}/128`]
-    : [(a: string) => a, (a: string) => `${a}/32`]
-  ).reduce((rest, write) => renameSelector(rest, write(from), write(to)), text);
+export function moveAddress(text: string, from: string, to: string): string {
+  const forms =
+    family(from) === "v6"
+      ? [(a: string) => `[${a}]`, (a: string) => `${a}/128`]
+      : [(a: string) => a, (a: string) => `${a}/32`];
+  // After a bare IPv6 address a colon continues it instead of naming ports,
+  // so there only the whole string is a reference to this device.
+  const bare =
+    family(from) === "v6"
+      ? text.replaceAll(`"${from}"`, () => `"${to}"`)
+      : text;
+  return forms.reduce(
+    (rest, write) => renameSelector(rest, write(from), write(to)),
+    bare,
+  );
+}

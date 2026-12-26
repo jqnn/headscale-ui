@@ -69,10 +69,36 @@ describe("moveAddress", () => {
     const text = `["100.64.0.21", "1100.64.0.2", "100.64.0.2/24", "100.64.0.2/3"]`;
     expect(moveAddress(text, "100.64.0.2", "100.64.0.77")).toBe(text);
   });
+  it("keeps the IPv4 forms with ports and as a range", () => {
+    const rules = (a: string) => `["${a}", "${a}:22", "${a}/32"]`;
+    expect(moveAddress(rules("100.64.0.1"), "100.64.0.1", "100.64.0.9")).toBe(
+      rules("100.64.0.9"),
+    );
+  });
   it("knows how IPv6 addresses are written in rules", () => {
-    const rules = (a: string) => `["${a}", "${a}/128", "[${a}]:22", "${a}:*"]`;
+    const rules = (a: string) =>
+      `["${a}", "${a}/128", "[${a}]", "[${a}]:22", "[${a}]:80,443"]`;
     expect(moveAddress(rules("fd7a::2"), "fd7a::2", "fd7a:115c:a1e0::77")).toBe(
       rules("fd7a:115c:a1e0::77"),
     );
+  });
+  it("leaves longer IPv6 addresses of other devices alone", () => {
+    const rules = (a: string) =>
+      JSON.stringify({
+        acls: [
+          {
+            action: "accept",
+            src: [a, "fd7a:115c:a1e0::1234:5678"],
+            dst: ["[fd7a:115c:a1e0::1234:5678]:22", "fd7a:115c:a1e0::1234:*"],
+          },
+        ],
+      });
+    expect(
+      moveAddress(
+        rules("fd7a:115c:a1e0::1234"),
+        "fd7a:115c:a1e0::1234",
+        "fd7a:115c:a1e0::99",
+      ),
+    ).toBe(rules("fd7a:115c:a1e0::99"));
   });
 });
